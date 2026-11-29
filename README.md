@@ -27,7 +27,8 @@ Beacon serves as a **single source of truth** for consent and communication pref
 - Databases: **SQLite, SQL Server, PostgreSQL** and **MySQL**
 - Admin panel for consent buckets and records
 - Optional double opt-in confirmation
-- Form builder for signup pages
+- Form builder for submission forms
+- Signed webhooks for consent and bucket changes
 - Granular permissions, encrypted data, hashed email addresses and rate limiting
 
 ## Getting Started
@@ -135,7 +136,7 @@ Requests authenticate with an API key as a Bearer token (`Authorization: Bearer 
 Creates consent records and returns signed opt-out tokens.
 
 ```bash
-curl -X POST http://localhost:5000/api/tokens/generate \
+curl -X POST http://localhost:5000/api/v1/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -149,7 +150,7 @@ curl -X POST http://localhost:5000/api/tokens/generate \
   }]'
 ```
 
-The response is an array: `[{"token":"<signed_token>","doubleOptIn":false}]`. A single-item request returns one element.
+The response lists one token per request item, in request order: `{"success":true,"tokens":[{"token":"<signed_token>","doubleOptIn":false}]}`.
 
 If `skipPermissionUpdate` is `true`: existing permissions, including recipient updates, are not overwritten.
 
@@ -164,7 +165,7 @@ GET /u/{token}
 Returns the consent status of a permission. Call before sending email.
 
 ```bash
-curl -X POST http://localhost:5000/api/consent/check \
+curl -X POST http://localhost:5000/api/v1/consent/check \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter"}'
@@ -174,10 +175,10 @@ curl -X POST http://localhost:5000/api/consent/check \
 Sets the consent status of a permission.
 
 ```bash
-curl -X POST http://localhost:5000/api/consent/override \
+curl -X POST http://localhost:5000/api/v1/consent/override \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
-  -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter", "status": "OptedIn"}'
+  -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter", "status": "opted_in"}'
 ```
 
 #### Delete Bucket
@@ -191,7 +192,7 @@ curl -X DELETE http://localhost:5000/api/admin/buckets/q1-campaign \
 #### Generate Token with Optional Features
 ```bash
 # Supported languages: en (default), de, fr, nl, pl, es, it, pt, ja
-curl -X POST http://localhost:5000/api/tokens/generate \
+curl -X POST http://localhost:5000/api/v1/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{

@@ -149,7 +149,7 @@ async function downloadExport(endpoint, body, fallbackName) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      notify("error", "Export failed", err.error || `HTTP ${res.status}`);
+      notify("error", "Export failed", err.errors?.[0]?.message || err.error || `HTTP ${res.status}`);
       return false;
     }
     const filename =
@@ -298,7 +298,7 @@ async function loadOverview(refresh = false) {
 
 // Share of a bucket's consent records (one per email and permission) that are opted in
 function optInRate(b) {
-  return b.totalRecords ? b.optedInRecords / b.totalRecords : -1;
+  return b.totalConsents ? b.optedInConsents / b.totalConsents : -1;
 }
 
 function renderOverview() {
@@ -336,7 +336,7 @@ function renderOverview() {
   if (overviewSortBy === "name")
     shown.sort((a, b) => dir * a.name.localeCompare(b.name));
   else if (overviewSortBy === "records")
-    shown.sort((a, b) => dir * ((a.totalEmails ?? 0) - (b.totalEmails ?? 0)));
+    shown.sort((a, b) => dir * ((a.totalRecords ?? 0) - (b.totalRecords ?? 0)));
   else if (overviewSortBy === "optin")
     shown.sort((a, b) => dir * (optInRate(a) - optInRate(b)));
   // Stable sort: archived buckets last, column order kept within each group.
@@ -379,19 +379,19 @@ function renderOverview() {
         </td>
         <td>
           ${
-            b.totalEmails != null
-              ? formatNumber(b.totalEmails)
+            b.totalRecords != null
+              ? formatNumber(b.totalRecords)
               : "N/A"
           }
         </td>
         <td
           data-tooltip=${
-            b.totalRecords
-              ? `${formatNumber(b.optedInRecords)} of ${formatNumber(b.totalRecords)} consent records`
+            b.totalConsents
+              ? `${formatNumber(b.optedInConsents)} of ${formatNumber(b.totalConsents)} consents`
               : ""
           }
         >
-          ${b.totalRecords ? `${Math.round(optInRate(b) * 100)}%` : "—"}
+          ${b.totalConsents ? `${Math.round(optInRate(b) * 100)}%` : "—"}
         </td>
         <td>
           ${

@@ -269,6 +269,33 @@ public class ConsentAuditRepositoryTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _repository.GetIdentitiesByHashesAsync([new string('a', 64)], 1, 10, ct: cts.Token));
     }
 
+    [Fact]
+    public async Task GetBucketRecordsPageAsync_ReturnsEveryContactOnceInHashOrder()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hashes = "caebd".Select(c => new string(c, 64)).ToList();
+        foreach (var hash in hashes)
+        {
+            await _repository.UpsertAsync(MakeRecord("bucket-a", hash, "newsletter", ConsentStatus.OptedIn));
+            await _repository.UpsertAsync(MakeRecord("bucket-a", hash, "alerts", ConsentStatus.OptedOut));
+        }
+        await _repository.UpsertAsync(MakeRecord("bucket-b", new string('0', 64), "newsletter", ConsentStatus.OptedIn));
+
+        var seen = new List<string>();
+        string? after = null;
+        do
+        {
+            var page = await _repository.GetBucketRecordsPageAsync("bucket-a", after, 2, ct);
+            Assert.Equal(5, page.Total);
+            Assert.InRange(page.Records.Count, 1, 2);
+            Assert.All(page.Records, r => Assert.Equal(2, r.Permissions.Count));
+            seen.AddRange(page.Records.Select(r => r.EmailHash));
+            after = page.Next;
+        } while (after is not null);
+
+        Assert.Equal(hashes.Order(StringComparer.Ordinal), seen);
+    }
+
     private static ConsentRecord MakeRecord(string bucket, string emailHash, string permission, ConsentStatus status) =>
         new()
         {

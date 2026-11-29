@@ -93,7 +93,8 @@ public sealed class ConsentRepository : IConsentRepository
             CustomFields = record.CustomFields
         };
 
-    internal static bool IsUniqueConstraintViolation(DbUpdateException ex)
+    /// <summary>Whether <paramref name="ex"/> is a unique index violation on any supported provider.</summary>
+    public static bool IsUniqueConstraintViolation(DbUpdateException ex)
     {
         var msg = ex.InnerException?.Message;
         if (msg is null) return false;
@@ -147,9 +148,9 @@ public sealed class ConsentRepository : IConsentRepository
             .Select(g => new
             {
                 Name = g.Key,
-                TotalEmails = g.Select(r => r.EmailHash).Distinct().Count(),
-                TotalRecords = g.Count(),
-                OptedInRecords = g.Count(r => r.Status == ConsentStatus.OptedIn)
+                TotalRecords = g.Select(r => r.EmailHash).Distinct().Count(),
+                TotalConsents = g.Count(),
+                OptedInConsents = g.Count(r => r.Status == ConsentStatus.OptedIn)
             })
             .ToListAsync();
 
@@ -167,9 +168,9 @@ public sealed class ConsentRepository : IConsentRepository
             .Select(s => new BucketInfo
             {
                 Name = s.Name,
-                TotalEmails = s.TotalEmails,
                 TotalRecords = s.TotalRecords,
-                OptedInRecords = s.OptedInRecords,
+                TotalConsents = s.TotalConsents,
+                OptedInConsents = s.OptedInConsents,
                 Permissions = permsByBucket.TryGetValue(s.Name, out var perms) ? perms : []
             })
             .OrderBy(b => b.Name)
@@ -281,7 +282,33 @@ public sealed class ConsentRepository : IConsentRepository
             .Where(r => r.Bucket == bucket)
             .ToListAsync(ct);
 
-        return bucketRecords
+        return GroupByEmail(bucketRecords)
+            .OrderByDescending(e => e.LastChanged)
+            .ToList();
+    }
+
+    public async Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default)
+    {
+        var inBucket = _context.ConsentRecords.AsNoTracking().Where(r => r.Bucket == bucket);
+        var hashes = await inBucket
+            .Where(r => after == null || string.Compare(r.EmailHash, after) > 0)
+            .Select(r => r.EmailHash)
+            .Distinct()
+            .OrderBy(h => h)
+            .Take(limit + 1)
+            .ToListAsync(ct);
+        var total = await inBucket.Select(r => r.EmailHash).Distinct().CountAsync(ct);
+
+        var next = hashes.Count > limit ? hashes[limit - 1] : null;
+        if (next is not null)
+            hashes.RemoveAt(limit);
+
+        var rows = await inBucket.Where(r => hashes.Contains(r.EmailHash)).ToListAsync(ct);
+        return new BucketRecordsPage(GroupByEmail(rows).OrderBy(e => e.EmailHash, StringComparer.Ordinal).ToList(), total, next);
+    }
+
+    private static IEnumerable<EmailPermissions> GroupByEmail(IEnumerable<ConsentRecord> records) =>
+        records
             .GroupBy(r => r.EmailHash)
             .Select(g => new EmailPermissions
             {
@@ -293,10 +320,7 @@ public sealed class ConsentRepository : IConsentRepository
                 FirstSeen = g.Min(r => r.ChangedAt),
                 LastChanged = g.Max(r => r.ChangedAt),
                 CustomFields = DeserializeCustomFields(g.FirstOrDefault(r => r.CustomFields != null)?.CustomFields)
-            })
-            .OrderByDescending(e => e.LastChanged)
-            .ToList();
-    }
+            });
 
     public async Task DeleteAuditEntriesByEmailHashAsync(string emailHash, string bucket, CancellationToken ct = default)
     {

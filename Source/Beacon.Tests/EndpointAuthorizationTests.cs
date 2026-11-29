@@ -54,6 +54,9 @@ public class EndpointAuthorizationTests
         ["GET /api/admin/webhooks"] = "WebhooksRead",
         ["GET /api/admin/webhooks/buckets"] = "WebhooksRead",
         ["GET /api/bucket/{bucket}/records"] = "ConsentExport",
+        ["GET /api/buckets"] = "BucketsRead",
+        ["GET /api/v1/buckets"] = "BucketsRead",
+        ["GET /api/v1/bucket/{bucket}/records"] = "ConsentExport",
         ["GET /api/submission/{id:guid}/embed.js"] = "anonymous",
         ["GET /api/submission/{id:guid}/embed"] = "anonymous",
         ["GET /confirm/{token}"] = "none",
@@ -93,10 +96,21 @@ public class EndpointAuthorizationTests
         ["POST /api/admin/users"] = "Admin",
         ["POST /api/admin/users/{id:guid}/api-key"] = "authenticated",
         ["POST /api/consent/check"] = "ConsentRead",
+        ["POST /api/v1/consent/check"] = "ConsentRead",
+        ["POST /api/consent/check/batch"] = "ConsentRead",
+        ["POST /api/v1/consent/check/batch"] = "ConsentRead",
         ["POST /api/consent/override"] = "ConsentWrite",
+        ["POST /api/v1/consent/override"] = "ConsentWrite",
+        ["POST /api/consent/override/batch"] = "ConsentWrite",
+        ["POST /api/v1/consent/override/batch"] = "ConsentWrite",
         ["POST /api/submission/{id:guid}/subscribe"] = "anonymous",
         ["POST /api/tokens/generate"] = "TokensWrite",
+        ["POST /api/v1/tokens/generate"] = "TokensWrite",
         ["POST /u/{token}"] = "none",
+        ["QUERY /api/consent/check"] = "ConsentRead",
+        ["QUERY /api/consent/check/batch"] = "ConsentRead",
+        ["QUERY /api/v1/consent/check"] = "ConsentRead",
+        ["QUERY /api/v1/consent/check/batch"] = "ConsentRead",
         ["PUT /api/admin/brand-identities/{id:int}"] = "Admin",
         ["PUT /api/admin/brand-identities/{id:int}/buckets"] = "Admin",
         ["PUT /api/admin/buckets/{bucket}/options"] = "BucketsWrite",
@@ -117,9 +131,19 @@ public class EndpointAuthorizationTests
         Assert.All(Expected, e => Assert.Equal((e.Key, e.Value), (e.Key, actual[e.Key])));
     }
 
-    internal static Dictionary<string, string> MapAll()
+    internal static Dictionary<string, string> MapAll() =>
+        ((IEndpointRouteBuilder)BuildApp()).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
+            .ToDictionary(
+                e => $"{string.Join(",", e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])} {e.RoutePattern.RawText}",
+                e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null ? "anonymous"
+                    : e.Metadata.GetOrderedMetadata<IAuthorizeData>() is { Count: > 0 } auth ? string.Join("+", auth.Select(a => a.Policy ?? "authenticated"))
+                    : "none");
+
+    /// <summary>App with every endpoint mapped and every Beacon service registered as null.</summary>
+    internal static WebApplication BuildApp(Action<IServiceCollection>? configure = null)
     {
         var builder = WebApplication.CreateBuilder();
+        configure?.Invoke(builder.Services);
         foreach (var t in new[] { typeof(Beacon.Storage.BeaconDbContext).Assembly, typeof(Beacon.Core.Models.User).Assembly, typeof(AdminEndpoints).Assembly }
                      .SelectMany(a => a.GetTypes())
                      .Where(t => t.IsPublic && !t.IsGenericTypeDefinition && !t.IsEnum && !(t.IsAbstract && t.IsSealed) && !t.IsValueType
@@ -136,12 +160,6 @@ public class EndpointAuthorizationTests
         app.MapApiKeyEndpoints();
         app.MapSubmissionEndpoints();
         app.MapOidcEndpoints();
-
-        return ((IEndpointRouteBuilder)app).DataSources.SelectMany(d => d.Endpoints).OfType<RouteEndpoint>()
-            .ToDictionary(
-                e => $"{string.Join(",", e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])} {e.RoutePattern.RawText}",
-                e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null ? "anonymous"
-                    : e.Metadata.GetOrderedMetadata<IAuthorizeData>() is { Count: > 0 } auth ? string.Join("+", auth.Select(a => a.Policy ?? "authenticated"))
-                    : "none");
+        return app;
     }
 }

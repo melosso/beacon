@@ -634,7 +634,7 @@ function updateSubExportCount() {
     selected > 0
       ? formatNumber(selected)
       : bucket
-        ? formatNumber(bucket.totalEmails ?? 0)
+        ? formatNumber(bucket.totalRecords ?? 0)
         : subSearchQuery
           ? "all"
           : formatNumber(subTotalRecords);

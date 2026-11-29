@@ -158,7 +158,7 @@ async function generateToken() {
     });
 
     if (result.ok) {
-      const tokenUrl = `${PUBLIC_URL || API_BASE}/u/${result.data[0].token}`;
+      const tokenUrl = `${PUBLIC_URL || API_BASE}/u/${result.data.tokens[0].token}`;
       document.getElementById("tokenOutput").textContent = tokenUrl;
       document.getElementById("tokenOutputWrapper").hidden = false;
       document.getElementById("tokenOutput").hidden = false;
@@ -170,7 +170,7 @@ async function generateToken() {
 
       // Use the server-confirmed doubleOptIn flag to determinee whether to show the confirmation email notice, not the client-side bucket setting which may be stalee
       const doubleOptInConfirmed =
-        result.data[0].doubleOptIn ?? tokenDefaultOptOut;
+        result.data.tokens[0].doubleOptIn ?? tokenDefaultOptOut;
       tokenDefaultOptOut = doubleOptInConfirmed;
       const hasOptIn = Object.values(permissions).some((v) => v === true);
       document.getElementById("tokenDoubleOptInNotice").hidden = !(

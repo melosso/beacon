@@ -814,7 +814,7 @@ ${bodyStr}
   if (ok) {
     console.log(data.message);
   } else {
-    console.error(data.error);
+    console.error(data.errors[0].message);
   }
 })
 .catch(() => console.error('Network error'));`;
@@ -945,7 +945,7 @@ function showPreview(id, mode) {
             msg.className = "preview-message text-success";
             form.reset();
           } else {
-            msg.textContent = data.error || "Submission failed. Retry.";
+            msg.textContent = data.errors?.[0]?.message || "Submission failed. Retry.";
             msg.className = "preview-message text-danger";
           }
         } catch {

@@ -72,6 +72,7 @@ public static class DatabaseMigrator
                     EncryptedSecret TEXT NULL,
                     BodyTemplate TEXT NULL,
                     IsEnabled INTEGER NOT NULL DEFAULT 1,
+                    BucketEvents INTEGER NOT NULL DEFAULT 0,
                     CreatedAt TEXT NOT NULL,
                     LastTriggeredAt TEXT NULL,
                     TriggerCount INTEGER NOT NULL DEFAULT 0
@@ -82,6 +83,7 @@ public static class DatabaseMigrator
         else
         {
             AddColumnIfMissing(db, "WebhookConfigs", "EncryptedSecret", "TEXT NULL");
+            AddColumnIfMissing(db, "WebhookConfigs", "BucketEvents", "INTEGER NOT NULL DEFAULT 0");
         }
     }
 

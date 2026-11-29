@@ -15,6 +15,8 @@ public interface IConsentRepository
     Task<BucketDetails> GetBucketDetailsAsync(string bucket);
     Task<PagedResult<EmailPermissions>> GetBucketRecordsAsync(string bucket, int page, int pageSize, string? sortBy = null, string? sortDir = null, string? search = null);
     Task<IReadOnlyList<EmailPermissions>> GetAllBucketRecordsAsync(string bucket, CancellationToken ct = default);
+    /// <summary>One page of bucket records ordered by email hash. <paramref name="after"/> is the <see cref="BucketRecordsPage.Next"/> of the previous page.</summary>
+    Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default);
     Task<int> DeleteBucketAsync(string bucket);
     Task<int> DeletePermissionAsync(string bucket, string permission);
     Task<int> DeleteRecordAsync(string bucket, string emailHash, string? actorId = null);
@@ -49,10 +51,10 @@ public interface IConsentRepository
 public sealed class BucketInfo
 {
     public required string Name { get; init; }
-    public int TotalEmails { get; init; }
-    /// <summary>Consent records in the bucket: one per email and permission.</summary>
     public int TotalRecords { get; init; }
-    public int OptedInRecords { get; init; }
+    /// <summary>Consents in the bucket: one per record and permission.</summary>
+    public int TotalConsents { get; init; }
+    public int OptedInConsents { get; init; }
     public IReadOnlyList<string> Permissions { get; init; } = [];
 }
 
@@ -93,8 +95,9 @@ public sealed class PermissionStats
 public sealed class EmailPermissions
 {
     public required string EmailHash { get; init; }
-    public string? EncryptedEmail { get; init; }
-    public string? EncryptedName { get; init; }
+    // Ciphertext is storage detail: responses include the decrypted Email and Name.
+    [System.Text.Json.Serialization.JsonIgnore] public string? EncryptedEmail { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? EncryptedName { get; init; }
     public string? Email { get; set; }
     public string? Name { get; set; }
     public required Dictionary<string, bool> Permissions { get; init; }
@@ -121,3 +124,6 @@ public sealed class PagedResult<T>
     public int Page { get; init; }
     public int PageSize { get; init; }
 }
+
+/// <summary>Page of bucket records. <see cref="Next"/> is null on the last page.</summary>
+public sealed record BucketRecordsPage(IReadOnlyList<EmailPermissions> Records, int Total, string? Next);

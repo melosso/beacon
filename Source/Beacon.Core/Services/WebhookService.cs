@@ -11,6 +11,7 @@ namespace Beacon.Core.Services;
 public sealed class WebhookService : IWebhookService
 {
     private static readonly ILogger Logger = Log.ForContext<WebhookService>();
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 
     private readonly IWebhookRepository _repository;
     private readonly Encryptor _encryptor;
@@ -70,6 +71,7 @@ public sealed class WebhookService : IWebhookService
                 EncryptedSecret = null, // Never return the secret after initial creation
                 BodyTemplate = config.BodyTemplate,
                 IsEnabled = config.IsEnabled,
+                BucketEvents = config.BucketEvents,
                 CreatedAt = config.CreatedAt,
                 LastTriggeredAt = config.LastTriggeredAt,
                 TriggerCount = config.TriggerCount
@@ -88,7 +90,8 @@ public sealed class WebhookService : IWebhookService
         string url,
         string method,
         Dictionary<string, string>? headers,
-        string? bodyTemplate)
+        string? bodyTemplate,
+        bool bucketEvents = false)
     {
         var normalizedBucket = bucket.Trim().ToLowerInvariant();
 
@@ -108,7 +111,8 @@ public sealed class WebhookService : IWebhookService
                 : null,
             EncryptedSecret = secret is null ? null : _encryptor.Encrypt(secret),
             BodyTemplate = bodyTemplate,
-            IsEnabled = existing?.IsEnabled ?? true
+            IsEnabled = existing?.IsEnabled ?? true,
+            BucketEvents = bucketEvents
         };
 
         await _repository.UpsertAsync(config);
@@ -144,11 +148,28 @@ public sealed class WebhookService : IWebhookService
         }
 
         var config = await _repository.GetByBucketAsync(bucket);
-        if (config == null || !config.IsEnabled)
+        if (config is { IsEnabled: true })
+        {
+            await EnqueueAsync(config, bucket, SubstituteVariables(config.BodyTemplate, data));
+        }
+    }
+
+    public async Task TriggerBucketEventAsync(BucketChangedEvent bucketEvent)
+    {
+        if (_config?.Get().WebhooksEnabled == false)
         {
             return;
         }
 
+        var config = await _repository.GetByBucketAsync(bucketEvent.Bucket);
+        if (config is { IsEnabled: true, BucketEvents: true })
+        {
+            await EnqueueAsync(config, bucketEvent.Bucket, JsonSerializer.Serialize(bucketEvent, WebJson));
+        }
+    }
+
+    private async Task EnqueueAsync(WebhookConfig config, string bucket, string? body)
+    {
         try
         {
             var url = _encryptor.Decrypt(config.EncryptedUrl);
@@ -161,14 +182,15 @@ public sealed class WebhookService : IWebhookService
                 headers = JsonSerializer.Deserialize<Dictionary<string, string>>(headersJson);
             }
 
-            var body = SubstituteVariables(config.BodyTemplate, data);
-
-            // Compute HMAC-SHA256 signature
+            var webhookId = $"msg_{Guid.NewGuid():N}";
+            var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             string? signature = null;
+            string? standardSignature = null;
             if (!string.IsNullOrEmpty(config.EncryptedSecret) && !string.IsNullOrEmpty(body))
             {
                 var secret = _encryptor.Decrypt(config.EncryptedSecret);
                 signature = ComputeSignature(body, secret);
+                standardSignature = ComputeStandardSignature(webhookId, timestamp, body, secret);
             }
 
             var message = new WebhookDeliveryMessage
@@ -179,6 +201,9 @@ public sealed class WebhookService : IWebhookService
                 Headers = headers,
                 Body = body,
                 SignatureHeader = signature,
+                WebhookId = webhookId,
+                Timestamp = timestamp,
+                StandardSignature = standardSignature,
                 Bucket = bucket
             };
 
@@ -205,6 +230,13 @@ public sealed class WebhookService : IWebhookService
         var payloadBytes = Encoding.UTF8.GetBytes(payload);
         var hash = HMACSHA256.HashData(keyBytes, payloadBytes);
         return $"sha256={Convert.ToHexString(hash).ToLowerInvariant()}";
+    }
+
+    // Standard Webhooks: receivers verify with the secret prefixed by "whsec_" and reject stale timestamps.
+    internal static string ComputeStandardSignature(string webhookId, long timestamp, string body, string secret)
+    {
+        var hash = HMACSHA256.HashData(Convert.FromBase64String(secret), Encoding.UTF8.GetBytes($"{webhookId}.{timestamp}.{body}"));
+        return $"v1,{Convert.ToBase64String(hash)}";
     }
 
     internal static string? SubstituteVariables(string? template, WebhookTriggerData data)

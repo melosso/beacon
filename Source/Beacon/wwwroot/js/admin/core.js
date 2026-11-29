@@ -71,7 +71,7 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     if (!res.ok) {
-      const errorMsg = data?.error || `Request failed (${res.status})`;
+      const errorMsg = data?.errors?.[0]?.message || data?.error || `Request failed (${res.status})`;
       notify("error", "Request failed", errorMsg);
       return { ok: false, status: res.status, data };
     }
@@ -341,7 +341,7 @@ function attachBucketPicker(input, opts = {}) {
                   ${o.isArchived ? html`<span class="status-badge status-badge--sm archived">Archived</span>` : nothing}
                 </div>
                 <div class="bucket-info">
-                  ${formatNumber(o.totalEmails || 0)} records · ${(o.permissions || []).length} permissions
+                  ${formatNumber(o.totalRecords || 0)} records · ${(o.permissions || []).length} permissions
                 </div>`
           }
         </div>`,

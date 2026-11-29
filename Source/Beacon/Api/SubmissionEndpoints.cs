@@ -17,7 +17,7 @@ public static class SubmissionEndpoints
 {
     public static void MapSubmissionEndpoints(this IEndpointRouteBuilder routes)
     {
-        const string SubmissionTag = "Subscriptions";
+        const string SubmissionTag = "Submission Forms";
 
         // Admin endpoints (require authorization)
         routes.MapGet("/api/admin/submissions", GetAllForms)
@@ -56,8 +56,9 @@ public static class SubmissionEndpoints
             .RequireCors("PublicSubmission")
             .DisableAntiforgery()
             .WithTags(SubmissionTag)
-            .WithName("Subscribe")
-            .WithDescription("Subscribe an email through a submission form. JSON clients receive JSON; form posts receive an HTML page or a 303 redirect to `redirect_success` or `redirect_error`.")
+            .WithName("SubmitForm")
+            .WithSummary("Submit form")
+            .WithDescription("Adds an email to the bucket of a submission form, from your own form or the embed. If double opt-in is on: the address receives a confirmation email first.")
             .Accepts<SubmissionSubscribeRequest>("application/json", "application/x-www-form-urlencoded")
             .Produces<SubmissionSuccess>(StatusCodes.Status200OK)
             .Produces<string>(StatusCodes.Status200OK, "text/html")
@@ -606,7 +607,7 @@ public static class SubmissionEndpoints
                       msg.className = 'message success';
                       form.reset();
                     } else {
-                      msg.textContent = data.error || 'Something went wrong.';
+                      msg.textContent = data.errors?.[0]?.message || 'Something went wrong.';
                       msg.className = 'message error';
                     }
                   } catch {
@@ -782,7 +783,7 @@ public static class SubmissionEndpoints
                     msg.className = 'message success';
                     f.reset();
                   } else {
-                    msg.textContent = data.error || 'Something went wrong.';
+                    msg.textContent = data.errors?.[0]?.message || 'Something went wrong.';
                     msg.className = 'message error';
                   }
                 } catch(err) {
@@ -813,15 +814,15 @@ public static class SubmissionEndpoints
         [FromServices] EmailHasher emailHasher)
     {
         if (!configService.Get().EnableSubmissionForms)
-            return Results.NotFound(new ApiError("Form not found or disabled"));
+            return Results.NotFound(new ApiError(ApiErrorCode.NotFound, "Form not found or disabled."));
 
         // 1. Check form exists and is enabled
         var form = await service.GetFormAsync(id);
         if (form == null || !form.IsEnabled)
-            return Results.NotFound(new ApiError("Form not found or disabled"));
+            return Results.NotFound(new ApiError(ApiErrorCode.NotFound, "Form not found or disabled."));
 
         if (await bucketRepository.IsArchivedAsync(form.Bucket.Trim().ToLowerInvariant()))
-            return Results.Conflict(new ApiError("Bucket is archived"));
+            return ApiError.Conflict(ApiErrorCode.BucketArchived, "Bucket is archived.");
 
         // Parse request body (JSON or form-encoded)
         string? email = null;
@@ -895,7 +896,7 @@ public static class SubmissionEndpoints
                 return SeeOther(AppendQuery(redirectError!, "error", "origin_not_allowed"));
             if (isFormPost)
                 return FormPostHtmlResult(form, "Origin not allowed.", StatusCodes.Status403Forbidden, null);
-            return Results.Json(BuildJsonError("Origin not allowed", form, "origin_not_allowed"), statusCode: 403);
+            return Results.Json(BuildJsonError("Origin not allowed", form, ApiErrorCode.OriginNotAllowed), statusCode: 403);
         }
 
         // CORS headers come from the PublicSubmission policy. Writing them here too produced a duplicate
@@ -911,7 +912,7 @@ public static class SubmissionEndpoints
                 return SeeOther(AppendQuery(redirectError!, "error", "rate_limited"));
             if (isFormPost)
                 return FormPostHtmlResult(form, "Too many requests. Try again in a minute.", StatusCodes.Status429TooManyRequests, BackUrl(form, context));
-            return Results.Json(BuildJsonError("Too many requests. Try again in a minute.", form, "rate_limited"), statusCode: StatusCodes.Status429TooManyRequests);
+            return Results.Json(BuildJsonError("Too many requests. Try again in a minute.", form, ApiErrorCode.RateLimited), statusCode: StatusCodes.Status429TooManyRequests);
         }
 
         // Honeypot check
@@ -939,7 +940,7 @@ public static class SubmissionEndpoints
                     return SeeOther(AppendQuery(redirectError!, "error", "consent_required"));
                 if (isFormPost)
                     return FormPostHtmlResult(form, "Consent is required to subscribe.", StatusCodes.Status400BadRequest, BackUrl(form, context));
-                return Results.BadRequest(BuildJsonError("Consent is required to subscribe", form, "consent_required"));
+                return Results.BadRequest(BuildJsonError("Consent is required to subscribe", form, ApiErrorCode.ConsentRequired));
             }
         }
 
@@ -951,7 +952,7 @@ public static class SubmissionEndpoints
                 return SeeOther(AppendQuery(redirectError!, "error", "invalid_email"));
             if (isFormPost)
                 return FormPostHtmlResult(form, emailValidation.Error!, StatusCodes.Status400BadRequest, BackUrl(form, context));
-            return Results.BadRequest(BuildJsonError(emailValidation.Error!, form, "invalid_email"));
+            return Results.BadRequest(BuildJsonError(emailValidation.Error!, form, ApiErrorCode.InvalidEmail));
         }
 
         // Subscribe
@@ -1096,7 +1097,7 @@ public static class SubmissionEndpoints
         new(message, !form.DisableRedirects && form.RedirectJsEmbed && IsValidRedirectUrl(form.RedirectSuccess) ? form.RedirectSuccess : null);
 
     private static SubmissionError BuildJsonError(string error, SubmissionForm form, string errorCode) =>
-        new(error, !form.DisableRedirects && form.RedirectJsEmbed && IsValidRedirectUrl(form.RedirectError) ? AppendQuery(form.RedirectError!, "error", errorCode) : null);
+        new([new ApiErrorDetail(errorCode, error)], !form.DisableRedirects && form.RedirectJsEmbed && IsValidRedirectUrl(form.RedirectError) ? AppendQuery(form.RedirectError!, "error", errorCode) : null);
 
     private static string AppendQuery(string url, string key, string value)
     {
@@ -1244,7 +1245,9 @@ public sealed class UpdateSubmissionFormRequest
 /// <summary>Subscription request. Form posts use the same field names.</summary>
 public sealed class SubmissionSubscribeRequest
 {
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxEmailLength)]
     public string Email { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.MaxLength(250)]
     public string? Name { get; set; }
     /// <summary>Honeypot: leave empty. A filled value is accepted and discarded.</summary>
     public string? Website { get; set; }
@@ -1261,9 +1264,15 @@ public sealed class SubmissionSubscribeRequest
 /// <summary>Subscription accepted. <c>redirect</c> is set when the form redirects embedded submissions.</summary>
 public sealed record SubmissionSuccess(
     string Message,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Redirect = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Redirect = null)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
 
 /// <summary>Subscription refused. <c>redirect</c> is set when the form redirects embedded submissions.</summary>
 public sealed record SubmissionError(
-    string Error,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Redirect = null);
+    IReadOnlyList<ApiErrorDetail> Errors,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Redirect = null)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => false;
+}

@@ -111,6 +111,29 @@ public class WebhookTests
     }
 
     [Fact]
+    public async Task WebhookService_BucketEvent_SendsOnlyIfOptedIn()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        var (service, queue) = CreateSqliteWebhookService(connection);
+        var bucketEvent = new BucketChangedEvent(BucketEventType.PermissionAdded, TestBucket, ["marketing"], false, DateTime.UtcNow) { Permission = "marketing" };
+
+        await service.SaveWebhookConfigAsync(TestBucket, "https://example.com/hook", "POST", null, """{"bucket":"{{bucket}}"}""");
+        await service.TriggerBucketEventAsync(bucketEvent);
+        Assert.False(await HasMessageAsync(queue));
+
+        await service.SaveWebhookConfigAsync(TestBucket, "https://example.com/hook", "POST", null, """{"bucket":"{{bucket}}"}""", bucketEvents: true);
+        await service.TriggerBucketEventAsync(bucketEvent);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        var message = await queue.DequeueAllAsync(cts.Token).FirstAsync(cts.Token);
+
+        var body = System.Text.Json.JsonDocument.Parse(message.Body!).RootElement;
+        Assert.Equal("bucket.permission_added", body.GetProperty("type").GetString());
+        Assert.Equal("marketing", body.GetProperty("permission").GetString());
+        Assert.Equal(["marketing"], body.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.NotNull(message.StandardSignature);
+    }
+
+    [Fact]
     public async Task WebhookService_Trigger_SkipsDisabledConfig()
     {
         var (service, repo) = CreateWebhookService();
@@ -292,6 +315,22 @@ public class WebhookTests
         {
             return false;
         }
+    }
+
+    [Fact]
+    public async Task WebhookService_Trigger_SignsStandardWebhooksContent()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        var (service, queue) = CreateSqliteWebhookService(connection);
+        var secret = await service.SaveWebhookConfigAsync(TestBucket, "https://example.com/hook", "POST", null, """{"v":1}""");
+
+        var message = await TriggerAndDequeueAsync(service, queue);
+
+        Assert.Matches("^msg_[0-9a-f]{32}$", message.WebhookId);
+        Assert.InRange(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - message.Timestamp, 0, 5);
+        var expected = "v1," + Convert.ToBase64String(System.Security.Cryptography.HMACSHA256.HashData(
+            Convert.FromBase64String(secret!), System.Text.Encoding.UTF8.GetBytes($"{message.WebhookId}.{message.Timestamp}.{message.Body}")));
+        Assert.Equal(expected, message.StandardSignature);
     }
 
     private static string Sign(string secret, string body) =>

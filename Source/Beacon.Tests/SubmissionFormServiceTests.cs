@@ -806,6 +806,9 @@ public class SubmissionFormServiceTests
             return Task.FromResult<IReadOnlyList<EmailPermissions>>(new List<EmailPermissions>());
         }
 
+        public Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default) =>
+            Task.FromResult(new BucketRecordsPage([], 0, null));
+
         public Task<int> DeleteRecordAsync(string bucket, string emailHash, string? actorId = null) => Task.FromResult(0);
         public Task<int> UpdateNameAsync(string emailHash, string? encryptedName) => Task.FromResult(0);
         public Task<int> DeleteBucketAsync(string bucket) => Task.FromResult(0);
@@ -879,7 +882,7 @@ public class SubmissionFormServiceTests
             return Task.FromResult<WebhookConfig?>(null);
         }
 
-        public Task<string?> SaveWebhookConfigAsync(string bucket, string url, string method, Dictionary<string, string>? headers, string? bodyTemplate)
+        public Task<string?> SaveWebhookConfigAsync(string bucket, string url, string method, Dictionary<string, string>? headers, string? bodyTemplate, bool bucketEvents = false)
         {
             return Task.FromResult<string?>("test-id");
         }
@@ -893,6 +896,14 @@ public class SubmissionFormServiceTests
         public Task TriggerWebhookAsync(string bucket, WebhookTriggerData data)
         {
             TriggeredWebhooks.Add(data);
+            return Task.CompletedTask;
+        }
+
+        public List<BucketChangedEvent> BucketEvents { get; } = new();
+
+        public Task TriggerBucketEventAsync(BucketChangedEvent bucketEvent)
+        {
+            BucketEvents.Add(bucketEvent);
             return Task.CompletedTask;
         }
 

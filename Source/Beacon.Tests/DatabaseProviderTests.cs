@@ -288,9 +288,9 @@ public abstract class DatabaseProviderTests
 
         var info = (await repo.GetBucketsAsync()).Single(b => b.Name == bucket);
 
-        Assert.Equal(3, info.TotalEmails);
-        Assert.Equal(4, info.TotalRecords);
-        Assert.Equal(2, info.OptedInRecords);
+        Assert.Equal(3, info.TotalRecords);
+        Assert.Equal(4, info.TotalConsents);
+        Assert.Equal(2, info.OptedInConsents);
     }
 
     [Fact]
@@ -314,6 +314,53 @@ public abstract class DatabaseProviderTests
             Assert.False(permissions["email"]);
             Assert.True(permissions["sms"]);
         }
+    }
+
+    [Fact]
+    public async Task GetBucketRecordsPageAsync_ReturnsEveryContactOnceInHashOrder()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bucket = $"page-{Guid.NewGuid():N}"[..20];
+        var hashes = Enumerable.Range(0, 7).Select(_ => Convert.ToHexString(Guid.NewGuid().ToByteArray()).ToLowerInvariant().PadRight(64, '0')).ToList();
+        await using var db = CreateDbContext();
+        var repo = new ConsentRepository(db);
+        foreach (var hash in hashes)
+        {
+            await repo.UpsertAsync(MakeRecord(bucket, hash, "email", ConsentStatus.OptedIn));
+            await repo.UpsertAsync(MakeRecord(bucket, hash, "sms", ConsentStatus.OptedOut));
+        }
+        db.ChangeTracker.Clear();
+
+        var seen = new List<string>();
+        string? after = null;
+        do
+        {
+            var page = await repo.GetBucketRecordsPageAsync(bucket, after, 3, ct);
+            Assert.Equal(7, page.Total);
+            Assert.All(page.Records, r => Assert.Equal(2, r.Permissions.Count));
+            seen.AddRange(page.Records.Select(r => r.EmailHash));
+            after = page.Next;
+        } while (after is not null);
+
+        Assert.Equal(hashes.Order(StringComparer.Ordinal), seen);
+    }
+
+    [Fact]
+    public async Task IsUniqueConstraintViolation_DetectsDuplicateConsentRecord()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bucket = $"uniq-{Guid.NewGuid():N}"[..20];
+        var hash = Guid.NewGuid().ToString("N");
+        await using (var first = CreateDbContext())
+        {
+            first.ConsentRecords.Add(MakeRecord(bucket, hash, "email", ConsentStatus.OptedIn));
+            await first.SaveChangesAsync(ct);
+        }
+
+        await using var second = CreateDbContext();
+        second.ConsentRecords.Add(MakeRecord(bucket, hash, "email", ConsentStatus.OptedOut));
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => second.SaveChangesAsync(ct));
+        Assert.True(ConsentRepository.IsUniqueConstraintViolation(ex));
     }
 
     [Fact]

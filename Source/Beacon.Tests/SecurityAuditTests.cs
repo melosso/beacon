@@ -280,7 +280,7 @@ public class SecurityAuditTests : IDisposable
         Assert.Equal(500, context.Response.StatusCode);
         Assert.StartsWith("application/json", context.Response.ContentType);
         Assert.False(string.IsNullOrEmpty(body.RootElement.GetProperty("traceId").GetString()));
-        Assert.False(string.IsNullOrEmpty(body.RootElement.GetProperty("error").GetString()));
+        Assert.False(string.IsNullOrEmpty(body.RootElement.GetProperty("errors")[0].GetProperty("message").GetString()));
     }
 
     [Fact]
@@ -288,8 +288,9 @@ public class SecurityAuditTests : IDisposable
     {
         var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
 
-        Assert.Equal("{\"error\":\"x\"}", System.Text.Json.JsonSerializer.Serialize(new SubmissionError("x"), web));
-        Assert.Equal("{\"message\":\"ok\",\"redirect\":\"https://a.example\"}", System.Text.Json.JsonSerializer.Serialize(new SubmissionSuccess("ok", "https://a.example"), web));
+        Assert.Equal("{\"success\":false,\"errors\":[{\"code\":\"invalid_email\",\"message\":\"x\"}]}", System.Text.Json.JsonSerializer.Serialize(new SubmissionError([new ApiErrorDetail("invalid_email", "x")]), web));
+        Assert.Equal("{\"success\":true,\"message\":\"ok\",\"redirect\":\"https://a.example\"}", System.Text.Json.JsonSerializer.Serialize(new SubmissionSuccess("ok", "https://a.example"), web));
+        Assert.Equal("{\"success\":false,\"errors\":[{\"code\":\"not_found\",\"message\":\"x\"}]}", System.Text.Json.JsonSerializer.Serialize(new ApiError(ApiErrorCode.NotFound, "x"), web));
     }
 
     [Fact]

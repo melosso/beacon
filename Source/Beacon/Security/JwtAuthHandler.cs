@@ -168,16 +168,14 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
     {
         Response.StatusCode = 401;
         Response.Headers.WWWAuthenticate = "Bearer";
-        Response.ContentType = "application/json";
-        await Response.WriteAsync("{\"error\":\"Authentication required. Send the API key as a Bearer token.\"}");
+        await Response.WriteAsJsonAsync(Beacon.Api.ApiError.ForStatus(StatusCodes.Status401Unauthorized));
         await Response.CompleteAsync();
     }
 
     protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
     {
         Response.StatusCode = 403;
-        Response.ContentType = "application/json";
-        await Response.WriteAsync("{\"error\":\"Access denied. The credential lacks the permission for this request.\"}");
+        await Response.WriteAsJsonAsync(Beacon.Api.ApiError.ForStatus(StatusCodes.Status403Forbidden));
         await Response.CompleteAsync();
     }
 

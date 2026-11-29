@@ -582,6 +582,18 @@
           />
         </div>
 
+        <label class="checkbox-toggle mb-4">
+          <div>
+            <div class="checkbox-toggle-label select-none">Send bucket changes</div>
+            <div class="checkbox-toggle-desc">
+              Also sends a request when this bucket is archived, unarchived or
+              deleted, or a permission is added or removed.
+            </div>
+          </div>
+          <input type="checkbox" id="webhookBucketEvents" />
+          <span class="toggle-track"></span>
+        </label>
+
         <details class="advanced" id="webhookAdvanced">
           <summary>Method, headers and body</summary>
           <div class="webhook-request-row">

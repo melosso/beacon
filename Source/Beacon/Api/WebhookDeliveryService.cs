@@ -220,6 +220,11 @@ public sealed class WebhookDeliveryService : BackgroundService
             request.Headers.TryAddWithoutValidation("X-Beacon-Signature", message.SignatureHeader);
         }
 
+        request.Headers.TryAddWithoutValidation("webhook-id", message.WebhookId);
+        request.Headers.TryAddWithoutValidation("webhook-timestamp", message.Timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!string.IsNullOrEmpty(message.StandardSignature))
+            request.Headers.TryAddWithoutValidation("webhook-signature", message.StandardSignature);
+
         if (!string.IsNullOrEmpty(message.Body))
         {
             var contentType = message.Headers?.FirstOrDefault(h =>

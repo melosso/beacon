@@ -7,6 +7,16 @@ namespace Beacon.Core.Validation;
 public static partial class InputValidator
 {
 
+    /// <summary>Pattern of bucket and permission names.</summary>
+    public const string NamePattern = "^[a-zA-Z][a-zA-Z0-9_-]*$";
+    public const int MaxEmailLength = 254;
+    public const int MaxBucketLength = 100;
+    public const int MaxPermissionLength = 50;
+    public const int MaxPermissionsPerRequest = 10;
+    public const int MaxCustomFields = 50;
+    public const int MaxCustomFieldKeyLength = 64;
+    public const int MaxCustomFieldValueLength = 1000;
+
     public static ValidationResult ValidateEmail(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -14,7 +24,7 @@ public static partial class InputValidator
             return ValidationResult.Fail("Email is required");
         }
 
-        if (email.Length > 254)
+        if (email.Length > MaxEmailLength)
         {
             return ValidationResult.Fail("Email too long");
         }
@@ -44,7 +54,7 @@ public static partial class InputValidator
 
         var trimmed = permission.Trim();
 
-        if (trimmed.Length > 50)
+        if (trimmed.Length > MaxPermissionLength)
         {
             return ValidationResult.Fail("Permission name too long");
         }
@@ -64,7 +74,7 @@ public static partial class InputValidator
             return ValidationResult.Fail("At least one permission is required");
         }
 
-        if (permissions.Length > 10)
+        if (permissions.Length > MaxPermissionsPerRequest)
         {
             return ValidationResult.Fail("Too many permissions");
         }
@@ -87,6 +97,23 @@ public static partial class InputValidator
         return ValidationResult.Ok();
     }
 
+    /// <summary>Validates custom fields: at most 50 entries, keys up to 64 characters, values up to 1000 characters.</summary>
+    public static ValidationResult ValidateCustomFields(IReadOnlyDictionary<string, string>? fields)
+    {
+        if (fields is null)
+            return ValidationResult.Ok();
+        if (fields.Count > MaxCustomFields)
+            return ValidationResult.Fail($"Custom fields accept at most {MaxCustomFields} entries.");
+        foreach (var (key, value) in fields)
+        {
+            if (string.IsNullOrWhiteSpace(key) || key.Length > MaxCustomFieldKeyLength)
+                return ValidationResult.Fail($"Custom field names must be 1-{MaxCustomFieldKeyLength} characters.");
+            if (value is null || value.Length > MaxCustomFieldValueLength)
+                return ValidationResult.Fail($"Custom field '{key}' must be a string of at most {MaxCustomFieldValueLength} characters.");
+        }
+        return ValidationResult.Ok();
+    }
+
     public static bool IsPermissionAllowed(string permission)
     {
         return ValidatePermission(permission).IsValid;
@@ -99,7 +126,7 @@ public static partial class InputValidator
             return ValidationResult.Fail("Bucket is required");
         }
 
-        if (bucket.Length > 100)
+        if (bucket.Length > MaxBucketLength)
         {
             return ValidationResult.Fail("Bucket name too long");
         }
@@ -247,10 +274,10 @@ public static partial class InputValidator
     [GeneratedRegex("^[a-fA-F0-9]{64}$")]
     private static partial Regex EmailHashPattern();
 
-    [GeneratedRegex("^[a-zA-Z][a-zA-Z0-9_-]*$")]
+    [GeneratedRegex(NamePattern)]
     private static partial Regex BucketPattern();
 
-    [GeneratedRegex("^[a-zA-Z][a-zA-Z0-9_-]*$")]
+    [GeneratedRegex(NamePattern)]
     private static partial Regex PermissionPattern();
 
     /// <summary>

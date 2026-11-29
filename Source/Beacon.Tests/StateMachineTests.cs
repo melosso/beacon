@@ -442,11 +442,13 @@ public sealed class StateMachineTests : IDisposable
             .SelectMany(d => d.Endpoints)
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText is { } route
-                && (route.EndsWith("/export", StringComparison.Ordinal) || route == "/api/bucket/{bucket}/records"))
+                && (route.EndsWith("/export", StringComparison.Ordinal) || route.EndsWith("/bucket/{bucket}/records", StringComparison.Ordinal)))
             .ToList();
 
         Assert.Contains(bulk, e => e.RoutePattern.RawText == "/api/bucket/{bucket}/records");
-        Assert.All(bulk, e => Assert.Equal("export", e.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName));
+        // The records policy applies the export budget to unpaged reads (Program.cs).
+        Assert.All(bulk, e => Assert.Equal(e.RoutePattern.RawText!.EndsWith("/bucket/{bucket}/records", StringComparison.Ordinal) ? "records" : "export",
+            e.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName));
     }
 
     [Fact]

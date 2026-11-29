@@ -21,28 +21,31 @@ public class BucketRepository {
         return await _db.ArchivedBuckets.AnyAsync(a => a.Bucket == bucket);
     }
 
-    public async Task ArchiveAsync(string bucket)
+    /// <summary>Archives the bucket. Returns false if the bucket is archived.</summary>
+    public async Task<bool> ArchiveAsync(string bucket)
     {
-        var exists = await _db.ArchivedBuckets.AnyAsync(a => a.Bucket == bucket);
-        if (!exists)
+        if (await _db.ArchivedBuckets.AnyAsync(a => a.Bucket == bucket))
+            return false;
+
+        _db.ArchivedBuckets.Add(new ArchivedBucket
         {
-            _db.ArchivedBuckets.Add(new ArchivedBucket
-            {
-                Bucket = bucket,
-                ArchivedAt = DateTime.UtcNow
-            });
-            await _db.SaveChangesAsync();
-        }
+            Bucket = bucket,
+            ArchivedAt = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync();
+        return true;
     }
 
-    public async Task UnarchiveAsync(string bucket)
+    /// <summary>Unarchives the bucket. Returns false if the bucket is not archived.</summary>
+    public async Task<bool> UnarchiveAsync(string bucket)
     {
         var entry = await _db.ArchivedBuckets.FindAsync(bucket);
-        if (entry != null)
-        {
-            _db.ArchivedBuckets.Remove(entry);
-            await _db.SaveChangesAsync();
-        }
+        if (entry is null)
+            return false;
+
+        _db.ArchivedBuckets.Remove(entry);
+        await _db.SaveChangesAsync();
+        return true;
     }
 
     public async Task<bool> AddPermissionAsync(string bucket, string permission)

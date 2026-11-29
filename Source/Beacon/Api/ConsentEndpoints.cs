@@ -22,8 +22,9 @@ public static class ConsentEndpoints
     {
         routes.MapGet("/u/{token}", ShowPreferencePage)
             .WithName("ShowPreferencePage")
+            .WithSummary("Show preference page")
             .WithTags(PermissionControlTag)
-            .WithDescription("Display the email preference management page for a user. Token is generated via /api/tokens/generate.")
+            .WithDescription("Opens the preference page from an email link. Recipients choose which mail they receive. `/api/tokens/generate` creates the links.")
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .Produces<string>(StatusCodes.Status404NotFound, "text/html")
             .Produces<string>(StatusCodes.Status409Conflict, "text/html")
@@ -31,8 +32,9 @@ public static class ConsentEndpoints
 
         routes.MapPost("/u/{token}", ProcessPreferenceUpdate)
             .WithName("ProcessPreferenceUpdate")
+            .WithSummary("Save preferences")
             .WithTags(PermissionControlTag)
-            .WithDescription("Process user preference updates from the form submission. Fields: `action` (`unsubscribe_all` opts out of every permission), `pref_{permission}` (present when the permission stays opted in) and the antiforgery token from the preference page.")
+            .WithDescription("Saves a recipient's choices from the preference page. Each `pref_{permission}` left out is opted out; `action=unsubscribe_all` opts out of everything.")
             .Accepts<PreferenceUpdateForm>("application/x-www-form-urlencoded")
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .Produces<string>(StatusCodes.Status400BadRequest, "text/plain")
@@ -41,15 +43,36 @@ public static class ConsentEndpoints
             .Produces<string>(StatusCodes.Status409Conflict, "text/html")
             .Produces<string>(StatusCodes.Status410Gone, "text/html");
 
-        routes.MapPost("/api/consent/check", CheckConsent)
-            .WithName("CheckConsent")
-            .WithTags(PermissionTag)
-            .RequireAuthorization("ConsentRead")
-            .WithDescription("Check if an email is opted-in or opted-out for a specific permission.")
-            .Produces<CheckConsentResponse>(StatusCodes.Status200OK)
-            .Produces<ApiError>(StatusCodes.Status400BadRequest)
-            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-            .Produces<ApiError>(StatusCodes.Status403Forbidden);
+        routes.MapVersioned((api, _) =>
+        {
+            // QUERY (RFC 9110 extension, OpenAPI 3.2) is a safe, idempotent read with a body; POST serves clients without QUERY support.
+            foreach (var (method, operationId) in new[] { (HttpMethods.Post, "CheckConsent"), (HttpMethods.Query, "QueryConsent") })
+            {
+                api.MapMethods("/consent/check", [method], CheckConsent)
+                    .WithOperationId(operationId)
+                    .WithTags(PermissionTag)
+                    .RequireAuthorization("ConsentRead")
+                    .WithSummary("Check consent")
+                    .WithDescription("Looks up whether an email may receive mail for one permission. Unknown emails count as opted in; unconfirmed double opt-ins count as opted out.")
+                    .Produces<CheckConsentResponse>(StatusCodes.Status200OK)
+                    .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                    .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                    .Produces<ApiError>(StatusCodes.Status403Forbidden);
+
+                api.MapMethods("/consent/check/batch", [method], CheckConsentBatch)
+                    .WithOperationId(operationId + "Batch")
+                    .WithTags(PermissionTag)
+                    .RequireAuthorization("ConsentRead")
+                    .RequireRateLimiting("batch")
+                    .WithSummary("Check consent in bulk")
+                    .WithDescription($"Checks up to {AdminEndpoints.MaxBatchItems} email and permission pairs in one call. Use it to screen a send list before a mailing.")
+                    .Produces<CheckConsentBatchResponse>(StatusCodes.Status200OK)
+                    .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                    .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                    .Produces<ApiError>(StatusCodes.Status403Forbidden);
+            }
+        });
+
 
         routes.MapGet("/confirm/{token}", ConfirmSubscription)
             .WithName("ConfirmSubscription")
@@ -392,29 +415,50 @@ public static class ConsentEndpoints
         [FromBody] CheckConsentRequest request,
         [FromServices] ConsentService consentService)
     {
-        if (string.IsNullOrWhiteSpace(request.Bucket))
-        {
-            return Results.BadRequest(new ApiError("Bucket is required"));
-        }
-
-        var emailValidation = InputValidator.ValidateEmail(request.Email);
-        if (!emailValidation.IsValid)
-        {
-            return Results.BadRequest(new ApiError(emailValidation.Error));
-        }
-
-        var permissionValidation = InputValidator.ValidatePermission(request.Permission);
-        if (!permissionValidation.IsValid)
-        {
-            return Results.BadRequest(new ApiError(permissionValidation.Error));
-        }
+        if (ValidateCheck(request) is { } invalid)
+            return Results.BadRequest(invalid);
 
         var status = await consentService.CheckAsync(request.Bucket, request.Email, request.Permission);
+        return Results.Ok(new CheckConsentResponse { Status = status.ToWire() });
+    }
 
-        return Results.Ok(new CheckConsentResponse
+    private static async Task<IResult> CheckConsentBatch(
+        [FromBody] CheckConsentBatchRequest request,
+        [FromServices] ConsentService consentService)
+    {
+        if (request.Items is not { Count: > 0 } items)
+            return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one item is required.");
+        if (items.Count > AdminEndpoints.MaxBatchItems)
+            return ApiError.BadRequest(ApiErrorCode.TooManyItems, $"A batch accepts at most {AdminEndpoints.MaxBatchItems} items. Split the request.");
+
+        for (var i = 0; i < items.Count; i++)
         {
-            Status = status == ConsentStatus.OptedIn ? "opted_in" : "opted_out"
-        });
+            if (ValidateCheck(items[i], i) is { } invalid)
+                return Results.BadRequest(invalid);
+        }
+
+        // ponytail: one lookup per item, a single IN query if batches of 1000 measure slow.
+        var results = new List<CheckConsentBatchResult>(items.Count);
+        foreach (var item in items)
+        {
+            var status = await consentService.CheckAsync(item.Bucket, item.Email, item.Permission);
+            results.Add(new CheckConsentBatchResult(item.Bucket, item.Email, item.Permission, status.ToWire()));
+        }
+        return Results.Ok(new CheckConsentBatchResponse(results));
+    }
+
+    // Null when the item is valid.
+    private static ApiError? ValidateCheck(CheckConsentRequest? request, int? index = null)
+    {
+        if (request is null)
+            return new ApiError(ApiErrorCode.InvalidRequest, "Item is required.", index);
+        if (InputValidator.ValidateBucket(request.Bucket) is { IsValid: false } bucket)
+            return new ApiError(ApiErrorCode.InvalidBucket, bucket.Error, index);
+        if (InputValidator.ValidateEmail(request.Email) is { IsValid: false } email)
+            return new ApiError(ApiErrorCode.InvalidEmail, email.Error, index);
+        if (InputValidator.ValidatePermission(request.Permission) is { IsValid: false } permission)
+            return new ApiError(ApiErrorCode.InvalidPermission, permission.Error, index);
+        return null;
     }
 
     private static string ComputeTokenHash(string token)
@@ -987,13 +1031,38 @@ public sealed class PreferenceUpdateForm
 
 public sealed class CheckConsentRequest
 {
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxBucketLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)]
     public string Bucket { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxEmailLength)]
     public string Email { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxPermissionLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)]
     public string Permission { get; set; } = string.Empty;
 }
 
 public sealed class CheckConsentResponse
 {
     /// <summary><c>opted_in</c> or <c>opted_out</c>. A pending double opt-in reports <c>opted_out</c>.</summary>
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.AllowedValues(ConsentStatusWire.OptedIn, ConsentStatusWire.OptedOut)]
     public string Status { get; set; } = string.Empty;
+
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
 }
+
+/// <summary>Batch of consent checks.</summary>
+public sealed record CheckConsentBatchRequest(
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
+    IReadOnlyList<CheckConsentRequest> Items);
+
+/// <summary>Consent check results in request order.</summary>
+public sealed record CheckConsentBatchResponse(IReadOnlyList<CheckConsentBatchResult> Results)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
+
+/// <summary>Status of one email and permission pair.</summary>
+public sealed record CheckConsentBatchResult(
+    string Bucket,
+    string Email,
+    string Permission,
+    [property: System.ComponentModel.DataAnnotations.AllowedValues(ConsentStatusWire.OptedIn, ConsentStatusWire.OptedOut)]
+    string Status);

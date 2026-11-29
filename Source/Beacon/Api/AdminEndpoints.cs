@@ -29,6 +29,11 @@ internal sealed record ObjectStorageTestRequest(
 public static class AdminEndpoints
 {
     private const string PermissionTag = "Permission Management";
+    private const string BucketTag = "Buckets";
+
+    internal const int MaxBatchItems = 1000;
+    internal const int MaxExpiryDays = 3650;
+    internal const int MaxPageSize = 1000;
 
     // The current list of supported languages as of right now
 
@@ -39,40 +44,71 @@ public static class AdminEndpoints
 
     public static void MapAdminEndpoints(this IEndpointRouteBuilder routes)
     {
-        // Integration APIs (e.g. for external systems)
-        routes.MapPost("/api/consent/override", OverrideConsent)
-            .WithName("OverrideConsent")
-            .WithTags(PermissionTag)
-            .RequireAuthorization("ConsentWrite")
-            .WithDescription("Override consent status for an email. Use to sync consent state from external systems.")
-            .Produces<ApiMessage>(StatusCodes.Status200OK)
-            .Produces<ApiError>(StatusCodes.Status400BadRequest)
-            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-            .Produces<ApiError>(StatusCodes.Status403Forbidden)
-            .Produces<ApiError>(StatusCodes.Status409Conflict);
+        // Integration API: one route set per version prefix (MapVersioned).
+        routes.MapVersioned((api, _) =>
+        {
+            api.MapGet("/buckets", ListBuckets)
+                .WithOperationId("ListBuckets")
+                .WithTags(BucketTag)
+                .RequireAuthorization("BucketsRead")
+                .WithSummary("List buckets")
+                .WithDescription("Returns every bucket with its permissions and record counts. Use it to pick the bucket and permission for other calls.")
+                .Produces<BucketListResponse>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden);
 
-        routes.MapPost("/api/tokens/generate", GenerateToken)
-            .WithName("GenerateToken")
-            .WithTags(PermissionTag)
-            .RequireAuthorization("TokensWrite")
-            .Produces<List<GenerateTokenResponse>>(StatusCodes.Status200OK)
-            .Produces<ApiError>(StatusCodes.Status400BadRequest)
-            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-            .Produces<ApiError>(StatusCodes.Status403Forbidden)
-            .Produces<ApiError>(StatusCodes.Status409Conflict)
-            .WithDescription("Generate preference management tokens. Accepts an array of requests. Returns an array of URL-safe tokens for the /u/{token} endpoint.");
+            api.MapPost("/consent/override", OverrideConsent)
+                .WithOperationId("OverrideConsent")
+                .WithTags(PermissionTag)
+                .RequireAuthorization("ConsentWrite")
+                .WithSummary("Set consent")
+                .WithDescription("Sets the consent of one email for one permission. Use it to sync consent changes from your CRM or ERP. Repeated requests change nothing.")
+                .Produces<ApiMessage>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden)
+                .Produces<ApiError>(StatusCodes.Status409Conflict);
 
-        routes.MapGet("/api/bucket/{bucket}/records", GetAllBucketRecords)
-            .WithName("GetAllBucketRecords")
-            .WithTags(PermissionTag)
-            .RequireAuthorization("ConsentExport")
-            .RequireRateLimiting("export")
-            .WithDescription("Retrieve all consent records for a bucket. Returns decrypted emails and permission states.")
-            .Produces<BucketRecordsResponse>(StatusCodes.Status200OK)
-            .Produces<ApiError>(StatusCodes.Status400BadRequest)
-            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-            .Produces<ApiError>(StatusCodes.Status403Forbidden)
-            .Produces<ApiError>(StatusCodes.Status429TooManyRequests);
+            api.MapPost("/consent/override/batch", OverrideConsentBatch)
+                .WithOperationId("OverrideConsentBatch")
+                .WithTags(PermissionTag)
+                .RequireAuthorization("ConsentWrite")
+                .RequireRateLimiting("batch")
+                .WithSummary("Set consent in bulk")
+                .WithDescription($"Sets up to {MaxBatchItems} consents in one call. All changes are saved together or not at all; a later item wins for the same email and permission.")
+                .Produces<OverrideConsentBatchResponse>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden)
+                .Produces<ApiError>(StatusCodes.Status409Conflict);
+
+            api.MapPost("/tokens/generate", GenerateToken)
+                .WithOperationId("GenerateToken")
+                .WithTags(PermissionTag)
+                .RequireAuthorization("TokensWrite")
+                .WithSummary("Create preference links")
+                .WithArrayBodyLimit(MaxBatchItems)
+                .WithDescription("Creates personal preference links and saves the given consent for each email. Every call issues new links and can send a double opt-in confirmation email.")
+                .Produces<GenerateTokensResponse>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden)
+                .Produces<ApiError>(StatusCodes.Status409Conflict);
+
+            api.MapGet("/bucket/{bucket}/records", GetAllBucketRecords)
+                .WithOperationId("GetAllBucketRecords")
+                .WithParameterExample("limit", 100)
+                .WithTags(BucketTag)
+                .RequireAuthorization("ConsentExport")
+                .RequireRateLimiting("records")
+                .WithSummary("List consent records")
+                .WithDescription("Returns the contacts of a bucket with email, name and consent per permission. Set `limit` to fetch large buckets page by page.")
+                .Produces<BucketRecordsResponse>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden);
+        });
+
 
         // Management APIs (excluded from public OpenAPI docs)
         routes.MapGet("/api/admin/buckets", GetBuckets)
@@ -290,36 +326,11 @@ public static class AdminEndpoints
         [FromServices] AdminNotificationService notifications,
         ILogger<Program> logger)
     {
-        var bucketValidation = InputValidator.ValidateBucket(request.Bucket);
-        if (!bucketValidation.IsValid)
-        {
-            return Results.BadRequest(new ApiError(bucketValidation.Error));
-        }
+        if (ValidateOverride(request, out var status) is { } invalid)
+            return Results.BadRequest(invalid);
 
         if (await bucketRepository.IsArchivedAsync(request.Bucket.Trim().ToLowerInvariant()))
-        {
-            return Results.Conflict(new ApiError("Bucket is archived"));
-        }
-
-        var emailValidation = InputValidator.ValidateEmail(request.Email);
-        if (!emailValidation.IsValid)
-        {
-            return Results.BadRequest(new ApiError(emailValidation.Error));
-        }
-
-        var permissionValidation = InputValidator.ValidatePermission(request.Permission);
-        if (!permissionValidation.IsValid)
-        {
-            return Results.BadRequest(new ApiError(permissionValidation.Error));
-        }
-
-        if (!Enum.TryParse<ConsentStatus>(request.Status, true, out var status) || status == ConsentStatus.PendingConfirmation)
-        {
-            return Results.BadRequest(new ApiError("Invalid status. Use 'OptedIn' or 'OptedOut'"));
-        }
-
-        if (request.Name != null && request.Name.Length > 250)
-            return Results.BadRequest(new ApiError("Name must be 250 characters or fewer"));
+            return ApiError.Conflict(ApiErrorCode.BucketArchived, "Bucket is archived. Unarchive it to change consent.");
 
         var emailHash = emailHasher.Hash(request.Email);
         logger.LogInformation(
@@ -330,10 +341,7 @@ public static class AdminEndpoints
             status,
             DateTime.UtcNow);
 
-        string? customFieldsJson = request.CustomFields is { Count: > 0 }
-            ? JsonSerializer.Serialize(request.CustomFields)
-            : null;
-
+        var customFieldsJson = SerializeCustomFields(request.CustomFields);
         var actorId = context.User.Identity?.Name;
 
         try
@@ -345,14 +353,13 @@ public static class AdminEndpoints
 
             return Results.Ok(new ApiMessage("Consent updated"));
         }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            logger.LogWarning("Write conflict during consent override for bucket={Bucket}, emailHash={EmailHash}, permission={Permission}", request.Bucket, emailHash, request.Permission);
+            return WriteConflict();
+        }
         catch (DbUpdateException ex)
         {
-            if (ex.InnerException?.Message?.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                logger.LogWarning("Unique constraint violation during consent override for bucket={Bucket}, emailHash={EmailHash}, permission={Permission}: {ErrorMessage}", request.Bucket, emailHasher.Hash(request.Email), request.Permission, ex.InnerException?.Message);
-                return Results.Conflict(new ApiError("A record with the same email and permission already exists in this bucket."));
-            }
-
             logger.LogError(ex, "Database update error during consent override for bucket={Bucket}, emailHash={EmailHash}, permission={Permission}", request.Bucket, emailHash, request.Permission);
             return ApiError.ServerError();
         }
@@ -362,6 +369,97 @@ public static class AdminEndpoints
             return ApiError.ServerError();
         }
     }
+
+    private static async Task<IResult> OverrideConsentBatch(
+        HttpContext context,
+        [FromBody] OverrideConsentBatchRequest request,
+        [FromServices] ConsentService consentService,
+        [FromServices] IConsentRepository consentRepository,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] BucketRepository bucketRepository,
+        [FromServices] EmailHasher emailHasher,
+        [FromServices] AdminNotificationService notifications,
+        ILogger<Program> logger)
+    {
+        if (request.Items is not { Count: > 0 } items)
+            return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one item is required.");
+        if (items.Count > MaxBatchItems)
+            return ApiError.BadRequest(ApiErrorCode.TooManyItems, $"A batch accepts at most {MaxBatchItems} items. Split the request.");
+
+        var statuses = new ConsentStatus[items.Count];
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (ValidateOverride(items[i], out statuses[i], i) is { } invalid)
+                return Results.BadRequest(invalid);
+        }
+
+        var buckets = items.Select(item => item.Bucket.Trim().ToLowerInvariant()).ToList();
+        foreach (var bucket in buckets.Distinct())
+        {
+            if (await bucketRepository.IsArchivedAsync(bucket))
+                return ApiError.Conflict(ApiErrorCode.BucketArchived, "Bucket is archived. Unarchive it to change consent.", buckets.IndexOf(bucket));
+        }
+
+        var actorId = context.User.Identity?.Name;
+        try
+        {
+            using var transaction = await consentService.BeginTransactionAsync();
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                await consentService.OverrideAsync(item.Bucket, item.Email, item.Permission, statuses[i], SerializeCustomFields(item.CustomFields), actorId, name: item.Name);
+            }
+            await consentService.CommitTransactionAsync();
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            logger.LogWarning("Write conflict during batch consent override: items={Count}", items.Count);
+            return WriteConflict();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Unexpected error during batch consent override: items={Count}", items.Count);
+            return ApiError.ServerError();
+        }
+
+        logger.LogInformation("Batch consent override: items={Count}, buckets={Buckets}", items.Count, string.Join(",", buckets.Distinct()));
+
+        // One webhook per contact, sent with the committed permission snapshot.
+        foreach (var item in items.DistinctBy(item => (item.Bucket.Trim().ToLowerInvariant(), item.Email.Trim().ToLowerInvariant())))
+            await TriggerWebhookSafe(webhookService, consentRepository, logger, item.Bucket, item.Email, emailHasher.Hash(item.Email), SerializeCustomFields(item.CustomFields));
+        foreach (var bucket in buckets.Distinct())
+            await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(bucket));
+
+        return Results.Ok(new OverrideConsentBatchResponse(items.Count));
+    }
+
+    // Null when the item is valid. Shared by the single and batch override endpoints.
+    private static ApiError? ValidateOverride(OverrideConsentRequest? request, out ConsentStatus status, int? index = null)
+    {
+        status = default;
+        if (request is null)
+            return new ApiError(ApiErrorCode.InvalidRequest, "Item is required.", index);
+        if (InputValidator.ValidateBucket(request.Bucket) is { IsValid: false } bucket)
+            return new ApiError(ApiErrorCode.InvalidBucket, bucket.Error, index);
+        if (InputValidator.ValidateEmail(request.Email) is { IsValid: false } email)
+            return new ApiError(ApiErrorCode.InvalidEmail, email.Error, index);
+        if (InputValidator.ValidatePermission(request.Permission) is { IsValid: false } permission)
+            return new ApiError(ApiErrorCode.InvalidPermission, permission.Error, index);
+        if (!ConsentStatusWire.TryParseSettable(request.Status, out status))
+            return new ApiError(ApiErrorCode.InvalidStatus, $"Invalid status. Use '{ConsentStatusWire.OptedIn}' or '{ConsentStatusWire.OptedOut}'.", index);
+        if (request.Name is { Length: > 250 })
+            return new ApiError(ApiErrorCode.InvalidName, "Name must be 250 characters or fewer.", index);
+        if (InputValidator.ValidateCustomFields(request.CustomFields) is { IsValid: false } customFields)
+            return new ApiError(ApiErrorCode.InvalidCustomFields, customFields.Error, index);
+        return null;
+    }
+
+    private static string? SerializeCustomFields(Dictionary<string, string>? customFields) =>
+        customFields is { Count: > 0 } ? JsonSerializer.Serialize(customFields) : null;
+
+    // Upsert retries exhausted: a concurrent request changed the same record on every attempt.
+    private static IResult WriteConflict() =>
+        ApiError.Conflict(ApiErrorCode.WriteConflict, "A concurrent request changed the same record. Retry the request.");
 
     private static async Task<IResult> BatchOverrideConsent(
         HttpContext httpContext,
@@ -416,7 +514,7 @@ public static class AdminEndpoints
 
             foreach (var (permission, status) in request.Permissions)
             {
-                if (!Enum.TryParse<ConsentStatus>(status, true, out var consentStatus) || consentStatus == ConsentStatus.PendingConfirmation)
+                if (!ConsentStatusWire.TryParseSettable(status, out var consentStatus))
                 {
                     return Results.BadRequest(new { error = $"Invalid status '{status}' for permission '{permission}'" });
                 }
@@ -439,13 +537,12 @@ public static class AdminEndpoints
 
             return Results.Ok(new { message = "Consent updated" });
         }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            return WriteConflict();
+        }
         catch (DbUpdateException ex)
         {
-            if (ex.InnerException?.Message?.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                return Results.Conflict(new ApiError("A record with the same email and permission already exists in this bucket."));
-            }
-
             logger.LogError(ex, "Database update error during batch consent override for bucket={Bucket}", normalizedBucket);
             return ApiError.ServerError();
         }
@@ -474,32 +571,48 @@ public static class AdminEndpoints
         [FromServices] Beacon.Storage.EmailDispatchTrigger emailDispatchTrigger,
         ILogger<Program> logger)
     {
-        if (requests is null || requests.Count == 0)
-            return Results.BadRequest(new ApiError("At least one object is required."));
+        if (requests is not { Count: > 0 })
+            return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one object is required.");
+        if (requests.Count > MaxBatchItems)
+            return ApiError.BadRequest(ApiErrorCode.TooManyItems, $"A request accepts at most {MaxBatchItems} objects. Split the request.");
 
         // Validate all requests upfront before processing any
-        foreach (var request in requests)
+        for (var i = 0; i < requests.Count; i++)
         {
+            var request = requests[i];
+            if (request is null)
+                return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "Item is required.", i);
+
             var bucketValidation = InputValidator.ValidateBucket(request.Bucket);
             if (!bucketValidation.IsValid)
-                return Results.BadRequest(new ApiError(bucketValidation.Error));
-
-            if (await bucketRepository.IsArchivedAsync(request.Bucket.Trim().ToLowerInvariant()))
-                return Results.Conflict(new ApiError("Bucket is archived"));
+                return ApiError.BadRequest(ApiErrorCode.InvalidBucket, bucketValidation.Error, i);
 
             var emailValidation = InputValidator.ValidateEmail(request.Email);
             if (!emailValidation.IsValid)
-                return Results.BadRequest(new ApiError(emailValidation.Error));
+                return ApiError.BadRequest(ApiErrorCode.InvalidEmail, emailValidation.Error, i);
 
             if (request.Permissions is null || request.Permissions.Count == 0)
-                return Results.BadRequest(new ApiError("At least one permission is required"));
+                return ApiError.BadRequest(ApiErrorCode.InvalidPermission, "At least one permission is required", i);
 
             var permissionsValidation = InputValidator.ValidatePermissions(request.Permissions.Keys.ToArray());
             if (!permissionsValidation.IsValid)
-                return Results.BadRequest(new ApiError(permissionsValidation.Error));
+                return ApiError.BadRequest(ApiErrorCode.InvalidPermission, permissionsValidation.Error, i);
 
             if (!string.IsNullOrEmpty(request.Language) && !Beacon.Localization.FormLocalization.SupportedLanguages.Contains(request.Language.ToLowerInvariant()))
-                return Results.BadRequest(new ApiError($"Unsupported language code '{request.Language}'. Supported languages are: {string.Join(", ", Beacon.Localization.FormLocalization.SupportedLanguages)}"));
+                return ApiError.BadRequest(ApiErrorCode.InvalidLanguage, $"Unsupported language code '{request.Language}'. Supported languages are: {string.Join(", ", Beacon.Localization.FormLocalization.SupportedLanguages)}", i);
+
+            if (request.ExpiryDays is < 1 or > MaxExpiryDays)
+                return ApiError.BadRequest(ApiErrorCode.InvalidExpiry, $"expiryDays must be between 1 and {MaxExpiryDays}.", i);
+
+            if (request.Name is { Length: > 250 })
+                return ApiError.BadRequest(ApiErrorCode.InvalidName, "Name must be 250 characters or fewer.", i);
+
+            var customFieldsValidation = InputValidator.ValidateCustomFields(request.CustomFields);
+            if (!customFieldsValidation.IsValid)
+                return ApiError.BadRequest(ApiErrorCode.InvalidCustomFields, customFieldsValidation.Error, i);
+
+            if (await bucketRepository.IsArchivedAsync(request.Bucket.Trim().ToLowerInvariant()))
+                return ApiError.Conflict(ApiErrorCode.BucketArchived, "Bucket is archived. Unarchive it to issue links.", i);
         }
 
         var config = configService.Get();
@@ -599,16 +712,15 @@ public static class AdminEndpoints
                 responses.Add(new GenerateTokenResponse { Token = token, DoubleOptIn = doubleOptInActive });
             }
 
-            return Results.Ok(responses);
+            return Results.Ok(new GenerateTokensResponse(responses));
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            logger.LogWarning("Write conflict during token generation");
+            return WriteConflict();
         }
         catch (DbUpdateException ex)
         {
-            if (ex.InnerException?.Message?.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                logger.LogWarning("Unique constraint violation during token generation: {ErrorMessage}", ex.InnerException?.Message);
-                return Results.Conflict(new ApiError("A record with the same email and permission already exists in this bucket."));
-            }
-
             logger.LogError(ex, "Database update error during token generation");
             return ApiError.ServerError();
         }
@@ -621,13 +733,22 @@ public static class AdminEndpoints
 
     private static async Task<IResult> GetBuckets(
         [FromServices] IConsentRepository repository,
-        [FromServices] BucketRepository bucketRepository)
+        [FromServices] BucketRepository bucketRepository) =>
+        Results.Ok(await LoadBucketsAsync(repository, bucketRepository));
+
+    private static async Task<IResult> ListBuckets(
+        [FromServices] IConsentRepository repository,
+        [FromServices] BucketRepository bucketRepository) =>
+        Results.Ok(new BucketListResponse(await LoadBucketsAsync(repository, bucketRepository)));
+
+    // Buckets with records plus buckets defined without records, permissions merged from both sources.
+    private static async Task<IReadOnlyList<BucketSummary>> LoadBucketsAsync(IConsentRepository repository, BucketRepository bucketRepository)
     {
         var buckets = await repository.GetBucketsAsync();
         var explicitBucketNames = await bucketRepository.GetAllBucketNamesAsync();
         var allExplicitPerms = await bucketRepository.GetAllPermissionsGroupedAsync();
         var archivedBuckets = await bucketRepository.GetArchivedBucketsAsync();
-        var result = new List<object>();
+        var result = new List<BucketSummary>();
         var seen = new HashSet<string>();
 
         foreach (var b in buckets)
@@ -635,16 +756,16 @@ public static class AdminEndpoints
             seen.Add(b.Name);
             var explicitPerms = allExplicitPerms.TryGetValue(b.Name, out var ep) ? ep : [];
             var mergedPerms = b.Permissions.Union(explicitPerms).OrderBy(p => p).ToList();
-            result.Add(new { name = b.Name, totalEmails = b.TotalEmails, totalRecords = b.TotalRecords, optedInRecords = b.OptedInRecords, permissions = mergedPerms, isArchived = archivedBuckets.Contains(b.Name) });
+            result.Add(new BucketSummary(b.Name, b.TotalRecords, b.TotalConsents, b.OptedInConsents, b.TotalConsents - b.OptedInConsents, mergedPerms, archivedBuckets.Contains(b.Name)));
         }
 
         foreach (var name in explicitBucketNames.Where(n => !seen.Contains(n)))
         {
             var explicitPerms = allExplicitPerms.TryGetValue(name, out var ep) ? ep : (IReadOnlyList<string>)[];
-            result.Add(new { name, totalEmails = 0, totalRecords = 0, optedInRecords = 0, permissions = explicitPerms, isArchived = archivedBuckets.Contains(name) });
+            result.Add(new BucketSummary(name, 0, 0, 0, 0, explicitPerms, archivedBuckets.Contains(name)));
         }
 
-        return Results.Ok(result.OrderBy(r => ((dynamic)r).name));
+        return result.OrderBy(r => r.Name, StringComparer.Ordinal).ToList();
     }
 
     private static async Task<IResult> GetBucketDetails(
@@ -793,6 +914,7 @@ public static class AdminEndpoints
         string bucket,
         [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
+        [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
@@ -817,6 +939,7 @@ public static class AdminEndpoints
 
             await repository.CommitTransactionAsync();
 
+            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Deleted);
             return Results.Ok(new { message = "Bucket deleted", recordsDeleted = deleted });
         }
         catch (Exception ex)
@@ -845,20 +968,20 @@ public static class AdminEndpoints
 
         var bucketValidation = InputValidator.ValidateBucket(bucket);
         if (!bucketValidation.IsValid)
-            return Results.BadRequest(new ApiError(bucketValidation.Error));
+            return ApiError.BadRequest(ApiErrorCode.InvalidBucket, bucketValidation.Error);
 
         var normalizedBucket = bucket.Trim().ToLowerInvariant();
         if (await bucketRepository.IsArchivedAsync(normalizedBucket))
-            return Results.Conflict(new ApiError("Bucket is archived"));
+            return ApiError.Conflict(ApiErrorCode.BucketArchived, "Bucket is archived. Unarchive it to issue links.");
 
         var language = request?.Language?.ToLowerInvariant() ?? "en";
         if (!Beacon.Localization.FormLocalization.SupportedLanguages.Contains(language))
-            return Results.BadRequest(new ApiError($"Unsupported language code '{language}'."));
+            return ApiError.BadRequest(ApiErrorCode.InvalidLanguage, $"Unsupported language code '{language}'.");
 
         var records = await repository.GetByEmailAsync(normalizedBucket, emailHash);
         var encryptedEmail = records.FirstOrDefault(r => r.EncryptedEmail is not null)?.EncryptedEmail;
         if (encryptedEmail is null)
-            return Results.NotFound(new ApiError("Record not found"));
+            return Results.NotFound(new ApiError(ApiErrorCode.NotFound, "Record not found."));
 
         var details = await repository.GetBucketDetailsAsync(normalizedBucket);
         var permissions = details.Permissions
@@ -950,6 +1073,7 @@ public static class AdminEndpoints
         [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] AdminNotificationService notifications,
+        [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
@@ -983,6 +1107,7 @@ public static class AdminEndpoints
             await repository.CommitTransactionAsync();
 
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(normalizedBucket));
+            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionRemoved, normalizedPermission);
 
             return Results.Ok(new { message = "Permission deleted", recordsDeleted = deleted });
         }
@@ -996,6 +1121,7 @@ public static class AdminEndpoints
     private static async Task<IResult> ArchiveBucket(
         string bucket,
         [FromServices] BucketRepository bucketRepository,
+        [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
@@ -1011,13 +1137,15 @@ public static class AdminEndpoints
             normalizedBucket,
             DateTime.UtcNow);
 
-        await bucketRepository.ArchiveAsync(normalizedBucket);
+        if (await bucketRepository.ArchiveAsync(normalizedBucket))
+            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Archived);
         return Results.Ok(new { success = true });
     }
 
     private static async Task<IResult> UnarchiveBucket(
         string bucket,
         [FromServices] BucketRepository bucketRepository,
+        [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
@@ -1033,7 +1161,8 @@ public static class AdminEndpoints
             normalizedBucket,
             DateTime.UtcNow);
 
-        await bucketRepository.UnarchiveAsync(normalizedBucket);
+        if (await bucketRepository.UnarchiveAsync(normalizedBucket))
+            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Unarchived);
         return Results.Ok(new { success = true });
     }
 
@@ -1041,6 +1170,7 @@ public static class AdminEndpoints
         string bucket,
         [FromBody] AddPermissionRequest request,
         [FromServices] BucketRepository bucketRepository,
+        [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
@@ -1075,8 +1205,13 @@ public static class AdminEndpoints
             normalizedPermission,
             DateTime.UtcNow);
 
+        await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionAdded, normalizedPermission);
         return Results.Ok(new { success = true });
     }
+
+    private static async Task NotifyBucketChangedAsync(IWebhookService webhookService, BucketRepository bucketRepository, string bucket, string type, string? permission = null) =>
+        await webhookService.TriggerBucketEventAsync(new BucketChangedEvent(
+            type, bucket, await bucketRepository.GetPermissionsAsync(bucket), await bucketRepository.IsArchivedAsync(bucket), DateTime.UtcNow) { Permission = permission });
 
     private static async Task<IResult> CheckEmailExists(
         string bucket,
@@ -1106,37 +1241,40 @@ public static class AdminEndpoints
     }
 
     private static async Task<IResult> GetAllBucketRecords(
-        string bucket,
+        [System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxBucketLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)] string bucket,
+        [System.ComponentModel.Description("Page size. Omit for all records."), System.ComponentModel.DataAnnotations.Range(1, MaxPageSize)] int? limit,
+        [System.ComponentModel.Description("Cursor from the `next` field of the previous page."), System.ComponentModel.DataAnnotations.Length(64, 64), System.ComponentModel.DataAnnotations.RegularExpression("^[a-fA-F0-9]{64}$")] string? after,
         [FromServices] IConsentRepository repository,
         [FromServices] Encryptor encryptor,
         CancellationToken ct)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
         if (!bucketValidation.IsValid)
-        {
-            return Results.BadRequest(new ApiError(bucketValidation.Error));
-        }
+            return ApiError.BadRequest(ApiErrorCode.InvalidBucket, bucketValidation.Error);
+        if (limit is < 1 or > MaxPageSize)
+            return ApiError.BadRequest(ApiErrorCode.InvalidLimit, $"limit must be between 1 and {MaxPageSize}.");
+        if (after is not null && !InputValidator.ValidateEmailHash(after).IsValid)
+            return ApiError.BadRequest(ApiErrorCode.InvalidCursor, "after must be the `next` value of a previous page.");
 
         var normalizedBucket = bucket.Trim().ToLowerInvariant();
-        var records = await repository.GetAllBucketRecordsAsync(normalizedBucket, ct);
-
-        // Decrypt emails for display
-        foreach (var record in records)
+        BucketRecordsPage page;
+        if (limit is null && after is null)
         {
-            if (!string.IsNullOrEmpty(record.EncryptedEmail))
-            {
-                try
-                {
-                    record.Email = encryptor.Decrypt(record.EncryptedEmail);
-                }
-                catch (Exception)
-                {
-                    record.Email = null; // decryption failed
-                }
-            }
+            var all = await repository.GetAllBucketRecordsAsync(normalizedBucket, ct);
+            page = new BucketRecordsPage(all, all.Count, null);
+        }
+        else
+        {
+            page = await repository.GetBucketRecordsPageAsync(normalizedBucket, after, limit ?? MaxPageSize, ct);
         }
 
-        return Results.Ok(new BucketRecordsResponse(normalizedBucket, records, records.Count));
+        foreach (var record in page.Records)
+        {
+            record.Email = TryDecrypt(encryptor, record.EncryptedEmail);
+            record.Name = TryDecrypt(encryptor, record.EncryptedName);
+        }
+
+        return Results.Ok(new BucketRecordsResponse(normalizedBucket, page.Records, page.Total, page.Next));
     }
 
     // Webhook endpoints
@@ -1182,6 +1320,7 @@ public static class AdminEndpoints
             headers = headersDict,
             bodyTemplate = config.BodyTemplate,
             isEnabled = config.IsEnabled,
+            bucketEvents = config.BucketEvents,
             lastTriggeredAt = config.LastTriggeredAt,
             triggerCount = config.TriggerCount
         });
@@ -1238,7 +1377,8 @@ public static class AdminEndpoints
             request.Url,
             request.Method,
             request.Headers,
-            request.BodyTemplate);
+            request.BodyTemplate,
+            request.BucketEvents);
 
         return Results.Ok(new
         {
@@ -2419,8 +2559,18 @@ public static class AdminEndpoints
                 : null;
             result.Add(new
             {
-                t.Id, t.Reference, t.TaskType, t.Status, t.TriggeredBy, t.ScheduledAt, t.PolicyDays,
-                t.StartedAt, t.CompletedAt, t.RecordsAffected, t.Notes, t.ErrorMessage,
+                t.Id,
+                t.Reference,
+                t.TaskType,
+                t.Status,
+                t.TriggeredBy,
+                t.ScheduledAt,
+                t.PolicyDays,
+                t.StartedAt,
+                t.CompletedAt,
+                t.RecordsAffected,
+                t.Notes,
+                t.ErrorMessage,
                 PendingRecords = pendingRecords
             });
         }
@@ -2792,17 +2942,49 @@ public static class AdminEndpoints
     }
 }
 
-/// <summary>Error body: what failed and what to do. <c>traceId</c> is set on server errors and matches the server log.</summary>
-public sealed record ApiError(string Error, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? TraceId = null)
+/// <summary>Error body. <c>traceId</c> is set on server errors and matches the server log.</summary>
+public sealed record ApiError(IReadOnlyList<ApiErrorDetail> Errors)
 {
+    /// <summary>Error body with one error.</summary>
+    public ApiError(string code, string message, int? index = null) : this([new ApiErrorDetail(code, message, index)]) { }
+
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => false;
+
+    [System.ComponentModel.Description("Request trace id. Matches the server log.")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? TraceId { get; init; }
+
     /// <summary>500 response with an <see cref="ApiError"/> body that includes the request trace id.</summary>
     public static IResult ServerError() => new ServerErrorResult();
+
+    /// <summary>400 response with a code and an optional batch item index.</summary>
+    public static IResult BadRequest(string code, string message, int? index = null) =>
+        Results.BadRequest(new ApiError(code, message, index));
+
+    /// <summary>409 response with a code and an optional batch item index.</summary>
+    public static IResult Conflict(string code, string message, int? index = null) =>
+        Results.Conflict(new ApiError(code, message, index));
+
+    /// <summary>Body for a response that has a status code and no body of its own.</summary>
+    public static ApiError ForStatus(int status) => status switch
+    {
+        400 => new(ApiErrorCode.InvalidRequest, "The request is malformed. Send valid JSON with the documented fields."),
+        401 => new(ApiErrorCode.Unauthorized, "Authentication required. Send the API key as a Bearer token."),
+        403 => new(ApiErrorCode.Forbidden, "Access denied. The credential lacks the permission for this request."),
+        404 => new(ApiErrorCode.NotFound, "No resource matches the request. Check the method, path and Content-Type header."),
+        405 => new(ApiErrorCode.MethodNotAllowed, "The HTTP method is not allowed for this path."),
+        413 => new(ApiErrorCode.PayloadTooLarge, "The request body is too large."),
+        415 => new(ApiErrorCode.UnsupportedMediaType, "Unsupported content type. Send the body as application/json."),
+        429 => new(ApiErrorCode.RateLimited, "Rate limit exceeded. Retry after the number of seconds in the Retry-After header."),
+        >= 500 => new(ApiErrorCode.ServerError, "The server failed to process the request. Retry later."),
+        _ => new(ApiErrorCode.RequestFailed, "The request failed.")
+    };
 
     internal static Task WriteServerErrorAsync(HttpContext context)
     {
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        return context.Response.WriteAsJsonAsync(new ApiError("The server failed to process the request. Retry later or report the trace id.",
-            System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier));
+        return context.Response.WriteAsJsonAsync(new ApiError(ApiErrorCode.ServerError, "The server failed to process the request. Retry later or report the trace id.")
+        { TraceId = System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier });
     }
 
     private sealed class ServerErrorResult : IResult
@@ -2811,31 +2993,127 @@ public sealed record ApiError(string Error, [property: System.Text.Json.Serializ
     }
 }
 
-/// <summary>Success body without data.</summary>
-public sealed record ApiMessage(string Message);
+/// <summary>One error of an <see cref="ApiError"/> body.</summary>
+public sealed record ApiErrorDetail(
+    [property: System.ComponentModel.Description("Stable error code. Handle unknown codes by HTTP status.")] string Code,
+    [property: System.ComponentModel.Description("What failed and what to do.")] string Message,
+    [property: System.ComponentModel.Description("Zero-based position of the failing item in a batch request."), System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Index = null);
 
-/// <summary>All consent records of one bucket, with decrypted emails.</summary>
-public sealed record BucketRecordsResponse(string Bucket, IReadOnlyList<EmailPermissions> Records, int Total);
+/// <summary>Values of <see cref="ApiErrorDetail.Code"/>. Extend-only: a released code never changes meaning.</summary>
+public static class ApiErrorCode
+{
+    public const string InvalidRequest = "invalid_request";
+    public const string InvalidBucket = "invalid_bucket";
+    public const string InvalidEmail = "invalid_email";
+    public const string InvalidPermission = "invalid_permission";
+    public const string InvalidStatus = "invalid_status";
+    public const string InvalidName = "invalid_name";
+    public const string InvalidCustomFields = "invalid_custom_fields";
+    public const string InvalidLanguage = "invalid_language";
+    public const string InvalidExpiry = "invalid_expiry_days";
+    public const string InvalidLimit = "invalid_limit";
+    public const string InvalidCursor = "invalid_cursor";
+    public const string TooManyItems = "too_many_items";
+    public const string BucketArchived = "bucket_archived";
+    public const string WriteConflict = "write_conflict";
+    public const string Unauthorized = "unauthorized";
+    public const string Forbidden = "forbidden";
+    public const string NotFound = "not_found";
+    public const string MethodNotAllowed = "method_not_allowed";
+    public const string PayloadTooLarge = "payload_too_large";
+    public const string UnsupportedMediaType = "unsupported_media_type";
+    public const string RateLimited = "rate_limited";
+    public const string ServerError = "server_error";
+    public const string RequestFailed = "request_failed";
+    public const string ConsentRequired = "consent_required";
+    public const string OriginNotAllowed = "origin_not_allowed";
+
+    /// <summary>Codes per HTTP status, listed in the OpenAPI response descriptions.</summary>
+    internal static readonly IReadOnlyDictionary<int, string> ByStatus = new Dictionary<int, string>
+    {
+        [400] = "`invalid_request`, `invalid_<field>`, `too_many_items`, `consent_required`",
+        [401] = "`unauthorized`",
+        [403] = "`forbidden`, `origin_not_allowed`",
+        [404] = "`not_found`",
+        [409] = "`bucket_archived`, `write_conflict` (safe to retry)",
+        [429] = "`rate_limited`",
+        [500] = "`server_error`"
+    };
+}
+
+/// <summary>Bucket with its permissions and record counts.</summary>
+public sealed record BucketSummary(
+    string Name,
+    [property: System.ComponentModel.Description("Records in the bucket: one per contact.")] int TotalRecords,
+    [property: System.ComponentModel.Description("Consents in the bucket: one per record and permission.")] int TotalConsents,
+    [property: System.ComponentModel.Description("Consents with status `opted_in`.")] int OptedInConsents,
+    [property: System.ComponentModel.Description("Consents with status `opted_out`, including unconfirmed double opt-ins.")] int OptedOutConsents,
+    IReadOnlyList<string> Permissions,
+    [property: System.ComponentModel.Description("Archived buckets reject consent changes and new links.")] bool IsArchived);
+
+/// <summary>All buckets, ordered by name.</summary>
+public sealed record BucketListResponse(IReadOnlyList<BucketSummary> Buckets)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
+
+/// <summary>Success body without data.</summary>
+public sealed record ApiMessage(string Message)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
+
+/// <summary>Consent records of one bucket, with decrypted emails and names.</summary>
+public sealed record BucketRecordsResponse(
+    string Bucket,
+    IReadOnlyList<EmailPermissions> Records,
+    [property: System.ComponentModel.Description("Records in the bucket: one per contact.")] int TotalRecords,
+    [property: System.ComponentModel.Description("Cursor for the next page: pass as `after`. Null on the last page and on unpaged requests.")]
+    string? Next = null)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
 
 public sealed class OverrideConsentRequest
 {
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxBucketLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)]
     public string Bucket { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxEmailLength)]
     public string Email { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxPermissionLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)]
     public string Permission { get; set; } = string.Empty;
+    // Documents the canonical values; the handler also accepts legacy OptedIn/OptedOut.
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.AllowedValues(ConsentStatusWire.OptedIn, ConsentStatusWire.OptedOut)]
     public string Status { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.MaxLength(250)]
     public string? Name { get; set; }
+    [System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxCustomFields)]
     public Dictionary<string, string>? CustomFields { get; set; }
+}
+
+/// <summary>Batch of consent overrides. Items apply in order inside one transaction.</summary>
+public sealed record OverrideConsentBatchRequest(
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
+    IReadOnlyList<OverrideConsentRequest> Items);
+
+/// <summary>Result of a batch override.</summary>
+public sealed record OverrideConsentBatchResponse([property: System.ComponentModel.Description("Consents set by the request: one per item.")] int UpdatedConsents)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
 }
 
 public sealed class GenerateTokenRequest
 {
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxBucketLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)]
     public string Bucket { get; set; } = string.Empty;
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxEmailLength)]
     public string Email { get; set; } = string.Empty;
 
     /// <summary>
     /// Permission states: {"newsletter": true, "marketing": false}
     /// true = OptedIn, false = OptedOut
     /// </summary>
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxPermissionsPerRequest)]
     public Dictionary<string, bool>? Permissions { get; set; }
 
     /// <summary>
@@ -2848,6 +3126,7 @@ public sealed class GenerateTokenRequest
     /// Token expiry in days from generation.
     /// Default: 60 days.
     /// </summary>
+    [System.ComponentModel.DataAnnotations.Range(1, AdminEndpoints.MaxExpiryDays)]
     public int ExpiryDays { get; set; } = 60;
 
     /// <summary>
@@ -2862,11 +3141,13 @@ public sealed class GenerateTokenRequest
     /// Supported: "en", "de", "fr", "nl", "pl", "es", "it", "pt", "ja".
     /// Default: "en" (English).
     /// </summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(8)]
     public string Language { get; set; } = "en";
 
     /// <summary>
     /// Optional name to store alongside the email record. Encrypted at rest.
     /// </summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(250)]
     public string? Name { get; set; }
 
     /// <summary>
@@ -2874,6 +3155,7 @@ public sealed class GenerateTokenRequest
     /// These are returned when fetching bucket data via the API.
     /// Example: {"company": "Acme", "source": "webinar"}
     /// </summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxCustomFields)]
     public Dictionary<string, string>? CustomFields { get; set; }
 
     /// <summary>
@@ -2881,6 +3163,12 @@ public sealed class GenerateTokenRequest
     /// even if double opt-in is enabled for the bucket. Default: false (send emails).
     /// </summary>
     public bool SkipConfirmationEmail { get; set; } = false;
+}
+
+/// <summary>Preference links in request order.</summary>
+public sealed record GenerateTokensResponse(IReadOnlyList<GenerateTokenResponse> Tokens)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
 }
 
 public sealed class GenerateTokenResponse
@@ -2916,6 +3204,7 @@ public sealed class WebhookConfigRequest
     public string Method { get; set; } = "POST";
     public Dictionary<string, string>? Headers { get; set; }
     public string? BodyTemplate { get; set; }
+    public bool BucketEvents { get; set; }
 }
 
 public sealed class BrandIdentityCreateRequest

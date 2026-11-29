@@ -1,17 +1,21 @@
 Scalar.createApiReference("#app", {
   url: "/openapi/v1.json",
-  theme: "alternate",
-  hideClientButton: true,
-  hideSearch: true,
+  theme: "default",
+  layout: "modern",
   defaultOpenAllTags: true,
-  hideModels: true,
   telemetry: false,
   withDefaultFonts: false,
   authentication: { preferredSecurityScheme: "Bearer" },
+  agent: {
+    disabled: true,
+  },
   customCss: `:root, .light-mode, .dark-mode {
     --scalar-font: "IBM Plex Sans", system-ui, sans-serif;
     --scalar-font-code: "IBM Plex Mono", ui-monospace, monospace;
   }`,
+  hideClientButton: true,
+  hideSearch: true,
+  hideModels: true,
   showDeveloperTools: "never",
 });
 console.log(

@@ -14,7 +14,6 @@ using Beacon.Tokens;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.OpenApi;
 using Serilog;
 
 // Ensure log directory exists
@@ -190,13 +189,14 @@ try
     // Keyed on RemoteIpAddress, which UseForwardedHeaders resolves from trusted proxies only.
     // Reading X-Forwarded-For here would let any client pick its own bucket.
     var requestsPerMinute = config.GetValue("RateLimitPerMinute", 1500) is > 0 and var limit ? limit : 1500;
+    // Global per-client budget. The RateLimit response headers read its statistics.
+    var globalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context => Partition(context, "global", requestsPerMinute));
     builder.Services.AddRateLimiter(rateLimiter =>
     {
         rateLimiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
         rateLimiter.GlobalLimiter = PartitionedRateLimiter.CreateChained(
-            PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                Partition(context, "global", requestsPerMinute)),
+            globalLimiter,
             PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 context.Request.Path.StartsWithSegments("/api/admin/auth", StringComparison.OrdinalIgnoreCase)
                     ? Partition(context, "auth", 10)
@@ -204,32 +204,47 @@ try
 
         // Bulk reads decrypt whole buckets: endpoints opt in with RequireRateLimiting("export").
         rateLimiter.AddPolicy("export", context => Partition(context, "export", 10));
+        // Paged record reads decrypt at most one page; unpaged reads share the export budget.
+        rateLimiter.AddPolicy("records", context => context.Request.Query.ContainsKey("limit") || context.Request.Query.ContainsKey("after")
+            ? Partition(context, "records-page", 120)
+            : Partition(context, "export", 10));
+        rateLimiter.AddPolicy("batch", context => Partition(context, "batch", 60));
 
         rateLimiter.OnRejected = async (context, ct) =>
         {
             if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+            AddRateLimitHeaders(context.HttpContext);
 
-            await context.HttpContext.Response.WriteAsJsonAsync(new { error = "Rate limit exceeded" }, ct);
+            await context.HttpContext.Response.WriteAsJsonAsync(ApiError.ForStatus(StatusCodes.Status429TooManyRequests), ct);
         };
-
-        RateLimitPartition<string> Partition(HttpContext context, string scope, int permitLimit)
-        {
-            var clientIp = context.Connection.RemoteIpAddress;
-
-            // A same-host reverse proxy makes every request look like loopback, so only skip in Development.
-            if (builder.Environment.IsDevelopment() && (clientIp is null || IPAddress.IsLoopback(clientIp)))
-                return RateLimitPartition.GetNoLimiter($"{scope}:loopback");
-
-            return RateLimitPartition.GetFixedWindowLimiter(
-                $"{scope}:{clientIp}",
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = permitLimit,
-                    Window = TimeSpan.FromMinutes(1)
-                });
-        }
     });
+
+    RateLimitPartition<string> Partition(HttpContext context, string scope, int permitLimit)
+    {
+        var clientIp = context.Connection.RemoteIpAddress;
+
+        // A same-host reverse proxy makes every request look like loopback, so only skip in Development.
+        if (builder.Environment.IsDevelopment() && (clientIp is null || IPAddress.IsLoopback(clientIp)))
+            return RateLimitPartition.GetNoLimiter($"{scope}:loopback");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"{scope}:{clientIp}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromMinutes(1)
+            });
+    }
+
+    // IETF RateLimit fields (draft-ietf-httpapi-ratelimit-headers) for the global per-client budget.
+    void AddRateLimitHeaders(HttpContext context)
+    {
+        // Development loopback requests have no limiter: its statistics report long.MaxValue permits.
+        if (globalLimiter.GetStatistics(context) is not { CurrentAvailablePermits: var remaining } || remaining > requestsPerMinute) return;
+        context.Response.Headers["RateLimit-Policy"] = $"\"global\";q={requestsPerMinute};w=60";
+        context.Response.Headers["RateLimit"] = $"\"global\";r={remaining}";
+    }
 
     // SystemConfiguration: singleton cache loaded lazily from DB on first use
     builder.Services.AddSingleton<ISystemConfigurationService>(sp =>
@@ -337,65 +352,7 @@ try
     });
     builder.Services.AddEndpointsApiExplorer();
 
-    // .NET 9/10 OpenAPI Generation
-    builder.Services.AddOpenApi(options =>
-    {
-        options.AddDocumentTransformer((document, context, cancellationToken) =>
-        {
-            document.Info.Title = "Beacon API";
-            document.Info.Version = "v1";
-            document.Info.Description = "A lightweight consent management platform. Handle email consent states independently from any ERP, CRM or platform.";
-
-            // Scalar API Reference has no logo option; it renders the description as markdown.
-            var defaultIdentity = context.ApplicationServices.GetRequiredService<BrandIdentityService>().GetAll().FirstOrDefault(i => i.IsDefault);
-            string? logoSrc = null;
-            try { logoSrc = defaultIdentity is null ? null : JsonSerializer.Deserialize<Beacon.Core.Models.BrandIdentitySettings>(defaultIdentity.Settings)?.Logo?.Src; }
-            catch (JsonException) { }
-            if (logoSrc is not null && !logoSrc.Contains('>') &&
-                (logoSrc.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || logoSrc.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
-                document.Info.Description = $"![{document.Info.Title}](<{logoSrc}>)\n\n{document.Info.Description}";
-
-            // One API key, two headers: Bearer is the default, X-Api-Key the alternative
-            document.Components ??= new OpenApiComponents();
-            document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-            document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
-            {
-                Type = SecuritySchemeType.Http,
-                Scheme = "bearer",
-                Description = "API key in the Authorization header: `Bearer <api-key>`."
-            };
-            document.Components.SecuritySchemes["ApiKey"] = new OpenApiSecurityScheme
-            {
-                Type = SecuritySchemeType.ApiKey,
-                In = ParameterLocation.Header,
-                Name = "X-Api-Key",
-                Description = "The same API key in the X-Api-Key header."
-            };
-
-            // Set the host document for references to resolve correctly
-            document.SetReferenceHostDocument();
-
-            return Task.CompletedTask;
-        });
-
-        // Add security requirement to operations that need authorization
-        options.AddOperationTransformer((operation, context, cancellationToken) =>
-        {
-            var hasAuthorization = context.Description.ActionDescriptor.EndpointMetadata
-                .Any(m => m is Microsoft.AspNetCore.Authorization.AuthorizeAttribute ||
-                         m is Microsoft.AspNetCore.Authorization.IAuthorizeData);
-
-            if (hasAuthorization)
-            {
-                // Separate requirements: either scheme authorizes the operation
-                operation.Security ??= [];
-                operation.Security.Add(new OpenApiSecurityRequirement { { new OpenApiSecuritySchemeReference("Bearer"), new List<string>() } });
-                operation.Security.Add(new OpenApiSecurityRequirement { { new OpenApiSecuritySchemeReference("ApiKey"), new List<string>() } });
-            }
-
-            return DescribeResponsesAsync(operation, context, cancellationToken);
-        });
-    });
+    builder.Services.AddBeaconOpenApi();
 
     // CORS Configuration
     builder.Services.AddCors(options =>
@@ -523,8 +480,26 @@ try
             return;
         }
         context.Response.StatusCode = badRequest.StatusCode;
-        await context.Response.WriteAsJsonAsync(new ApiError("Invalid request body. Send valid JSON or form data."));
+        await context.Response.WriteAsJsonAsync(new ApiError(ApiErrorCode.InvalidRequest, "Invalid request body. Send valid JSON or form data."));
     }));
+
+    // Error statuses without a body: an ApiError on API paths, the 404 page elsewhere.
+    app.UseStatusCodePages(async context =>
+    {
+        var http = context.HttpContext;
+        if (http.Request.Path.StartsWithSegments("/api"))
+        {
+            await http.Response.WriteAsJsonAsync(ApiError.ForStatus(http.Response.StatusCode));
+            return;
+        }
+        var notFoundPath = Path.Combine(app.Environment.WebRootPath, "404.html");
+        if (http.Response.StatusCode == StatusCodes.Status404NotFound && File.Exists(notFoundPath))
+        {
+            http.Response.ContentType = "text/html";
+            http.Response.Headers.ContentSecurityPolicy = AdminCsp(http);
+            await http.Response.SendFileAsync(notFoundPath);
+        }
+    });
 
     // Must run before rate limiting and host routing: both key off the resolved client IP / host.
     if (trustForwardedHeaders)
@@ -540,12 +515,20 @@ try
         headers.TryAdd("Referrer-Policy", "no-referrer");
         headers.TryAdd("X-Frame-Options", "DENY");
         headers.TryAdd("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+        // API responses contain personal data: no browser or proxy cache.
+        if (context.Request.Path.StartsWithSegments("/api"))
+            headers.TryAdd("Cache-Control", "no-store");
         await next();
     });
 
     app.UseCors("Default");
 
     app.UseRateLimiter();
+    app.Use((context, next) =>
+    {
+        AddRateLimitHeaders(context);
+        return next(context);
+    });
 
     // Middleware pipeline
     if (enforceHttps)
@@ -575,7 +558,7 @@ try
     app.UseAntiforgery();
 
     // Endpoint Mapping
-    app.MapOpenApi(); // Maps /openapi/v1.json
+    app.MapOpenApi(); // Maps /openapi/{version}.json per ApiVersion.Documents
     app.MapConsentEndpoints();
     app.MapAdminEndpoints();
     app.MapAuthEndpoints();
@@ -774,19 +757,6 @@ try
         }
     }).ExcludeFromDescription();
 
-    // Catch-all: serve 404 page for any unmatched routes (including file paths)
-    app.MapFallback(async context =>
-    {
-        context.Response.StatusCode = 404;
-        var notFoundPath = Path.Combine(app.Environment.WebRootPath, "404.html");
-        if (File.Exists(notFoundPath))
-        {
-            context.Response.ContentType = "text/html";
-            context.Response.Headers.ContentSecurityPolicy = AdminCsp(context);
-            await context.Response.SendFileAsync(notFoundPath);
-        }
-    }).ExcludeFromDescription();
-
     if (!IsPortFree(hostOptions.ApiPort, "API_PORT") || !IsPortFree(hostOptions.AdminPort, "ADMIN_PORT"))
         return 1;
 
@@ -853,48 +823,6 @@ static Dictionary<string, string?> ResolveSettingAliases(IConfiguration configur
     }
 
     return aliases;
-}
-
-// Static Helpers
-static async Task DescribeResponsesAsync(OpenApiOperation operation, Microsoft.AspNetCore.OpenApi.OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
-{
-    operation.Responses ??= [];
-    if (!operation.Responses.ContainsKey("500"))
-    {
-        var schema = await context.GetOrCreateSchemaAsync(typeof(ApiError), null, cancellationToken);
-        operation.Responses["500"] = new OpenApiResponse
-        {
-            Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = new OpenApiMediaType { Schema = schema } }
-        };
-    }
-
-    foreach (var (code, response) in operation.Responses)
-    {
-        if (response is not OpenApiResponse concrete) continue;
-        if (code == "303")
-        {
-            concrete.Headers ??= new Dictionary<string, IOpenApiHeader>();
-            concrete.Headers["Location"] = new OpenApiHeader
-            {
-                Description = "Address of the success or error page.",
-                Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri" }
-            };
-        }
-        concrete.Description = code switch
-        {
-            "200" => "The request succeeded. The response body contains the result.",
-            "303" => "The submission is processed. The Location header contains the success or error page address.",
-            "400" => "The request is malformed or fails validation. The error names the invalid field.",
-            "401" => "The credential is missing, invalid or expired. Send the API key as a Bearer token.",
-            "403" => "The credential lacks the permission for this request, or the origin is not allowed.",
-            "404" => "No form, link or record matches the request.",
-            "409" => "The request conflicts with the current state: an archived bucket, a used link or a duplicate record.",
-            "410" => "The link has expired or its bucket is archived.",
-            "429" => "Too many requests. The Retry-After header contains the wait time in seconds.",
-            "500" => "The server failed to process the request.",
-            _ => concrete.Description
-        };
-    }
 }
 
 // Host and database only; the connection string can contain credentials.

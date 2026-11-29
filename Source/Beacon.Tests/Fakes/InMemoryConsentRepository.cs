@@ -40,9 +40,9 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
             .Select(g => new BucketInfo
             {
                 Name = g.Key,
-                TotalEmails = g.Select(r => r.EmailHash).Distinct().Count(),
-                TotalRecords = g.Count(),
-                OptedInRecords = g.Count(r => r.Status == ConsentStatus.OptedIn),
+                TotalRecords = g.Select(r => r.EmailHash).Distinct().Count(),
+                TotalConsents = g.Count(),
+                OptedInConsents = g.Count(r => r.Status == ConsentStatus.OptedIn),
                 Permissions = g.Select(r => r.Permission).Distinct().ToList()
             })
             .ToList();
@@ -113,6 +113,14 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
             .ToList();
 
         return Task.FromResult<IReadOnlyList<EmailPermissions>>(emailGroups);
+    }
+
+    public async Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default)
+    {
+        var all = await GetAllBucketRecordsAsync(bucket, ct);
+        var rest = all.Where(r => after is null || string.CompareOrdinal(r.EmailHash, after) > 0).OrderBy(r => r.EmailHash, StringComparer.Ordinal).ToList();
+        var page = rest.Take(limit).ToList();
+        return new BucketRecordsPage(page, all.Count, rest.Count > limit ? page[^1].EmailHash : null);
     }
 
     public Task<int> UpdateNameAsync(string emailHash, string? encryptedName) => Task.FromResult(0);

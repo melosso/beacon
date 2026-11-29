@@ -34,6 +34,7 @@ public sealed class WebhookRepository : IWebhookRepository
             existing.EncryptedHeaders = config.EncryptedHeaders;
             existing.BodyTemplate = config.BodyTemplate;
             existing.IsEnabled = config.IsEnabled;
+            existing.BucketEvents = config.BucketEvents;
             _context.WebhookConfigs.Update(existing);
         }
         else

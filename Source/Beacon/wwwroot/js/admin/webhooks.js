@@ -94,6 +94,7 @@ async function showOptionsModal(pushState = true) {
   document.getElementById("webhookUrl").value = "";
   document.getElementById("webhookMethod").value = "POST";
   document.getElementById("webhookBody").value = WEBHOOK_DEFAULT_BODY;
+  document.getElementById("webhookBucketEvents").checked = false;
   paint(document.getElementById("webhookHeadersGrid"), nothing);
   document.getElementById("deleteWebhookBtn").hidden = true;
   document.getElementById("webhookSecretSection").hidden = true;
@@ -128,6 +129,7 @@ async function showOptionsModal(pushState = true) {
       document.getElementById("webhookSecretKept").hidden = false;
       document.getElementById("webhookEnabledRow").hidden = false;
       document.getElementById("webhookEnabled").checked = config.isEnabled;
+      document.getElementById("webhookBucketEvents").checked = !!config.bucketEvents;
       document.getElementById("webhookAdvanced").open =
         document.getElementById("webhookMethod").value !== "POST" ||
         Object.keys(webhookHeaders).length > 0 ||
@@ -333,6 +335,7 @@ async function saveWebhook() {
     method,
     headers: Object.keys(webhookHeaders).length > 0 ? webhookHeaders : null,
     bodyTemplate: bodyTemplate || null,
+    bucketEvents: document.getElementById("webhookBucketEvents").checked,
   };
 
   const result = await apiRequest(

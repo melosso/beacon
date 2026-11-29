@@ -2,7 +2,7 @@
       BEACON CONSENT SERVICE
 ========================================
 
-Lightweight consent and opt-out service for .NET 11.
+Consent and opt-out service for .NET 11.
 
 PREREQUISITES
 =============
