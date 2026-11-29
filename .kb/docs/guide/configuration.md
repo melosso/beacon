@@ -29,7 +29,7 @@ Each setting accepts four names. If more than one name is set: the lowest number
 Beacon rejects unprefixed names that equal a .NET host name (`URLS`, `PORT`, `HTTP_PORTS`, `HTTPS_PORTS`, `ASPNETCORE_*`, `DOTNET_*`). Use a prefixed name on hosts with name collisions.
 
 :::warning
-Use one spelling per setting. Name precedence applies after sources merge: `SIGNING_KEY` from `.env` overrides `SigningKey` in `appsettings.json`.
+Set each setting with one name. Beacon merges all sources first and then applies the name precedence. Example: `SIGNING_KEY` in `.env` overrides `SigningKey` in `appsettings.json`.
 :::
 
 ## Core settings

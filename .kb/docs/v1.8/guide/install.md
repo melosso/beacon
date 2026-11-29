@@ -79,11 +79,11 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 ::: code-group
 
-```bash [Debian / Ubuntu]
+```bash [Debian / Ubuntu icon:debian]
 sudo apt install ./beacon_<version>_amd64.deb
 ```
 
-```bash [RHEL / Fedora / openSUSE]
+```bash [RHEL / Fedora / openSUSE icon:fedora]
 sudo dnf install ./beacon-<version>-1.x86_64.rpm
 ```
 
@@ -115,11 +115,11 @@ Install the newer package with the install command. The package restarts a runni
 
 ::: code-group
 
-```bash [Debian / Ubuntu]
+```bash [Debian / Ubuntu icon:debian]
 sudo apt remove beacon
 ```
 
-```bash [RHEL / Fedora / openSUSE]
+```bash [RHEL / Fedora / openSUSE icon:fedora]
 sudo dnf remove beacon
 ```
 

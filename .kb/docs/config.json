@@ -7,6 +7,39 @@
     "items": [
       { "text": "Latest", "link": "/" },
       {
+        "text": "v2.0.0-alpha",
+        "link": "/v2.0.0-alpha/",
+        "sidebar": {
+          "/guide/": [
+            {
+              "title": "Get started",
+              "collapsed": false,
+              "items": [
+                { "title": "What is Beacon?", "path": "guide/" },
+                { "title": "Install", "path": "guide/install" },
+                { "title": "Configuration", "path": "guide/configuration" }
+              ]
+            },
+            {
+              "title": "Integrate",
+              "collapsed": false,
+              "items": [
+                { "title": "API", "path": "guide/api" },
+                { "title": "Webhooks", "path": "guide/webhooks" },
+                { "title": "Submission forms", "path": "guide/submission-forms" }
+              ]
+            },
+            {
+              "title": "Operate",
+              "collapsed": false,
+              "items": [
+                { "title": "Command line", "path": "guide/cli" }
+              ]
+            }
+          ]
+        }
+      },
+      {
         "text": "v1.8",
         "link": "/v1.8/",
         "sidebar": {

@@ -1211,7 +1211,8 @@ public static class AdminEndpoints
 
     private static async Task NotifyBucketChangedAsync(IWebhookService webhookService, BucketRepository bucketRepository, string bucket, string type, string? permission = null) =>
         await webhookService.TriggerBucketEventAsync(new BucketChangedEvent(
-            type, bucket, await bucketRepository.GetPermissionsAsync(bucket), await bucketRepository.IsArchivedAsync(bucket), DateTime.UtcNow) { Permission = permission });
+            type, bucket, await bucketRepository.GetPermissionsAsync(bucket), await bucketRepository.IsArchivedAsync(bucket), DateTime.UtcNow)
+        { Permission = permission });
 
     private static async Task<IResult> CheckEmailExists(
         string bucket,

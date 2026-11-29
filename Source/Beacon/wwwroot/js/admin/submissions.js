@@ -799,8 +799,8 @@ function buildApiSnippet(apiBase, formId) {
 ${bodyFields.map((f) => "//   " + f.trim()).join("\n")}
 // }
 //
-// Success (200): { "message": "Thanks for subscribing!" }
-// Error (400):   { "error": "..." }${consentRequired ? '\n// Error (400):   { "error": "Consent is required to subscribe" }' : ""}
+// Success (200): { "success": true, "message": "Thanks for subscribing!" }
+// Error (400):   { "success": false, "errors": [{ "code": "invalid_email", "message": "..." }] }${consentRequired ? '\n// Error (400):   { "success": false, "errors": [{ "code": "consent_required", "message": "Consent is required to subscribe" }] }' : ""}
 
 fetch('${url}', {
   method: 'POST',
