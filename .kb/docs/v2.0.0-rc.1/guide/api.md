@@ -18,7 +18,7 @@ Register a recipient and get a signed token for their preference link:
 ::: code-group
 
 ```bash [Request icon:bash]
-curl -X POST http://localhost:5000/api/v1/tokens/generate \
+curl -X POST http://localhost:5000/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -46,7 +46,7 @@ Check the current status of one permission for one email address:
 ::: code-group
 
 ```bash [Request icon:bash]
-curl -X POST http://localhost:5000/api/v1/consent/check \
+curl -X POST http://localhost:5000/api/consent/check \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{ "bucket": "newsletter", "email": "user@example.com", "permission": "offers" }'
@@ -80,7 +80,7 @@ All endpoints accept and return JSON, with the same authentication.
 | Item | Value |
 |---|---|
 | Authentication | `Authorization: Bearer <api-key>` or `X-Api-Key: <api-key>` |
-| Versions | `/api/v1` is a fixed version. `/api` is the latest version |
+| Compatibility | Within a major version, the API only grows: new fields and endpoints, no breaking changes |
 | Reference | OpenAPI reference on the admin port (`ADMIN_PORT`) |
 
 Every JSON response starts with `success`. Error responses contain `errors`. Each error has a stable `code` and a `message`. Batch errors include the `index` of the failing item. Server errors include a `traceId` from the server log.
@@ -120,17 +120,17 @@ Each API key has its own permissions (admin panel, API keys). A request without 
 
 | Endpoint | Purpose | Permission |
 |---|---|---|
-| `POST /api/v1/tokens/generate` | Creates consent records and preference links | `tokens:write` |
-| `POST /api/v1/consent/check` | Returns the status of one permission. `QUERY` accepts the same body | `consent:read` |
-| `POST /api/v1/consent/check/batch` | Returns the status of several email and permission pairs | `consent:read` |
-| `POST /api/v1/consent/override` | Sets the status of one permission | `consent:write` |
-| `POST /api/v1/consent/override/batch` | Sets several permissions. Returns `updatedConsents` | `consent:write` |
-| `GET /api/v1/buckets` | Returns buckets with permissions and counts | `buckets:read` |
-| `GET /api/v1/bucket/{bucket}/records` | Returns the records of a bucket | `consent:export` |
+| `POST /api/tokens/generate` | Creates consent records and preference links | `tokens:write` |
+| `POST /api/consent/check` | Returns the status of one permission. `QUERY` accepts the same body | `consent:read` |
+| `POST /api/consent/check/batch` | Returns the status of several email and permission pairs | `consent:read` |
+| `POST /api/consent/override` | Sets the status of one permission | `consent:write` |
+| `POST /api/consent/override/batch` | Sets several permissions. Returns `updatedConsents` | `consent:write` |
+| `GET /api/buckets` | Returns buckets with permissions and counts | `buckets:read` |
+| `GET /api/bucket/{bucket}/records` | Returns the records of a bucket | `consent:export` |
 
 ### Preference links
 
-`POST /api/v1/tokens/generate` accepts up to 1000 items and returns one token per item, in request order.
+`POST /api/tokens/generate` accepts up to 1000 items and returns one token per item, in request order.
 
 | Field | Purpose |
 |---|---|
@@ -150,7 +150,7 @@ Double opt-in on for the bucket? Beacon sends a confirmation email and `doubleOp
 Set a status directly with an override request, `opted_in` or `opted_out`:
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/consent/override \
+curl -X POST http://localhost:5000/api/consent/override \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{ "bucket": "newsletter", "email": "user@example.com", "permission": "offers", "status": "opted_in" }'
@@ -170,6 +170,6 @@ A record is one contact in a bucket. A consent is the status of one permission f
 The records endpoint returns one page of contacts with email, name and consent per permission. Set the page size with `limit` (1 to 1000, default 100). For the next page, pass the `next` value of the previous page as `after`. `next` is null on the last page. Need the record count? Use `totalRecords` from the buckets endpoint.
 
 ```bash
-curl "http://localhost:5000/api/v1/bucket/newsletter/records?limit=100" \
+curl "http://localhost:5000/api/bucket/newsletter/records?limit=100" \
   -H "Authorization: Bearer your-api-key"
 ```
