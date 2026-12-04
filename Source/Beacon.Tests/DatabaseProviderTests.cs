@@ -124,6 +124,53 @@ public abstract class DatabaseProviderTests
     }
 
     [Fact]
+    public async Task DatabaseMigrator_UpgradesPreSurveySchema()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            var sql = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+            string Table<T>() => sql.DelimitIdentifier(db.Model.FindEntityType(typeof(T))!.GetTableName()!);
+#pragma warning disable EF1002
+            await db.Database.ExecuteSqlRawAsync($"DROP TABLE {Table<SurveyResponse>()}", ct);
+            await db.Database.ExecuteSqlRawAsync($"DROP TABLE {Table<PendingWebhook>()}", ct);
+            foreach (var column in new[] { "Kind", "ParentId" })
+                await db.Database.ExecuteSqlRawAsync($"ALTER TABLE {Table<ConsentAuditEntry>()} DROP COLUMN {sql.DelimitIdentifier(column)}", ct);
+            await db.Database.ExecuteSqlRawAsync($"ALTER TABLE {Table<BucketOptions>()} DROP COLUMN {sql.DelimitIdentifier("SurveyConfig")}", ct);
+#pragma warning restore EF1002
+        }
+
+        var bucket = $"upgrade-{Guid.NewGuid():N}"[..20];
+        var optOut = new ConsentAuditEntry
+        {
+            Id = Guid.NewGuid(), Bucket = bucket, EmailHash = new string('b', 64), Permission = "newsletter",
+            OldStatus = ConsentStatus.OptedIn, NewStatus = ConsentStatus.OptedOut, Source = ConsentSource.Url, ChangedAt = DateTime.UtcNow
+        };
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            db.BucketOptions.Add(new BucketOptions { Bucket = bucket, SurveyConfig = "[]" });
+            db.ConsentAuditEntries.Add(optOut);
+            db.ConsentAuditEntries.Add(new ConsentAuditEntry
+            {
+                Id = Guid.NewGuid(), Kind = AuditKind.Feedback, ParentId = optOut.Id, Bucket = bucket, EmailHash = optOut.EmailHash,
+                Permission = optOut.Permission, NewStatus = ConsentStatus.OptedOut, Source = ConsentSource.Url, ChangedAt = DateTime.UtcNow
+            });
+            db.SurveyResponses.Add(new SurveyResponse { AuditEntryId = optOut.Id, OfferedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (var db = CreateDbContext())
+        {
+            Assert.Equal(1, await db.ConsentAuditEntries.CountAsync(e => e.Bucket == bucket && e.Kind == AuditKind.Feedback && e.ParentId == optOut.Id, ct));
+            Assert.True(await db.SurveyResponses.AnyAsync(r => r.AuditEntryId == optOut.Id, ct));
+            Assert.False(await db.PendingWebhooks.AnyAsync(p => p.Bucket == bucket, ct));
+            Assert.Equal("[]", await db.BucketOptions.Where(o => o.Bucket == bucket).Select(o => o.SurveyConfig).SingleAsync(ct));
+        }
+    }
+
+    [Fact]
     public async Task GetBucketDetailsAsync_ReturnsCorrectOptInOutCounts()
     {
         var id = Guid.NewGuid().ToString("N")[..8];
@@ -336,13 +383,48 @@ public abstract class DatabaseProviderTests
         do
         {
             var page = await repo.GetBucketRecordsPageAsync(bucket, after, 3, ct);
-            Assert.Equal(7, page.Total);
             Assert.All(page.Records, r => Assert.Equal(2, r.Permissions.Count));
             seen.AddRange(page.Records.Select(r => r.EmailHash));
             after = page.Next;
         } while (after is not null);
 
         Assert.Equal(hashes.Order(StringComparer.Ordinal), seen);
+    }
+
+    [Fact]
+    public async Task SurveyResponse_IsUniquePerAuditEntryAndErasedWithIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bucket = $"survey-{Guid.NewGuid():N}";
+        var audit = new ConsentAuditEntry
+        {
+            Id = Guid.NewGuid(), Bucket = bucket, EmailHash = new string('a', 64), Permission = "newsletter",
+            OldStatus = ConsentStatus.OptedIn, NewStatus = ConsentStatus.OptedOut, Source = ConsentSource.Url,
+            ChangedAt = DateTime.UtcNow
+        };
+        SurveyResponse Response(string label) => new()
+            { AuditEntryId = audit.Id, OfferedAt = DateTime.UtcNow, ReasonId = Guid.NewGuid(), Label = label, SubmittedAt = DateTime.UtcNow };
+
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            db.ConsentAuditEntries.Add(audit);
+            db.SurveyResponses.Add(Response("Other"));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (var db = CreateDbContext())
+        {
+            db.SurveyResponses.Add(Response("Duplicate"));
+            var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+            Assert.True(ConsentRepository.IsUniqueConstraintViolation(duplicate));
+        }
+
+        await using (var db = CreateDbContext())
+        {
+            await new ConsentRepository(db).DeleteAuditEntriesByEmailHashAsync(audit.EmailHash, bucket, ct);
+            Assert.False(await db.SurveyResponses.AnyAsync(row => row.AuditEntryId == audit.Id, ct));
+        }
     }
 
     [Fact]

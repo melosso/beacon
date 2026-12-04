@@ -204,9 +204,84 @@ async function loadCacheStats() {
   const res = await apiRequest("/api/admin/cache/stats");
   if (res.ok && res.data) {
     const { enabled, provider, approximateKeyCount } = res.data;
+    // The settings page toggle shows the disabled state.
     el.textContent = enabled
       ? `Provider: ${provider} — ~${approximateKeyCount} key${approximateKeyCount !== 1 ? "s" : ""} tracked`
-      : "Caching is disabled.";
+      : "";
+  }
+}
+
+// OPTIMIZATION SHEET
+function openOptimizationSheet() {
+  document.getElementById("setting-optimizationCron").value =
+    appSettings.optimizationCron ?? "0 3 * * 0";
+  document.getElementById("setting-optimizationVacuum").checked =
+    appSettings.optimizationVacuum ?? true;
+  openModal("optimizationSheet");
+  loadOptimizationStatus();
+}
+
+function closeOptimizationSheet(force) {
+  hideCronSuggestions();
+  closeModal("optimizationSheet", force);
+}
+
+function formatBytes(bytes) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (bytes >= 1024 && i < units.length - 1) {
+    bytes /= 1024;
+    i++;
+  }
+  return `${bytes.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+function describeOptimizationRun(run) {
+  const seconds = (run.durationMs / 1000).toFixed(1);
+  const size =
+    run.sizeAfter < run.sizeBefore
+      ? `${formatBytes(run.sizeBefore)} to ${formatBytes(run.sizeAfter)}`
+      : formatBytes(run.sizeAfter);
+  return `Last run ${new Date(run.finishedAt).toLocaleString()}: ${seconds} s, ${size}.`;
+}
+
+// Disables the controls on databases other than SQLite.
+async function loadOptimizationStatus() {
+  const res = await apiRequest("/api/admin/database/optimize");
+  if (!res.ok || !res.data) return;
+  const { supported, running, lastRun } = res.data;
+  const toggle = document.getElementById("setting-enableOptimization");
+  if (toggle) toggle.disabled = !supported && !toggle.checked;
+  const desc = document.getElementById("optimizationCardDesc");
+  if (desc && !supported)
+    desc.textContent =
+      "Available for SQLite. PostgreSQL, SQL Server and MySQL free storage and update statistics themselves.";
+  const btn = document.getElementById("btnRunOptimization");
+  if (btn) btn.disabled = !supported || running;
+  const el = document.getElementById("optimizationStatus");
+  if (!el) return;
+  el.textContent = !supported
+    ? "Optimization requires SQLite."
+    : running
+      ? "Optimization is running."
+      : lastRun
+        ? describeOptimizationRun(lastRun)
+        : "No run since the last restart.";
+}
+
+async function runOptimization() {
+  const btn = document.getElementById("btnRunOptimization");
+  const el = document.getElementById("optimizationStatus");
+  btn.disabled = true;
+  el.textContent = "Optimizing. Large databases take several minutes.";
+  try {
+    const res = await apiRequest("/api/admin/database/optimize", {
+      method: "POST",
+    });
+    // apiRequest reports failures.
+    if (res.ok && res.data) notify("success", "Database optimized");
+  } finally {
+    await loadOptimizationStatus();
   }
 }
 
@@ -258,14 +333,20 @@ function showEmailProviderFields(provider) {
 function validateEmailConfig(provider, fields) {
   if (provider === "resend") {
     if (!fields.emailResendApiKey?.trim()) return "Resend API key is required.";
-    if (!fields.emailFromAddress?.trim()) return "From address is required.";
   }
   if (provider === "smtp") {
     if (!fields.emailSmtpHost?.trim()) return "SMTP host is required.";
-    if (!fields.emailSmtpPort) return "SMTP port is required.";
+    if (!Number.isInteger(fields.emailSmtpPort) || fields.emailSmtpPort < 1 || fields.emailSmtpPort > 65535)
+      return "Enter an SMTP port from 1 to 65535.";
     if (!fields.emailSmtpUsername?.trim()) return "SMTP username is required.";
     if (!fields.emailSmtpPassword?.trim()) return "SMTP password is required.";
-    if (!fields.emailFromAddress?.trim()) return "From address is required.";
+  }
+  if (provider === "resend" || provider === "smtp") {
+    const sender = document.createElement("input");
+    sender.type = "email";
+    sender.required = true;
+    sender.value = fields.emailFromAddress?.trim() || "";
+    if (!sender.validity.valid) return "Enter a valid From address.";
   }
   return null;
 }

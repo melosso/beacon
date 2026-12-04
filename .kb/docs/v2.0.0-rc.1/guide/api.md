@@ -5,20 +5,20 @@ description: "Send preference links and check consent before a send through the 
 
 # API
 
-The Beacon API stores email consent for your external systems, such as a CRM, ERP or marketing platform. An external system creates a preference link per recipient and checks consent before each send.
+Use the Beacon API to keep email consent out of your CRM, ERP or marketing platform. For instance, your CRM creates a preference link per recipient and checks consent before each send.
 
 ## Quick start
 
-The quick start requires a running Beacon instance ([Install](/guide/install)) and an API key. The installer prints the API key `ADMIN_API_KEY`. Additional keys are created in the admin panel or with `apikeys`. See the [command line](/guide/cli) page for more information..
+You need a running Beacon instance ([Install](/guide/install)) and an API key. The installer prints your `ADMIN_API_KEY`. Create more keys in the admin panel or with `apikeys` (see [Command line](/guide/cli)).
 
 ### 1. Create a preference link
 
-The token request registers a recipient and returns a signed token for the preference link.
+Register a recipient and get a signed token for their preference link:
 
 ::: code-group
 
 ```bash [Request icon:bash]
-curl -X POST http://localhost:5000/api/v1/tokens/generate \
+curl -X POST http://localhost:5000/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -37,16 +37,16 @@ curl -X POST http://localhost:5000/api/v1/tokens/generate \
 
 :::
 
-The request creates the bucket `newsletter`, its permissions and the consent record. Add the link `https://beacon.example.com/u/{token}` to every email. The link opens the preference page of the recipient.
+The request creates the bucket `newsletter`, its permissions and the consent record. Add the link `https://beacon.example.com/u/{token}` to every email, and your recipients open their own preference page.
 
 ### 2. Check consent before a send
 
-The check request returns the current status of one permission for one email address.
+Check the current status of one permission for one email address:
 
 ::: code-group
 
 ```bash [Request icon:bash]
-curl -X POST http://localhost:5000/api/v1/consent/check \
+curl -X POST http://localhost:5000/api/consent/check \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{ "bucket": "newsletter", "email": "user@example.com", "permission": "offers" }'
@@ -62,7 +62,7 @@ Send the email if `status` is `opted_in`. Unknown email addresses return `opted_
 
 ### 3. Next steps
 
-Webhooks send consent changes to your external system. Submission forms collect signups from your website.
+Want consent changes in your own system? Use webhooks. Collecting signups on your website? Use submission forms.
 
 ::: cards 3
 - [Webhooks](/guide/webhooks)
@@ -75,12 +75,12 @@ Webhooks send consent changes to your external system. Submission forms collect 
 
 ## Requests and responses
 
-All endpoints accept and return JSON and use the same authentication.
+All endpoints accept and return JSON, with the same authentication.
 
 | Item | Value |
 |---|---|
 | Authentication | `Authorization: Bearer <api-key>` or `X-Api-Key: <api-key>` |
-| Versions | `/api/v1` is a fixed version. `/api` is the latest version |
+| Compatibility | Within a major version, the API only grows: new fields and endpoints, no breaking changes |
 | Reference | OpenAPI reference on the admin port (`ADMIN_PORT`) |
 
 Every JSON response starts with `success`. Error responses contain `errors`. Each error has a stable `code` and a `message`. Batch errors include the `index` of the failing item. Server errors include a `traceId` from the server log.
@@ -110,27 +110,27 @@ Every JSON response starts with `success`. Error responses contain `errors`. Eac
 | 429 | `rate_limited` |
 | 500 | `server_error` |
 
-Minor versions can add codes. For an unknown code: use the HTTP status.
+Minor versions can add codes. Unknown code? Fall back on the HTTP status.
 
 Rate limits apply per client IP (`RATE_LIMIT_PER_MINUTE`, [Configuration](/guide/configuration)). Responses include `RateLimit` (requests left) and `RateLimit-Policy` (budget). A 429 response includes `Retry-After` in seconds.
 
 ## Endpoints
 
-Each API key has permissions (admin panel, API keys). A request without the permission of the endpoint returns 403 `forbidden`. `_all` grants every permission.
+Each API key has its own permissions (admin panel, API keys). A request without the permission of the endpoint returns 403 `forbidden`. `_all` grants every permission.
 
 | Endpoint | Purpose | Permission |
 |---|---|---|
-| `POST /api/v1/tokens/generate` | Creates consent records and preference links | `tokens:write` |
-| `POST /api/v1/consent/check` | Returns the status of one permission. `QUERY` accepts the same body | `consent:read` |
-| `POST /api/v1/consent/check/batch` | Returns the status of several email and permission pairs | `consent:read` |
-| `POST /api/v1/consent/override` | Sets the status of one permission | `consent:write` |
-| `POST /api/v1/consent/override/batch` | Sets several permissions. Returns `updatedConsents` | `consent:write` |
-| `GET /api/v1/buckets` | Returns buckets with permissions and counts | `buckets:read` |
-| `GET /api/v1/bucket/{bucket}/records` | Returns the records of a bucket | `consent:export` |
+| `POST /api/tokens/generate` | Creates consent records and preference links | `tokens:write` |
+| `POST /api/consent/check` | Returns the status of one permission. `QUERY` accepts the same body | `consent:read` |
+| `POST /api/consent/check/batch` | Returns the status of several email and permission pairs | `consent:read` |
+| `POST /api/consent/override` | Sets the status of one permission | `consent:write` |
+| `POST /api/consent/override/batch` | Sets several permissions. Returns `updatedConsents` | `consent:write` |
+| `GET /api/buckets` | Returns buckets with permissions and counts | `buckets:read` |
+| `GET /api/bucket/{bucket}/records` | Returns the records of a bucket | `consent:export` |
 
 ### Preference links
 
-`POST /api/v1/tokens/generate` accepts up to 1000 items and returns one token per item, in request order.
+`POST /api/tokens/generate` accepts up to 1000 items and returns one token per item, in request order.
 
 | Field | Purpose |
 |---|---|
@@ -143,14 +143,14 @@ Each API key has permissions (admin panel, API keys). A request without the perm
 | `skipPermissionUpdate` | If `true`: existing permissions are not overwritten |
 | `skipConfirmationEmail` | If `true`: Beacon sends no confirmation email and opted-in permissions are `opted_in` |
 
-If double opt-in is on for the bucket: Beacon sends a confirmation email and `doubleOptIn` is `true`. Opted-in permissions return `opted_out` until the recipient confirms.
+Double opt-in on for the bucket? Beacon sends a confirmation email and `doubleOptIn` is `true`. Opted-in permissions return `opted_out` until the recipient confirms.
 
 ### Override consent
 
-Override requests set `status` to `opted_in` or `opted_out`:
+Set a status directly with an override request, `opted_in` or `opted_out`:
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/consent/override \
+curl -X POST http://localhost:5000/api/consent/override \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{ "bucket": "newsletter", "email": "user@example.com", "permission": "offers", "status": "opted_in" }'
@@ -167,9 +167,9 @@ A record is one contact in a bucket. A consent is the status of one permission f
 | `optedInConsents` | Consents with status `opted_in` |
 | `optedOutConsents` | Consents with status `opted_out`, including unconfirmed double opt-ins |
 
-The records endpoint returns email, name and consent per permission. `limit` sets the page size (1 to 1000). `after` accepts the `next` value of the previous page. Without `limit`: the response contains all records.
+The records endpoint returns one page of contacts with email, name and consent per permission. Set the page size with `limit` (1 to 1000, default 100). For the next page, pass the `next` value of the previous page as `after`. `next` is null on the last page. Need the record count? Use `totalRecords` from the buckets endpoint.
 
 ```bash
-curl "http://localhost:5000/api/v1/bucket/newsletter/records?limit=100" \
+curl "http://localhost:5000/api/bucket/newsletter/records?limit=100" \
   -H "Authorization: Bearer your-api-key"
 ```

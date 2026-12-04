@@ -22,31 +22,32 @@ public class BucketRepository {
     }
 
     /// <summary>Archives the bucket. Returns false if the bucket is archived.</summary>
+    /// <summary>Archives the bucket. Returns false if the bucket is already archived.</summary>
     public async Task<bool> ArchiveAsync(string bucket)
     {
         if (await _db.ArchivedBuckets.AnyAsync(a => a.Bucket == bucket))
             return false;
 
-        _db.ArchivedBuckets.Add(new ArchivedBucket
+        var entry = new ArchivedBucket { Bucket = bucket, ArchivedAt = DateTime.UtcNow };
+        _db.ArchivedBuckets.Add(entry);
+        try
         {
-            Bucket = bucket,
-            ArchivedAt = DateTime.UtcNow
-        });
-        await _db.SaveChangesAsync();
-        return true;
+            await _db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            return false;
+        }
+        finally
+        {
+            _db.Entry(entry).State = EntityState.Detached;
+        }
     }
 
     /// <summary>Unarchives the bucket. Returns false if the bucket is not archived.</summary>
-    public async Task<bool> UnarchiveAsync(string bucket)
-    {
-        var entry = await _db.ArchivedBuckets.FindAsync(bucket);
-        if (entry is null)
-            return false;
-
-        _db.ArchivedBuckets.Remove(entry);
-        await _db.SaveChangesAsync();
-        return true;
-    }
+    public async Task<bool> UnarchiveAsync(string bucket) =>
+        await _db.ArchivedBuckets.Where(a => a.Bucket == bucket).ExecuteDeleteAsync() > 0;
 
     public async Task<bool> AddPermissionAsync(string bucket, string permission)
     {
@@ -135,6 +136,7 @@ public class BucketRepository {
 
     public async Task DeleteBucketAsync(string bucket)
     {
+        await _db.BucketOptions.Where(options => options.Bucket == bucket).ExecuteDeleteAsync();
         var entries = await _db.BucketPermissions
             .Where(bp => bp.Bucket == bucket)
             .ToListAsync();

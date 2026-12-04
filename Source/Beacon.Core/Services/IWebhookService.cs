@@ -13,4 +13,6 @@ public interface IWebhookService
     Task TriggerWebhookAsync(string bucket, WebhookTriggerData data);
     Task TriggerBucketEventAsync(BucketChangedEvent bucketEvent);
     Task<IReadOnlyList<string>> GetWebhookBucketsAsync();
+    /// <summary>Queues pending deliveries created before the cutoff, signed for the current webhook configuration.</summary>
+    Task ReplayPendingAsync(DateTime createdBefore);
 }

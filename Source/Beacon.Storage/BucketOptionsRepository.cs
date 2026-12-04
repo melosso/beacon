@@ -23,6 +23,8 @@ public sealed class BucketOptionsRepository {
         else
         {
             existing.DoubleOptIn = options.DoubleOptIn;
+            existing.UtmCampaign = options.UtmCampaign;
+            existing.SurveyConfig = options.SurveyConfig;
             existing.UpdatedAt = DateTime.UtcNow;
         }
 

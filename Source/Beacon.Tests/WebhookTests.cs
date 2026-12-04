@@ -333,6 +333,38 @@ public class WebhookTests
         Assert.Equal(expected, message.StandardSignature);
     }
 
+    [Fact]
+    public async Task WebhookService_PendingDelivery_PersistsEncryptedAndReplays()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+        var queue = new WebhookDeliveryQueue();
+        var service = new WebhookService(new WebhookRepository(db), new Encryptor(TestEncryptionKey), queue);
+        await service.SaveWebhookConfigAsync(TestBucket, "https://example.com/hook", "POST", null, """{"email":"{{email}}"}""");
+
+        var first = await TriggerAndDequeueAsync(service, queue);
+        var row = await db.PendingWebhooks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(row.Id, first.PendingId);
+        Assert.DoesNotContain("@", row.EncryptedBody);
+
+        await service.ReplayPendingAsync(DateTime.UtcNow.AddSeconds(1));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        var replayed = await queue.DequeueAllAsync(cts.Token).FirstAsync(cts.Token);
+        Assert.Equal(first.WebhookId, replayed.WebhookId);
+        Assert.Equal(first.Body, replayed.Body);
+        Assert.Equal(row.Id, replayed.PendingId);
+
+        await service.ReplayPendingAsync(DateTime.MinValue);
+        Assert.False(await HasMessageAsync(queue));
+
+        await service.DeleteWebhookConfigAsync(TestBucket);
+        await service.ReplayPendingAsync(DateTime.UtcNow.AddSeconds(1));
+        Assert.False(await HasMessageAsync(queue));
+        Assert.Equal(0, await db.PendingWebhooks.CountAsync(TestContext.Current.CancellationToken));
+    }
+
     private static string Sign(string secret, string body) =>
         "sha256=" + Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(
             Convert.FromBase64String(secret), System.Text.Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
@@ -861,6 +893,23 @@ public class WebhookTests
             _errors.RemoveAll(e => e.OccurredAt < cutoff);
             return Task.CompletedTask;
         }
+
+        public List<PendingWebhook> Pending { get; } = [];
+
+        public Task AddPendingAsync(PendingWebhook pending)
+        {
+            Pending.Add(pending);
+            return Task.CompletedTask;
+        }
+
+        public Task DeletePendingAsync(Guid id)
+        {
+            Pending.RemoveAll(p => p.Id == id);
+            return Task.CompletedTask;
+        }
+
+        public Task<List<PendingWebhook>> GetPendingAsync(DateTime createdBefore) =>
+            Task.FromResult(Pending.Where(p => p.CreatedAt < createdBefore).ToList());
     }
 
     private static readonly Encryptor ErasureEncryptor = new("MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=");

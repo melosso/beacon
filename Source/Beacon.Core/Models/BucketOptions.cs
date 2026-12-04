@@ -12,5 +12,7 @@ public sealed class BucketOptions
 
     public string? UtmCampaign { get; set; }
 
+    public string? SurveyConfig { get; set; }
+
     public DateTime? UpdatedAt { get; set; }
 }

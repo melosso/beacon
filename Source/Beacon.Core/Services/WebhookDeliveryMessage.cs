@@ -15,4 +15,6 @@ public sealed class WebhookDeliveryMessage
     /// <summary>Standard Webhooks <c>webhook-signature</c>: <c>v1,</c> + base64 HMAC-SHA256 of <c>id.timestamp.body</c>.</summary>
     public string? StandardSignature { get; init; }
     public required string Bucket { get; init; }
+    /// <summary>Id of the <see cref="Models.PendingWebhook"/> row deleted after delivery.</summary>
+    public Guid? PendingId { get; init; }
 }

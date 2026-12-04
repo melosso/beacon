@@ -3,9 +3,14 @@
   <section class="header-container">
     <div>
       <h1 class="select-none">Audit</h1>
-      <span class="status-badge select-none">Consent history</span>
+      <span class="status-badge select-none">Consent and feedback history</span>
     </div>
     <div class="bucket-actions">
+      <select id="auditTypeFilter" class="appearance-select" aria-label="Activity type" data-change="setAuditTypeFilter $value">
+        <option value="">All activity</option>
+        <option value="ConsentChange">Consent changes</option>
+        <option value="Feedback">Feedback</option>
+      </select>
       <button class="btn btn-outline" data-click="loadAudit">Refresh</button>
     </div>
   </section>
@@ -15,6 +20,7 @@
         <thead>
           <tr id="auditTableHead">
             <th>Timestamp</th>
+            <th>Type</th>
             <th>Email or ID</th>
             <th>Bucket</th>
             <th>Permission</th>

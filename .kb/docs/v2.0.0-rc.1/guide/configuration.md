@@ -5,11 +5,11 @@ description: "Beacon settings: sources, naming, core keys, host-based and port-b
 
 # Configuration
 
-Settings are read from environment variables, `.env` and `appsettings.json`.
+Use the configuration to connect Beacon to your database, set your keys and decide how traffic reaches Beacon. Beacon reads settings from environment variables, `.env` and `appsettings.json`.
 
 ## Sources
 
-Precedence, highest first:
+Set a value in more than one place, and the highest source wins:
 
 1. Environment variables
 2. `.env` in the binary folder, then `.env` in the working directory. Beacon skips a `.env` line if the variable is already set
@@ -17,7 +17,7 @@ Precedence, highest first:
 4. `appsettings.{Environment}.json`
 5. `appsettings.json`
 
-Each setting accepts four names. If more than one name is set: the lowest number applies. Empty values are ignored.
+Each setting accepts four names. Set more than one, and the lowest number applies. Empty values are ignored.
 
 | Style | Example | Precedence |
 |---|---|---|
@@ -26,10 +26,10 @@ Each setting accepts four names. If more than one name is set: the lowest number
 | Screaming snake | `SIGNING_KEY` | 3 |
 | Bare | `SigningKey` | 4 |
 
-Beacon rejects unprefixed names that equal a .NET host name (`URLS`, `PORT`, `HTTP_PORTS`, `HTTPS_PORTS`, `ASPNETCORE_*`, `DOTNET_*`). Use a prefixed name on hosts with name collisions.
+Beacon rejects unprefixed names that clash with a .NET host name (`URLS`, `PORT`, `HTTP_PORTS`, `HTTPS_PORTS`, `ASPNETCORE_*`, `DOTNET_*`). On hosts with such a clash, use a prefixed name.
 
 > [!WARNING]
-> Set each setting with one name. Beacon merges all sources first and then applies the name precedence. Example: `SIGNING_KEY` in `.env` overrides `SigningKey` in `appsettings.json`.
+> Pick one name per setting. Beacon merges all sources first and then applies the name precedence. For instance, `SIGNING_KEY` in `.env` overrides `SigningKey` in `appsettings.json`.
 
 
 ## Core settings
@@ -44,11 +44,15 @@ Beacon rejects unprefixed names that equal a .NET host name (`URLS`, `PORT`, `HT
 | `ADMIN_API_KEY` | API key for authenticated endpoints | Required |
 | `TOKEN_EXPIRY_DAYS` | Default token validity in days | `30` |
 
-In Production, Beacon encrypts the required keys and `CONNECTION_STRING` in `appsettings.json` at first start. Values from environment variables or `.env` are never written to `appsettings.json`.
+In Production, Beacon encrypts the required keys and `CONNECTION_STRING` in `appsettings.json` at first start. Don't worry: values from environment variables or `.env` are never written to `appsettings.json`.
+
+SQLite runs in WAL mode, so your database consists of three files: `Beacon.db`, `Beacon.db-wal` and `Beacon.db-shm`. Back up all three together, or use `sqlite3 Beacon.db ".backup copy.db"`.
+
+Turn on database optimization (Settings > System > Enable optimization) to run `VACUUM` and `ANALYZE` on the schedule in `optimizationCron` (default `0 3 * * 0`, UTC). Make sure you have free disk space equal to the database size, as `VACUUM` needs it. Writes wait until `VACUUM` completes. Other providers maintain storage and statistics themselves.
 
 ## Host-based routing
 
-Host-based routing separates public API and admin traffic by subdomain. Use host-based routing with a reverse proxy (nginx, Traefik, Caddy).
+Use host-based routing to separate public API and admin traffic by subdomain, behind a reverse proxy such as nginx, Traefik or Caddy.
 
 | Variable | Purpose | Example |
 |---|---|---|
@@ -62,7 +66,7 @@ Host-based routing separates public API and admin traffic by subdomain. Use host
 
 ## Port-based routing
 
-If `API_HOSTS` and `ADMIN_HOSTS` are not set: Beacon routes by port.
+No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 
 | Variable | Purpose | Default |
 |---|---|---|
@@ -81,7 +85,7 @@ If `API_HOSTS` and `ADMIN_HOSTS` are not set: Beacon routes by port.
 
 ## Data protection
 
-Data protection settings are defined in the admin panel (Settings, Data policies and Connectors). Values are stored in the database.
+Manage data protection in the admin panel (Settings, Data policies and Connectors). Beacon stores these values in the database.
 
 | Setting | Behavior | Default |
 |---|---|---|
@@ -91,14 +95,14 @@ Data protection settings are defined in the admin panel (Settings, Data policies
 | Erasure notices | Sends a deleted subscriber to the bucket webhook with every permission as opted out | on |
 | Include email address | Adds the plaintext email to erasure notices. Off: the notice contains the Beacon ID (`{{emailHash}}`) | off |
 
-If a configuration stored before version 1.9.0 has every policy off: Beacon reads it with every policy on and approval required.
+Upgrading from a version before 1.9.0 with every policy off? Beacon reads that configuration with every policy on and approval required.
 
-The settings apply as follows:
+Good to know:
 
-- Anonymisation retains the email hash and status. An anonymised record stays opted out until the subscriber subscribes again.
-- Erasure notices are sent on record deletion in the admin panel. Purges and bucket deletion send no erasure notice.
-- Access requests: export the subscriber with Contents set to Full copy.
+- Anonymisation keeps the email hash and status. An anonymised record stays opted out until the subscriber subscribes again.
+- Beacon sends an erasure notice when you delete a record in the admin panel. Purges and bucket deletion send no erasure notice.
+- Handling an access request? Export the subscriber with Contents set to Full copy.
 
 ## What's next?
 
-After configuring the application, make sure to verify your instance settings before deploying the instance to the internet. You're all set!
+Before you expose your instance to the internet, double-check your settings. Then you're all set! Next, [set up your first bucket](/guide/buckets).

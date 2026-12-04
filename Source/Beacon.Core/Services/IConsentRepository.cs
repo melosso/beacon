@@ -5,10 +5,14 @@ namespace Beacon.Core.Services;
 public interface IConsentRepository
 {
     Task<ConsentRecord?> GetAsync(string bucket, string emailHash, string permission);
+    /// <summary>Stored consents of <paramref name="emailHashes"/> in one bucket. Contacts without a stored consent return no row.</summary>
+    Task<IReadOnlyList<(string EmailHash, string Permission, ConsentStatus Status)>> GetStatusesAsync(string bucket, IReadOnlyCollection<string> emailHashes, CancellationToken ct = default);
     /// <summary>Inserts or updates the record subject to <see cref="ConsentTransition"/>. Returns false if no write occurs.</summary>
     /// <param name="insertOnly">If true: an existing record is never updated.</param>
     Task<bool> UpsertAsync(ConsentRecord record, string? actorId = null, bool insertOnly = false, string? issuedBy = null);
-    Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default, IReadOnlyList<string>? emailHashes = null, string? actorId = null);
+    /// <summary>Same write as <see cref="UpsertAsync"/>. Returns the audit entry if the status changed.</summary>
+    Task<ConsentAuditEntry?> UpsertWithAuditAsync(ConsentRecord record, string? actorId = null, string? issuedBy = null);
+    Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default, IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null);
 
     // Admin queries
     Task<IReadOnlyList<BucketInfo>> GetBucketsAsync();
@@ -126,4 +130,4 @@ public sealed class PagedResult<T>
 }
 
 /// <summary>Page of bucket records. <see cref="Next"/> is null on the last page.</summary>
-public sealed record BucketRecordsPage(IReadOnlyList<EmailPermissions> Records, int Total, string? Next);
+public sealed record BucketRecordsPage(IReadOnlyList<EmailPermissions> Records, string? Next);

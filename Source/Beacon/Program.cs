@@ -204,10 +204,8 @@ try
 
         // Bulk reads decrypt whole buckets: endpoints opt in with RequireRateLimiting("export").
         rateLimiter.AddPolicy("export", context => Partition(context, "export", 10));
-        // Paged record reads decrypt at most one page; unpaged reads share the export budget.
-        rateLimiter.AddPolicy("records", context => context.Request.Query.ContainsKey("limit") || context.Request.Query.ContainsKey("after")
-            ? Partition(context, "records-page", 120)
-            : Partition(context, "export", 10));
+        // Record reads decrypt at most one page of 1000.
+        rateLimiter.AddPolicy("records", context => Partition(context, "records-page", 120));
         rateLimiter.AddPolicy("batch", context => Partition(context, "batch", 60));
 
         rateLimiter.OnRejected = async (context, ct) =>
@@ -558,7 +556,7 @@ try
     app.UseAntiforgery();
 
     // Endpoint Mapping
-    app.MapOpenApi(); // Maps /openapi/{version}.json per ApiVersion.Documents
+    app.MapOpenApi(); // Maps /openapi/v1.json
     app.MapConsentEndpoints();
     app.MapAdminEndpoints();
     app.MapAuthEndpoints();
@@ -757,7 +755,7 @@ try
         }
     }).ExcludeFromDescription();
 
-    if (!IsPortFree(hostOptions.ApiPort, "API_PORT") || !IsPortFree(hostOptions.AdminPort, "ADMIN_PORT"))
+    if (!PortsFree((hostOptions.ApiPort, "API_PORT"), (hostOptions.AdminPort, "ADMIN_PORT")))
         return 1;
 
     Log.Information("Application is hosted on the following URLs:");
@@ -769,7 +767,7 @@ try
         Log.Information("Admin hosts: {AdminHosts}", string.Join(", ", hostOptions.AdminHosts));
     }
     if (!app.Environment.IsProduction())
-        Log.Warning("Application Environment: {Environment}", app.Environment.EnvironmentName);
+        Log.Warning("Application environment: {Environment}", app.Environment.EnvironmentName);
     if (!app.Environment.IsDevelopment() && !enforceHttps && !trustForwardedHeaders)
         Log.Warning("ENFORCE_HTTPS and TRUST_FORWARDED_HEADERS are off. Admin sign-in requires HTTPS outside Development: serve Beacon through a TLS proxy or set ENFORCE_HTTPS.");
 
@@ -860,8 +858,19 @@ static string? DescribeStartupFailure(Exception ex)
     return null;
 }
 
-// Probes the port Kestrel binds with ListenAnyIP; a taken port otherwise surfaces as a bind stack trace.
-static bool IsPortFree(int port, string setting)
+// Probes every port Kestrel binds with ListenAnyIP and reports all taken ports in one message; a taken port otherwise surfaces as a bind stack trace.
+static bool PortsFree(params (int Port, string Setting)[] ports)
+{
+    var taken = ports.DistinctBy(p => p.Port).Where(p => !IsPortFree(p.Port)).ToArray();
+    if (taken.Length == 1)
+        Log.Fatal("Port {Port} is already in use. Stop the existing process or set {Setting}.", taken[0].Port, taken[0].Setting);
+    else if (taken.Length > 1)
+        Log.Fatal("Ports {Ports} are already in use. Stop the existing processes or set {Settings}.",
+            string.Join(", ", taken.Select(p => p.Port)), string.Join(", ", taken.Select(p => p.Setting)));
+    return taken.Length == 0;
+}
+
+static bool IsPortFree(int port)
 {
     try
     {
@@ -872,7 +881,6 @@ static bool IsPortFree(int port, string setting)
     }
     catch (System.Net.Sockets.SocketException ex) when (ex.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse)
     {
-        Log.Fatal("Port {Port} is already in use. Stop the existing process or set {Setting}.", port, setting);
         return false;
     }
 }

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,7 +10,9 @@ using Beacon.Core.Validation;
 using Beacon.Tokens;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
+using Beacon.Localization;
 using Beacon.Storage;
+using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Api;
 
@@ -34,7 +37,7 @@ public static class ConsentEndpoints
             .WithName("ProcessPreferenceUpdate")
             .WithSummary("Save preferences")
             .WithTags(PermissionControlTag)
-            .WithDescription("Saves a recipient's choices from the preference page. Each `pref_{permission}` left out is opted out; `action=unsubscribe_all` opts out of everything.")
+            .WithDescription("Saves a recipient's choices from the preference page. Each `pref_{permission}` left out is opted out; `action=unsubscribe_all` opts out of everything; `action=feedback` records the unsubscribe survey answer.")
             .Accepts<PreferenceUpdateForm>("application/x-www-form-urlencoded")
             .Produces<string>(StatusCodes.Status200OK, "text/html")
             .Produces<string>(StatusCodes.Status400BadRequest, "text/plain")
@@ -43,35 +46,33 @@ public static class ConsentEndpoints
             .Produces<string>(StatusCodes.Status409Conflict, "text/html")
             .Produces<string>(StatusCodes.Status410Gone, "text/html");
 
-        routes.MapVersioned((api, _) =>
+        var api = routes.MapGroup("/api");
+        // QUERY (RFC 9110 extension, OpenAPI 3.2) is a safe, idempotent read with a body; POST serves clients without QUERY support.
+        foreach (var (method, operationId) in new[] { (HttpMethods.Post, "CheckConsent"), (HttpMethods.Query, "QueryConsent") })
         {
-            // QUERY (RFC 9110 extension, OpenAPI 3.2) is a safe, idempotent read with a body; POST serves clients without QUERY support.
-            foreach (var (method, operationId) in new[] { (HttpMethods.Post, "CheckConsent"), (HttpMethods.Query, "QueryConsent") })
-            {
-                api.MapMethods("/consent/check", [method], CheckConsent)
-                    .WithOperationId(operationId)
-                    .WithTags(PermissionTag)
-                    .RequireAuthorization("ConsentRead")
-                    .WithSummary("Check consent")
-                    .WithDescription("Looks up whether an email may receive mail for one permission. Unknown emails count as opted in; unconfirmed double opt-ins count as opted out.")
-                    .Produces<CheckConsentResponse>(StatusCodes.Status200OK)
-                    .Produces<ApiError>(StatusCodes.Status400BadRequest)
-                    .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                    .Produces<ApiError>(StatusCodes.Status403Forbidden);
+            api.MapMethods("/consent/check", [method], CheckConsent)
+                .WithOperationId(operationId)
+                .WithTags(PermissionTag)
+                .RequireAuthorization("ConsentRead")
+                .WithSummary("Check consent")
+                .WithDescription("Looks up whether an email may receive mail for one permission. Unknown emails count as opted in; unconfirmed double opt-ins count as opted out.")
+                .Produces<CheckConsentResponse>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden);
 
-                api.MapMethods("/consent/check/batch", [method], CheckConsentBatch)
-                    .WithOperationId(operationId + "Batch")
-                    .WithTags(PermissionTag)
-                    .RequireAuthorization("ConsentRead")
-                    .RequireRateLimiting("batch")
-                    .WithSummary("Check consent in bulk")
-                    .WithDescription($"Checks up to {AdminEndpoints.MaxBatchItems} email and permission pairs in one call. Use it to screen a send list before a mailing.")
-                    .Produces<CheckConsentBatchResponse>(StatusCodes.Status200OK)
-                    .Produces<ApiError>(StatusCodes.Status400BadRequest)
-                    .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                    .Produces<ApiError>(StatusCodes.Status403Forbidden);
-            }
-        });
+            api.MapMethods("/consent/check/batch", [method], CheckConsentBatch)
+                .WithOperationId(operationId + "Batch")
+                .WithTags(PermissionTag)
+                .RequireAuthorization("ConsentRead")
+                .RequireRateLimiting("batch")
+                .WithSummary("Check consent in bulk")
+                .WithDescription($"Checks up to {AdminEndpoints.MaxBatchItems} email and permission pairs in one call. Use it to screen a send list before a mailing.")
+                .Produces<CheckConsentBatchResponse>(StatusCodes.Status200OK)
+                .Produces<ApiError>(StatusCodes.Status400BadRequest)
+                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+                .Produces<ApiError>(StatusCodes.Status403Forbidden);
+        }
 
 
         routes.MapGet("/confirm/{token}", ConfirmSubscription)
@@ -192,7 +193,9 @@ public static class ConsentEndpoints
         [FromServices] TokenUsageRepository tokenUsageRepository,
         [FromServices] AdminNotificationService notifications,
         [FromServices] ISystemConfigurationService sysConfig,
-        [FromServices] BrandIdentityService brandService)
+        [FromServices] BrandIdentityService brandService,
+        [FromServices] SurveyRepository surveys,
+        ILogger<Program> logger)
     {
         if (!await antiforgery.IsRequestValidAsync(context))
         {
@@ -214,19 +217,26 @@ public static class ConsentEndpoints
         }
 
         var brand = await ResolveBrandAsync(brandService, result.Payload.Bucket, ct);
+        var normalizedBucket = result.Payload.Bucket.Trim().ToLowerInvariant();
+        var form = await context.Request.ReadFormAsync(ct);
+        var action = form["action"].ToString();
 
-        if (await bucketRepository.IsArchivedAsync(result.Payload.Bucket.Trim().ToLowerInvariant()))
+        // Spent single-use links accept feedback: TryRecordAsync requires an opt-out of the token's own email.
+        if (action == "feedback")
+            return await RecordFeedbackAsync(context, antiforgery, surveys, emailHasher, form, token, result.Payload, normalizedBucket, brand, ct);
+
+        if (await bucketRepository.IsArchivedAsync(normalizedBucket))
         {
             return StatusPage("archived", lang, brand: brand);
         }
 
-        var form = await context.Request.ReadFormAsync();
-        var action = form["action"].ToString();
         var utmCustomFields = sysConfig.Get().EnableUtmTracking ? BuildUtmCustomFields(context) : null;
         var issuer = result.Payload.Issuer;
         var assisted = IsAssisted(context, result.Payload);
         var source = assisted ? ConsentSource.AdminLink : ConsentSource.Url;
         var actor = assisted ? issuer : null;
+        // Read before the consent write: rendering after commit makes no database call.
+        SurveyReason[] reasons = assisted ? [] : await surveys.GetActiveReasonsAsync(normalizedBucket, ct);
 
         try
         {
@@ -239,84 +249,67 @@ public static class ConsentEndpoints
                 return StatusPage("already_processed", lang, brand: brand);
             }
 
-            if (action == "unsubscribe_all")
-            {
-                var validPermissions = result.Payload.Permissions
-                    .Where(InputValidator.IsPermissionAllowed)
-                    .ToArray();
-
-                await consentService.ProcessOptOutAsync(
-                    result.Payload.Bucket,
-                    result.Payload.Email,
-                    validPermissions,
-                    token,
-                    source,
-                    utmCustomFields,
-                    actor,
-                    issuer);
-
-                await consentService.CommitTransactionAsync();
-
-                // Fire one webhook with full permission snapshot
-                await TriggerWebhookSafe(webhookService, consentRepository, emailHasher,
-                    result.Payload.Bucket, result.Payload.Email, null);
-                await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(result.Payload.Bucket));
-                return StatusPage("unsubscribed", lang, optedOut: validPermissions, brand: brand);
-            }
-
-            // Process individual toggle states
-            var optedOut = new List<string>();
+            var unsubscribeAll = action == "unsubscribe_all";
+            var validPermissions = result.Payload.Permissions
+                .Where(InputValidator.IsPermissionAllowed)
+                .ToArray();
+            var optedOut = new List<ConsentAuditEntry>();
             var keptIn = new List<string>();
-
-            foreach (var permission in result.Payload.Permissions)
+            if (unsubscribeAll)
             {
-                if (!InputValidator.IsPermissionAllowed(permission)) continue;
-
-                var isChecked = form.ContainsKey($"pref_{permission}");
-                if (!isChecked)
+                optedOut.AddRange(await consentService.ProcessOptOutAsync(
+                    result.Payload.Bucket, result.Payload.Email, validPermissions, token,
+                    source, utmCustomFields, actor, issuer));
+            }
+            else
+            {
+                foreach (var permission in validPermissions)
                 {
-                    await consentService.ProcessOptOutAsync(
-                        result.Payload.Bucket,
-                        result.Payload.Email,
-                        [permission],
-                        token,
-                        source,
-                        utmCustomFields,
-                        actor,
-                        issuer);
-                    optedOut.Add(permission);
-                }
-                else
-                {
-                    // Don't let the preference page self-confirm a PendingConfirmation record;
-                    // the user must click the confirmation link sent via email.
-                    var currentStatus = await consentService.CheckAsync(
-                        result.Payload.Bucket,
-                        result.Payload.Email,
-                        permission);
-
-                    if (currentStatus != ConsentStatus.PendingConfirmation)
+                    if (!form.ContainsKey($"pref_{permission}"))
                     {
-                        await consentService.OverrideAsync(
-                            result.Payload.Bucket,
-                            result.Payload.Email,
-                            permission,
-                            ConsentStatus.OptedIn,
-                            actorId: actor,
-                            source: source,
-                            issuedBy: issuer);
+                        optedOut.AddRange(await consentService.ProcessOptOutAsync(
+                            result.Payload.Bucket, result.Payload.Email, [permission], token,
+                            source, utmCustomFields, actor, issuer));
+                        continue;
                     }
+
+                    // Pending confirmations require the emailed link.
+                    if (await consentService.CheckAsync(result.Payload.Bucket, result.Payload.Email, permission)
+                        == ConsentStatus.PendingConfirmation)
+                        continue;
+
+                    await consentService.OverrideAsync(
+                        result.Payload.Bucket, result.Payload.Email, permission, ConsentStatus.OptedIn,
+                        actorId: actor, source: source, issuedBy: issuer);
                     keptIn.Add(permission);
                 }
             }
 
             await consentService.CommitTransactionAsync();
 
-            // Fire one webhook with full permission snapshot
+            // Fire one webhook with full permission snapshot.
             await TriggerWebhookSafe(webhookService, consentRepository, emailHasher,
                 result.Payload.Bucket, result.Payload.Email, null);
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(result.Payload.Bucket));
-            return StatusPage("updated", lang, [.. optedOut], [.. keptIn], brand);
+
+            var status = unsubscribeAll ? "unsubscribed" : "updated";
+            var changedPermissions = optedOut.Select(change => change.Permission).ToArray();
+            // One survey per opt-out, keyed by the first changed permission in ordinal order.
+            string? survey = null;
+            if (reasons.Length > 0 && optedOut.MinBy(change => change.Permission, StringComparer.Ordinal) is { } anchor)
+            {
+                try
+                {
+                    await surveys.OfferAsync(anchor.Id, ct);
+                    survey = SurveyForm(context, antiforgery, token, anchor.Id, reasons, lang);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Consent is committed; the confirmation renders without the survey.
+                    logger.LogWarning(ex, "Unsubscribe survey omitted for bucket {Bucket}", anchor.Bucket);
+                }
+            }
+            return StatusPage(status, lang, changedPermissions, [.. keptIn], brand, survey);
         }
         catch
         {
@@ -424,7 +417,8 @@ public static class ConsentEndpoints
 
     private static async Task<IResult> CheckConsentBatch(
         [FromBody] CheckConsentBatchRequest request,
-        [FromServices] ConsentService consentService)
+        [FromServices] ConsentService consentService,
+        CancellationToken ct)
     {
         if (request.Items is not { Count: > 0 } items)
             return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one item is required.");
@@ -437,14 +431,8 @@ public static class ConsentEndpoints
                 return Results.BadRequest(invalid);
         }
 
-        // ponytail: one lookup per item, a single IN query if batches of 1000 measure slow.
-        var results = new List<CheckConsentBatchResult>(items.Count);
-        foreach (var item in items)
-        {
-            var status = await consentService.CheckAsync(item.Bucket, item.Email, item.Permission);
-            results.Add(new CheckConsentBatchResult(item.Bucket, item.Email, item.Permission, status.ToWire()));
-        }
-        return Results.Ok(new CheckConsentBatchResponse(results));
+        var statuses = await consentService.CheckBatchAsync(items.Select(i => (i.Bucket, i.Email, i.Permission)).ToList(), ct);
+        return Results.Ok(new CheckConsentBatchResponse(items.Select((item, i) => new CheckConsentBatchResult(item.Bucket, item.Email, item.Permission, statuses[i].ToWire())).ToList()));
     }
 
     // Null when the item is valid.
@@ -579,6 +567,85 @@ public static class ConsentEndpoints
         .status-brand { margin: 0; padding: 0; }
         .status-brand:not(:empty) { margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
         .status-body { text-align: center; }
+        .consent-button {
+          appearance: none;
+          border: none;
+          width: 100%;
+          padding: var(--space-3-5) var(--space-4);
+          border-radius: 10px;
+          background: var(--accent);
+          color: var(--accent-fg);
+          font-size: var(--text-md);
+          font-weight: 500;
+          cursor: pointer;
+          transition: filter var(--duration-fast);
+        }
+
+        .consent-button:not(.secondary):hover { filter: brightness(0.88); }
+        .consent-button:not(.secondary):active { filter: brightness(0.78); }
+        .consent-button:focus-visible,
+        .survey-form input:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; }
+
+        .survey-form {
+          text-align: start;
+          padding-block-start: var(--space-5);
+          border-block-start: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+        }
+
+        .survey-form fieldset { border: 0; padding: 0; margin: 0 0 var(--space-5); min-inline-size: 0; }
+        .survey-form legend { font-weight: 600; padding: 0; margin-block-end: var(--space-2); }
+
+        .toggle {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: var(--space-3);
+          padding: var(--space-3-5) 0;
+          border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+        }
+
+        .toggle:first-of-type { border-top: none; }
+
+        .toggle label {
+          font-size: var(--text-md);
+          cursor: pointer;
+          overflow-wrap: anywhere;
+        }
+
+        .toggle input {
+          flex: none;
+          margin: 0;
+          appearance: none;
+          width: 44px;
+          height: 26px;
+          border-radius: 999px;
+          background: color-mix(in srgb, var(--fg) 20%, transparent);
+          position: relative;
+          cursor: pointer;
+          transition: background 0.2s, filter 0.15s;
+        }
+
+        .toggle input::after {
+          content: "";
+          position: absolute;
+          top: 3px;
+          left: 3px;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: var(--bg);
+          transition: transform 0.2s ease;
+        }
+
+        .toggle input:checked { background: var(--accent); }
+        .toggle input:checked::after { transform: translateX(18px); }
+        .toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .toggle input:not(:checked):hover { background: color-mix(in srgb, var(--fg) 30%, transparent); }
+        .toggle input:checked:hover { filter: brightness(0.88); }
+
+        @media (pointer: coarse) {
+          .survey-form .toggle, .survey-form .consent-button { min-block-size: 3rem; }
+        }
 
         .brand-logo {
           display: block;
@@ -663,66 +730,7 @@ public static class ConsentEndpoints
 
                 .preferences { margin-bottom: var(--space-6); }
 
-                .toggle {
-                  display: flex;
-                  align-items: center;
-                  justify-content: space-between;
-                  padding: var(--space-3-5) 0;
-                  border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-                }
 
-                .toggle:first-child { border-top: none; }
-
-                .toggle label {
-                  font-size: var(--text-md);
-                  cursor: pointer;
-                }
-
-                .toggle input {
-                  appearance: none;
-                  width: 44px;
-                  height: 26px;
-                  border-radius: 999px;
-                  background: color-mix(in srgb, var(--fg) 20%, transparent);
-                  position: relative;
-                  cursor: pointer;
-                  transition: background 0.2s, filter 0.15s;
-                }
-
-                .toggle input::after {
-                  content: "";
-                  position: absolute;
-                  top: 3px;
-                  left: 3px;
-                  width: 20px;
-                  height: 20px;
-                  border-radius: 50%;
-                  background: var(--bg);
-                  transition: transform 0.2s ease;
-                }
-
-                .toggle input:checked { background: var(--accent); }
-                .toggle input:checked::after { transform: translateX(18px); }
-                .toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-                .toggle input:not(:checked):hover { background: color-mix(in srgb, var(--fg) 30%, transparent); }
-                .toggle input:checked:hover { filter: brightness(0.88); }
-
-                button {
-                  appearance: none;
-                  border: none;
-                  width: 100%;
-                  padding: var(--space-3-5) var(--space-4);
-                  border-radius: 10px;
-                  background: var(--accent);
-                  color: var(--accent-fg);
-                  font-size: var(--text-md);
-                  font-weight: 500;
-                  cursor: pointer;
-                  transition: filter var(--duration-fast);
-                }
-
-                button:not(.secondary):hover { filter: brightness(0.88); }
-                button:not(.secondary):active { filter: brightness(0.78); }
 
                 button.secondary {
                   margin-top: var(--space-3);
@@ -778,8 +786,8 @@ public static class ConsentEndpoints
                       {{togglesHtml}}
                     </div>
 
-                    <button type="submit" name="action" value="update">{{WebUtility.HtmlEncode(t.SaveButton)}}</button>
-                    <button type="submit" name="action" value="unsubscribe_all" class="secondary">{{WebUtility.HtmlEncode(t.UnsubscribeButton)}}</button>
+                    <button type="submit" class="consent-button" name="action" value="update">{{WebUtility.HtmlEncode(t.SaveButton)}}</button>
+                    <button type="submit" name="action" value="unsubscribe_all" class="consent-button secondary">{{WebUtility.HtmlEncode(t.UnsubscribeButton)}}</button>
                   </form>
 
                   <footer class="select-none">
@@ -888,7 +896,7 @@ public static class ConsentEndpoints
         return $"<img src=\"{WebUtility.HtmlEncode(src)}\" class=\"brand-logo\" alt=\"Logo\" />";
     }
 
-    private static async Task<BrandIdentitySettings?> ResolveBrandAsync(BrandIdentityService brandService, string bucket, CancellationToken ct = default)
+    internal static async Task<BrandIdentitySettings?> ResolveBrandAsync(BrandIdentityService brandService, string bucket, CancellationToken ct = default)
     {
         var identity = await brandService.GetForBucketAsync(bucket, ct);
         if (string.IsNullOrEmpty(identity.Settings) || identity.Settings == "{}") return null;
@@ -905,10 +913,57 @@ public static class ConsentEndpoints
         _ => StatusCodes.Status200OK
     };
 
-    internal static IResult StatusPage(string status, string language = "en", string[]? optedOut = null, string[]? keptIn = null, BrandIdentitySettings? brand = null) =>
-        Results.Content(GetStatusPage(status, language, optedOut, keptIn, brand), "text/html; charset=utf-8", statusCode: StatusCodeFor(status));
+    internal static IResult StatusPage(string status, string language = "en", string[]? optedOut = null, string[]? keptIn = null, BrandIdentitySettings? brand = null, string? survey = null) =>
+        Results.Content(GetStatusPage(status, language, optedOut, keptIn, brand, survey), "text/html; charset=utf-8", statusCode: StatusCodeFor(status));
 
-    internal static string GetStatusPage(string status, string language = "en", string[]? optedOut = null, string[]? keptIn = null, BrandIdentitySettings? brand = null)
+    private static async Task<IResult> RecordFeedbackAsync(HttpContext context, IAntiforgery antiforgery, SurveyRepository surveys,
+        EmailHasher emailHasher, IFormCollection form, string token, TokenPayload payload, string bucket,
+        BrandIdentitySettings? brand, CancellationToken ct)
+    {
+        var lang = payload.Language ?? "en";
+        var copy = FormLocalization.GetSurveyStrings(lang);
+        IResult Page(string message, string? retry = null, int statusCode = StatusCodes.Status200OK) =>
+            Results.Content(GetStatusPage("unsubscribed", lang, brand: brand,
+                survey: $"<p role=\"status\">{WebUtility.HtmlEncode(message)}</p>{retry}"),
+                "text/html; charset=utf-8", statusCode: statusCode);
+
+        _ = Guid.TryParse(form["survey"].ToString(), out var auditEntryId);
+        _ = Guid.TryParse(form["reason"].ToString(), out var reasonId);
+        var reasons = await surveys.GetActiveReasonsAsync(bucket, ct);
+        if (reasons.SingleOrDefault(r => r.Id == reasonId) is not { } reason)
+            return Page(copy.Unavailable);
+
+        try
+        {
+            var emailHash = emailHasher.Hash(payload.Email.Trim().ToLowerInvariant());
+            return Page(await surveys.TryRecordAsync(auditEntryId, bucket, emailHash, reason, ct) ? copy.Thanks : copy.Unavailable);
+        }
+        catch (Exception ex) when (ex is DbUpdateException or DbException)
+        {
+            return Page(copy.Retry, SurveyForm(context, antiforgery, token, auditEntryId, reasons, lang, reason.Id),
+                StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private static string SurveyForm(HttpContext context, IAntiforgery antiforgery, string token, Guid auditEntryId,
+        SurveyReason[] reasons, string lang, Guid? selected = null)
+    {
+        var tokens = antiforgery.GetAndStoreTokens(context);
+        var copy = FormLocalization.GetSurveyStrings(lang);
+        var choices = string.Concat(reasons.Select(reason =>
+            $"""<div class="toggle"><label for="reason_{reason.Id:N}">{WebUtility.HtmlEncode(reason.Label)}</label><input type="radio" id="reason_{reason.Id:N}" name="reason" value="{reason.Id}" required{(selected == reason.Id ? " checked" : "")}></div>"""));
+        return $"""
+            <form class="survey-form" method="post" action="{WebUtility.HtmlEncode($"{context.Request.PathBase}/u/{token}")}">
+              <input type="hidden" name="{WebUtility.HtmlEncode(tokens.FormFieldName)}" value="{WebUtility.HtmlEncode(tokens.RequestToken)}">
+              <input type="hidden" name="action" value="feedback">
+              <input type="hidden" name="survey" value="{auditEntryId}">
+              <fieldset><legend>{WebUtility.HtmlEncode(copy.Question)}</legend>{choices}</fieldset>
+              <button class="consent-button" type="submit">{WebUtility.HtmlEncode(copy.Submit)}</button>
+            </form>
+            """;
+    }
+
+    internal static string GetStatusPage(string status, string language = "en", string[]? optedOut = null, string[]? keptIn = null, BrandIdentitySettings? brand = null, string? survey = null)
     {
         var lang = Beacon.Localization.FormLocalization.Normalize(language);
         var t = GetStatusStrings(lang);
@@ -919,6 +974,8 @@ public static class ConsentEndpoints
             "invalid" => ("error", t.InvalidTitle, t.InvalidMsg),
             "already_processed" => ("info", t.ProcessedTitle, t.ProcessedMsg),
             "archived" => ("info", t.ArchivedTitle, t.ArchivedMsg),
+            "unsubscribed" when optedOut is null => ("success", t.UnsubTitle, ""),
+            "unsubscribed" when optedOut.Length == 0 => ("success", t.UpdatedTitle, ""),
             "unsubscribed" => ("success", t.UnsubTitle, $"{t.UnsubMsgPrefix} {FormatList(optedOut)}"),
             "updated" => ("success", t.UpdatedTitle, BuildUpdateMessage(t, optedOut, keptIn)),
             // ConfirmMsg is operator-supplied free text, not markup — encode it.
@@ -950,7 +1007,8 @@ public static class ConsentEndpoints
                   <div class="status-body">
                     <div class="icon {{iconClass}}">{{StatusIcon(iconClass)}}</div>
                     <h1>{{WebUtility.HtmlEncode(title)}}</h1>
-                    <p>{{message}}</p>
+                    {{(message.Length > 0 ? $"<p>{message}</p>" : "")}}
+                    {{survey}}
                   </div>
                 </section>
               </main>
@@ -1025,8 +1083,14 @@ public static class ConsentEndpoints
 /// <summary>Preference form fields. <c>pref_{permission}</c> fields vary per token and are not listed.</summary>
 public sealed class PreferenceUpdateForm
 {
-    /// <summary><c>unsubscribe_all</c> opts out of every permission; empty applies the <c>pref_</c> fields.</summary>
+    /// <summary><c>unsubscribe_all</c> opts out of every permission; <c>feedback</c> records a survey answer; empty applies the <c>pref_</c> fields.</summary>
     public string? Action { get; set; }
+
+    /// <summary>Survey id from the confirmation page. Used with <c>action=feedback</c>.</summary>
+    public Guid? Survey { get; set; }
+
+    /// <summary>Reason id. Used with <c>action=feedback</c>.</summary>
+    public Guid? Reason { get; set; }
 }
 
 public sealed class CheckConsentRequest

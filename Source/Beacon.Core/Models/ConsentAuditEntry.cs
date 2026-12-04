@@ -1,7 +1,17 @@
 namespace Beacon.Core.Models;
 
+/// <summary>Audit activity type. New types extend this enum; existing rows default to <see cref="ConsentChange"/>.</summary>
+public enum AuditKind
+{
+    ConsentChange = 0,
+    Feedback = 1
+}
+
 public sealed class ConsentAuditEntry
 {
+    public AuditKind Kind { get; set; }
+    /// <summary>Id of the audit entry this entry refers to, such as the opt-out of a feedback answer.</summary>
+    public Guid? ParentId { get; set; }
     public Guid Id { get; set; }
     public required string Bucket { get; set; }
     public required string EmailHash { get; set; }

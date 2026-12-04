@@ -5,6 +5,11 @@ API_URL="http://localhost:5000/api/tokens/generate"
 # Key: $ADMIN_API_KEY, else ADMIN_API_KEY from Source/Beacon/.env.
 API_KEY="${ADMIN_API_KEY:-$(grep -s '^ADMIN_API_KEY=' "$(dirname "$0")/../Source/Beacon/.env" | cut -d= -f2-)}"
 
+if ! command -v python3 > /dev/null; then
+    echo "populate.sh requires python3." >&2
+    exit 1
+fi
+
 AUTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Api-Key: $API_KEY" "http://localhost:5001/api/admin/auth/me")
 case "$AUTH_STATUS" in
   200) ;;
@@ -24,6 +29,34 @@ for user in "admin-dev:beacon-dev-password:admin" "analyst@melosso.example:Popul
     admin_call POST /users "{\"username\": \"$name\", \"password\": \"$password\", \"role\": \"$role\"}" \
         | grep -o '"role":"[a-z]*"' || echo "(exists)"
 done
+
+echo "Enabling unsubscribe surveys..."
+SURVEY_SETTINGS=$(admin_call GET /settings | python3 -I -c '
+import json, sys
+settings = json.load(sys.stdin)
+settings["enableUnsubscribeSurveys"] = True
+print(json.dumps(settings))
+') || exit 1
+admin_call PUT /settings "$SURVEY_SETTINGS" | python3 -I -c '
+import json, sys
+if json.load(sys.stdin).get("enableUnsubscribeSurveys") is not True:
+    sys.exit("Could not enable unsubscribe surveys.")
+' || exit 1
+
+
+echo "Enabling user authentication..."
+SIGNIN_SETTINGS=$(admin_call GET /settings | python3 -I -c '
+import json, sys
+settings = json.load(sys.stdin)
+settings["requireUserSignIn"] = True
+print(json.dumps(settings))
+') || exit 1
+admin_call PUT /settings "$SIGNIN_SETTINGS" | python3 -I -c '
+import json, sys
+if json.load(sys.stdin).get("requireUserSignIn") is not True:
+    sys.exit("Could not enable user authentication.")
+' || exit 1
+
 echo "--------------------------------------"
 
 MIN_EMAILS_PER_BUCKET=${MIN_EMAILS:-5}
@@ -466,6 +499,151 @@ print(next((t["id"] for t in tasks if t["taskType"] in ("PendingConfirmationPurg
     else
         echo "  no policy task queued (see Workflow)"
     fi
+fi
+
+# POPULATE_SURVEYS=0 skips survey reasons and sample answers.
+if [[ "${POPULATE_SURVEYS:-1}" == "1" ]]; then
+    echo "Configuring unsubscribe surveys..."
+    BEACON_POPULATE_KEY="$API_KEY" python3 -I - "$API_URL" "$ADMIN" <<'EOF' || exit 1
+import json
+import os
+import random
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
+
+
+class FormInputs(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.fields = {}
+        self.checkboxes = []
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag != "input" or "name" not in attributes:
+            return
+        if attributes.get("type") == "hidden":
+            self.fields[attributes["name"]] = attributes.get("value", "")
+        elif attributes.get("type") == "checkbox" and attributes["name"].startswith("pref_"):
+            self.checkboxes.append(attributes["name"])
+
+
+api_url, admin_url = sys.argv[1:]
+origin = urllib.parse.urlsplit(api_url)
+public_url = f"{origin.scheme}://{origin.netloc}"
+key = os.environ["BEACON_POPULATE_KEY"]
+admin = urllib.request.build_opener()
+
+
+def request(client, url, method="GET", body=None, admin=False):
+    headers = {"X-Api-Key": key} if admin else {}
+    if body is not None:
+        content_type = "application/json" if admin else "application/x-www-form-urlencoded"
+        headers["Content-Type"] = content_type
+        body = (json.dumps(body) if admin else urllib.parse.urlencode(body)).encode()
+    with client.open(urllib.request.Request(url, body, headers, method=method), timeout=30) as result:
+        return result.read().decode()
+
+
+MARKETING = ["Too many emails", "Content is not relevant to me", "I never signed up", "I prefer another channel", "Other"]
+PRODUCT = ["I no longer use the product", "Updates are too frequent", "Content is too technical", "Other"]
+EVENTS = ["I can't attend", "Topics don't interest me", "Too many invitations", "Other"]
+SURVEYS = {
+    "marketing_campaign_dach_spring_2026": MARKETING,
+    "marketing_campaign_nordics_sustainability_2026": MARKETING,
+    "marketing_campaign_southern_europe_summer_2026": MARKETING,
+    "product_update_eu_platform_q2_2026": PRODUCT,
+    "product_update_eu_platform_q3_2026": PRODUCT,
+    "mobile_app_update_eu_release": PRODUCT,
+    "cloud_service_maintenance_eu": ["I don't use this service anymore", "Notices are too frequent", "I never signed up"],
+    "customer_loyalty_programme_eu": ["Rewards are not worth it", "Too many emails", "I left the programme", "Other"],
+    "partner_enablement_network_eu": ["No longer a partner", "Content is not relevant to me", "Other"],
+    "early_access_programme_eu": ["Too many test builds", "No time to give feedback", "Other"],
+    "webinar_series_q4_2026": EVENTS,
+    "trade_show_leads_berlin": ["I never signed up", "I only wanted the brochure", "Too many follow-ups"],
+    "ecommerce_cart_abandonment": ["I already bought it", "Reminders feel pushy", "I changed my mind", "Other"],
+    "newsletter_nl": ["Te veel e-mails", "Niet meer relevant", "Nooit aangemeld", "Anders"],
+    "newsletter_de": ["Zu viele E-Mails", "Inhalte nicht relevant", "Nie angemeldet", "Sonstiges"],
+    "newsletter_fr": ["Trop d'e-mails", "Contenu non pertinent", "Jamais inscrit", "Autre"],
+    # One reason: the bucket shows the "too few reasons" state.
+    "user_research_panel": ["No time for research sessions"],
+}
+LANGUAGES = {"newsletter_nl": "nl", "newsletter_de": "de", "newsletter_fr": "fr"}
+
+
+def configure(bucket, labels):
+    url = f"{admin_url}/buckets/{bucket}/options"
+    settings = json.loads(request(admin, url, admin=True))
+    existing = [{"id": r["id"], "label": r["label"]} for r in settings["surveyReasons"]]
+    request(admin, url, "PUT", {
+        "doubleOptIn": settings["doubleOptIn"], "utmCampaign": settings["utmCampaign"],
+        "surveyReasons": existing or [{"label": label} for label in labels]
+    }, admin=True)
+    return json.loads(request(admin, url, admin=True))
+
+
+def respond(bucket, permissions, reasons, rng):
+    browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
+    generated = json.loads(request(admin, api_url, "POST", [{
+        "bucket": bucket, "email": f"survey-{uuid.uuid4().hex[:12]}@example.invalid",
+        "permissions": {permission: True for permission in permissions},
+        "skipConfirmationEmail": True, "language": LANGUAGES.get(bucket, "en")
+    }], admin=True))
+    url = public_url + "/u/" + generated["tokens"][0]["token"]
+    form = FormInputs(request(browser, url))
+    body = {"__RequestVerificationToken": form.fields["__RequestVerificationToken"]}
+    if len(form.checkboxes) > 1 and rng.random() < 0.6:
+        dropped = rng.choice(form.checkboxes)
+        body |= {"action": "update"} | {name: "on" for name in form.checkboxes if name != dropped}
+    else:
+        body["action"] = "unsubscribe_all"
+    survey = FormInputs(request(browser, url, "POST", body)).fields
+    if "survey" not in survey:
+        raise ValueError(f"no survey offered for {bucket}")
+    if rng.random() >= 0.75:
+        return None
+    reason = rng.choices(reasons, weights=range(len(reasons), 0, -1))[0]
+    request(browser, url, "POST", {
+        "__RequestVerificationToken": survey["__RequestVerificationToken"],
+        "action": "feedback", "survey": survey["survey"], "reason": reason
+    })
+    return reason
+
+
+def populate(bucket, labels):
+    details = json.loads(request(admin, f"{admin_url}/buckets/{bucket}", admin=True))
+    options = configure(bucket, labels)
+    blocker = options["surveyBlocker"] or ("archived" if details["isArchived"] else None) or (None if details["permissions"] else "no permissions")
+    if blocker:
+        return bucket, 0, 0, blocker
+    reasons = [r["id"] for r in options["surveyReasons"]]
+    before = {r["id"]: r["responses"] for r in options["surveyReasons"]}
+    rng = random.Random(bucket)
+    answers = [respond(bucket, details["permissions"], reasons, rng) for _ in range(rng.randint(4, 10))]
+    after = {r["id"]: r["responses"] for r in json.loads(request(admin, f"{admin_url}/buckets/{bucket}/options", admin=True))["surveyReasons"]}
+    expected = {reason: before[reason] + answers.count(reason) for reason in reasons}
+    if after != expected:
+        raise ValueError(f"reason counts for {bucket}: {after} != {expected}")
+    return bucket, len(answers), sum(answer is not None for answer in answers), None
+
+
+try:
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda item: populate(*item), SURVEYS.items()))
+except urllib.error.HTTPError as error:
+    sys.exit(f"  Survey population failed: HTTP {error.code} {error.url}")
+except (urllib.error.URLError, TimeoutError, ValueError, KeyError, TypeError) as error:
+    sys.exit(f"  Survey population failed: {error}")
+for bucket, offered, answered, blocker in results:
+    print(f"  [{bucket}] " + (f"survey inactive ({blocker})" if blocker else f"{answered}/{offered} surveys answered"))
+EOF
 fi
 
 echo "--------------------------------------"

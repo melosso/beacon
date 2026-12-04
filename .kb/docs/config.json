@@ -7,8 +7,8 @@
     "items": [
       { "text": "Latest", "link": "/" },
       {
-        "text": "v2.0.0-alpha",
-        "link": "/v2.0.0-alpha/",
+        "text": "v2.0.0-rc.1",
+        "link": "/v2.0.0-rc.1/",
         "sidebar": {
           "/guide/": [
             {
@@ -18,6 +18,15 @@
                 { "title": "What is Beacon?", "path": "guide/" },
                 { "title": "Install", "path": "guide/install" },
                 { "title": "Configuration", "path": "guide/configuration" }
+              ]
+            },
+            {
+              "title": "Configure",
+              "collapsed": false,
+              "items": [
+                { "title": "Buckets", "path": "guide/buckets" },
+                { "title": "Unsubscribe surveys", "path": "guide/surveys" },
+                { "title": "Brand identities", "path": "guide/brand-identities" }
               ]
             },
             {
@@ -65,8 +74,9 @@
       }
     ]
   },
-  "theme": "default",
+  "theme": "laserwave",
   "brand": "Beacon",
+  "brandImage": "/favicon.svg",
   "favicon": "/favicon.ico",
   "lastUpdated": true,
   "footer": "© {year} Melosso.com · Licensed under [EUPL 1.2](https://github.com/melosso/beacon/blob/main/LICENSE). Built with [Bark](https://github.com/hawkinslabdev/bark/).",
@@ -74,10 +84,7 @@
     "pattern": "https://github.com/melosso/beacon/edit/main/.kb/docs/:path",
     "text": "Edit this page on GitHub"
   },
-  "topNav": [
-    { "text": "Home", "link": "/" },
-    { "text": "Guide", "link": "/guide/" }
-  ],
+  "topNav": [],
   "sidebar": {
     "/guide/": [
       {

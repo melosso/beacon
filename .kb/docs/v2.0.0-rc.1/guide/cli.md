@@ -5,7 +5,7 @@ description: "Manage accounts, sign-in providers, API keys and webhooks from the
 
 # Command line
 
-The binary runs management commands in place of the web server. Commands read the same configuration as the server (as mentioned in [Configuration](../configuration/)). Run them from the directory Beacon runs in.
+Use the command line to manage accounts, sign-in providers, API keys and webhooks from your shell. Commands read the same configuration as the server (see [Configuration](../configuration/)), so run them from the directory Beacon runs in.
 
 | Command | Action |
 |---|---|
@@ -24,11 +24,13 @@ The binary runs management commands in place of the web server. Commands read th
 | `webhooks enable\|disable <bucket>` | Starts or stops webhook requests for a bucket |
 | `migrate` | Applies schema changes and exits |
 
-Passwords are read from standard input. An interactive terminal prompts without echo.
+Beacon reads passwords from standard input. In an interactive terminal, Beacon prompts without echo.
 
-The last enabled admin account cannot be demoted, disabled or deleted. `ADMIN_API_KEY` signs in without an account.
+Worried about locking yourself out? The last enabled admin account cannot be demoted, disabled or deleted, and `ADMIN_API_KEY` signs in without an account.
 
 ## Docker
+
+Run commands inside the container:
 
 ```bash
 docker compose exec beacon dotnet Beacon.dll accounts list
@@ -36,9 +38,11 @@ docker compose exec beacon dotnet Beacon.dll accounts list
 
 ## Linux and Windows
 
+Run commands from the Beacon folder. Pipe the password in to script it:
+
 ```bash
 dotnet Beacon.dll accounts password alice
 printf '%s\n' "$NEW_PASSWORD" | dotnet Beacon.dll accounts password alice
 ```
 
-Exit code `0` means success. Exit code `1` means the command failed.
+Exit code `0` means success. Exit code `1` means the command failed, which makes the commands easy to use in scripts.

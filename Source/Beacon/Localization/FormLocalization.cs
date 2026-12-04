@@ -281,6 +281,21 @@ public static class FormLocalization
         return StatusTable.TryGetValue(lang, out var t) ? t : StatusTable["en"];
     }
 
+    public sealed record SurveyStrings(string Question, string Submit, string Thanks, string Unavailable, string Retry);
+
+    public static SurveyStrings GetSurveyStrings(string? language) => Normalize(language) switch
+    {
+        "de" => new("Warum melden Sie sich ab? (optional)", "Feedback senden", "Danke für Ihr Feedback.", "Die Umfrage ist nicht mehr verfügbar.", "Feedback konnte nicht gespeichert werden. Versuchen Sie es erneut."),
+        "fr" => new("Pourquoi vous désabonnez-vous ? (facultatif)", "Envoyer la réponse", "Merci pour votre réponse.", "Le sondage est terminé.", "La réponse n’a pas été enregistrée. Réessayez."),
+        "nl" => new("Waarom schrijft u zich uit? (optioneel)", "Feedback verzenden", "Bedankt voor uw feedback.", "De enquête is gesloten.", "Opslaan is mislukt. Probeer het opnieuw."),
+        "pl" => new("Dlaczego rezygnujesz z subskrypcji? (opcjonalnie)", "Wyślij odpowiedź", "Dziękujemy za odpowiedź.", "Ankieta jest już niedostępna.", "Nie udało się zapisać odpowiedzi. Spróbuj ponownie."),
+        "es" => new("¿Por qué cancelas tu suscripción? (opcional)", "Enviar respuesta", "Gracias por tu respuesta.", "La encuesta ya no está disponible.", "No se pudo guardar la respuesta. Inténtalo de nuevo."),
+        "it" => new("Perché annulli l’iscrizione? (facoltativo)", "Invia risposta", "Grazie per la risposta.", "Il sondaggio è chiuso.", "Salvataggio della risposta non riuscito. Riprova."),
+        "pt" => new("Por que cancelou a inscrição? (opcional)", "Enviar resposta", "Agradecemos a sua resposta.", "O questionário já não está disponível.", "Não foi possível guardar a resposta. Tente novamente."),
+        "ja" => new("登録を解除した理由を教えてください（任意）", "回答を送信", "ご回答ありがとうございます。", "アンケートは終了しました。", "回答を保存できませんでした。もう一度お試しください。"),
+        _ => new("Why did you unsubscribe? (optional)", "Send feedback", "Thanks for your feedback.", "The survey is closed.", "Feedback could not be saved. Try again.")
+    };
+
     public static string GetUnavailableMessage(string? language) => Normalize(language) switch
     {
         "de" => "Dieses Formular ist derzeit nicht verfügbar.",

@@ -175,6 +175,8 @@ jobs:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
           generate_release_notes: true
+          prerelease: ${{ contains(env.TAG, '-') }}
+          make_latest: ${{ !contains(env.TAG, '-') }}
           files: |
             Beacon-${{ env.TAG }}-*.zip
             Beacon-${{ env.TAG }}-*.tar.gz

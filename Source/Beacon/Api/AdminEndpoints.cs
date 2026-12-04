@@ -34,6 +34,7 @@ public static class AdminEndpoints
     internal const int MaxBatchItems = 1000;
     internal const int MaxExpiryDays = 3650;
     internal const int MaxPageSize = 1000;
+    internal const int DefaultPageSize = 100;
 
     // The current list of supported languages as of right now
 
@@ -44,70 +45,67 @@ public static class AdminEndpoints
 
     public static void MapAdminEndpoints(this IEndpointRouteBuilder routes)
     {
-        // Integration API: one route set per version prefix (MapVersioned).
-        routes.MapVersioned((api, _) =>
-        {
-            api.MapGet("/buckets", ListBuckets)
-                .WithOperationId("ListBuckets")
-                .WithTags(BucketTag)
-                .RequireAuthorization("BucketsRead")
-                .WithSummary("List buckets")
-                .WithDescription("Returns every bucket with its permissions and record counts. Use it to pick the bucket and permission for other calls.")
-                .Produces<BucketListResponse>(StatusCodes.Status200OK)
-                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                .Produces<ApiError>(StatusCodes.Status403Forbidden);
+        var api = routes.MapGroup("/api");
+        api.MapGet("/buckets", ListBuckets)
+            .WithOperationId("ListBuckets")
+            .WithTags(BucketTag)
+            .RequireAuthorization("BucketsRead")
+            .WithSummary("List buckets")
+            .WithDescription("Returns every bucket with its permissions and record counts. Use it to pick the bucket and permission for other calls.")
+            .Produces<BucketListResponse>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden);
 
-            api.MapPost("/consent/override", OverrideConsent)
-                .WithOperationId("OverrideConsent")
-                .WithTags(PermissionTag)
-                .RequireAuthorization("ConsentWrite")
-                .WithSummary("Set consent")
-                .WithDescription("Sets the consent of one email for one permission. Use it to sync consent changes from your CRM or ERP. Repeated requests change nothing.")
-                .Produces<ApiMessage>(StatusCodes.Status200OK)
-                .Produces<ApiError>(StatusCodes.Status400BadRequest)
-                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                .Produces<ApiError>(StatusCodes.Status403Forbidden)
-                .Produces<ApiError>(StatusCodes.Status409Conflict);
+        api.MapPost("/consent/override", OverrideConsent)
+            .WithOperationId("OverrideConsent")
+            .WithTags(PermissionTag)
+            .RequireAuthorization("ConsentWrite")
+            .WithSummary("Set consent")
+            .WithDescription("Sets the consent of one email for one permission. Use it to sync consent changes from your CRM or ERP. Repeated requests change nothing.")
+            .Produces<ApiMessage>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden)
+            .Produces<ApiError>(StatusCodes.Status409Conflict);
 
-            api.MapPost("/consent/override/batch", OverrideConsentBatch)
-                .WithOperationId("OverrideConsentBatch")
-                .WithTags(PermissionTag)
-                .RequireAuthorization("ConsentWrite")
-                .RequireRateLimiting("batch")
-                .WithSummary("Set consent in bulk")
-                .WithDescription($"Sets up to {MaxBatchItems} consents in one call. All changes are saved together or not at all; a later item wins for the same email and permission.")
-                .Produces<OverrideConsentBatchResponse>(StatusCodes.Status200OK)
-                .Produces<ApiError>(StatusCodes.Status400BadRequest)
-                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                .Produces<ApiError>(StatusCodes.Status403Forbidden)
-                .Produces<ApiError>(StatusCodes.Status409Conflict);
+        api.MapPost("/consent/override/batch", OverrideConsentBatch)
+            .WithOperationId("OverrideConsentBatch")
+            .WithTags(PermissionTag)
+            .RequireAuthorization("ConsentWrite")
+            .RequireRateLimiting("batch")
+            .WithSummary("Set consent in bulk")
+            .WithDescription($"Sets up to {MaxBatchItems} consents in one call. All changes are saved together or not at all; a later item wins for the same email and permission.")
+            .Produces<OverrideConsentBatchResponse>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden)
+            .Produces<ApiError>(StatusCodes.Status409Conflict);
 
-            api.MapPost("/tokens/generate", GenerateToken)
-                .WithOperationId("GenerateToken")
-                .WithTags(PermissionTag)
-                .RequireAuthorization("TokensWrite")
-                .WithSummary("Create preference links")
-                .WithArrayBodyLimit(MaxBatchItems)
-                .WithDescription("Creates personal preference links and saves the given consent for each email. Every call issues new links and can send a double opt-in confirmation email.")
-                .Produces<GenerateTokensResponse>(StatusCodes.Status200OK)
-                .Produces<ApiError>(StatusCodes.Status400BadRequest)
-                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                .Produces<ApiError>(StatusCodes.Status403Forbidden)
-                .Produces<ApiError>(StatusCodes.Status409Conflict);
+        api.MapPost("/tokens/generate", GenerateToken)
+            .WithOperationId("GenerateToken")
+            .WithTags(PermissionTag)
+            .RequireAuthorization("TokensWrite")
+            .WithSummary("Create preference links")
+            .WithArrayBodyLimit(MaxBatchItems)
+            .WithDescription("Creates personal preference links and saves the given consent for each email. Every call issues new links and can send a double opt-in confirmation email.")
+            .Produces<GenerateTokensResponse>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden)
+            .Produces<ApiError>(StatusCodes.Status409Conflict);
 
-            api.MapGet("/bucket/{bucket}/records", GetAllBucketRecords)
-                .WithOperationId("GetAllBucketRecords")
-                .WithParameterExample("limit", 100)
-                .WithTags(BucketTag)
-                .RequireAuthorization("ConsentExport")
-                .RequireRateLimiting("records")
-                .WithSummary("List consent records")
-                .WithDescription("Returns the contacts of a bucket with email, name and consent per permission. Set `limit` to fetch large buckets page by page.")
-                .Produces<BucketRecordsResponse>(StatusCodes.Status200OK)
-                .Produces<ApiError>(StatusCodes.Status400BadRequest)
-                .Produces<ApiError>(StatusCodes.Status401Unauthorized)
-                .Produces<ApiError>(StatusCodes.Status403Forbidden);
-        });
+        api.MapGet("/bucket/{bucket}/records", GetAllBucketRecords)
+            .WithOperationId("GetAllBucketRecords")
+            .WithParameterExample("limit", 100)
+            .WithTags(BucketTag)
+            .RequireAuthorization("ConsentExport")
+            .RequireRateLimiting("records")
+            .WithSummary("List consent records")
+            .WithDescription("Returns one page of the contacts of a bucket with email, name and consent per permission. Pass `next` as `after` to fetch the next page. `totalRecords` of List buckets contains the record count.")
+            .Produces<BucketRecordsResponse>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden);
 
 
         // Management APIs (excluded from public OpenAPI docs)
@@ -245,6 +243,14 @@ public static class AdminEndpoints
             .ExcludeFromDescription();
 
         routes.MapGet("/api/admin/cache/stats", GetCacheStats)
+            .RequireAuthorization("Admin")
+            .ExcludeFromDescription();
+
+        routes.MapGet("/api/admin/database/optimize", GetDatabaseOptimization)
+            .RequireAuthorization("Admin")
+            .ExcludeFromDescription();
+
+        routes.MapPost("/api/admin/database/optimize", RunDatabaseOptimization)
             .RequireAuthorization("Admin")
             .ExcludeFromDescription();
 
@@ -996,7 +1002,7 @@ public static class AdminEndpoints
             normalizedBucket,
             encryptor.Decrypt(encryptedEmail),
             permissions,
-            new Beacon.Tokens.GenerateTokenRequest { ExpiryDays = 1, AllowReplay = false, Language = language },
+            new Beacon.Tokens.GenerateTokenRequest { ExpiryDays = 1, Language = language },
             actor,
             assistHash);
         return Results.Ok(new { token, assist });
@@ -1243,7 +1249,7 @@ public static class AdminEndpoints
 
     private static async Task<IResult> GetAllBucketRecords(
         [System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxBucketLength), System.ComponentModel.DataAnnotations.RegularExpression(InputValidator.NamePattern)] string bucket,
-        [System.ComponentModel.Description("Page size. Omit for all records."), System.ComponentModel.DataAnnotations.Range(1, MaxPageSize)] int? limit,
+        [System.ComponentModel.Description("Page size. Defaults to 100."), System.ComponentModel.DataAnnotations.Range(1, MaxPageSize)] int? limit,
         [System.ComponentModel.Description("Cursor from the `next` field of the previous page."), System.ComponentModel.DataAnnotations.Length(64, 64), System.ComponentModel.DataAnnotations.RegularExpression("^[a-fA-F0-9]{64}$")] string? after,
         [FromServices] IConsentRepository repository,
         [FromServices] Encryptor encryptor,
@@ -1258,16 +1264,7 @@ public static class AdminEndpoints
             return ApiError.BadRequest(ApiErrorCode.InvalidCursor, "after must be the `next` value of a previous page.");
 
         var normalizedBucket = bucket.Trim().ToLowerInvariant();
-        BucketRecordsPage page;
-        if (limit is null && after is null)
-        {
-            var all = await repository.GetAllBucketRecordsAsync(normalizedBucket, ct);
-            page = new BucketRecordsPage(all, all.Count, null);
-        }
-        else
-        {
-            page = await repository.GetBucketRecordsPageAsync(normalizedBucket, after, limit ?? MaxPageSize, ct);
-        }
+        var page = await repository.GetBucketRecordsPageAsync(normalizedBucket, after, limit ?? DefaultPageSize, ct);
 
         foreach (var record in page.Records)
         {
@@ -1275,7 +1272,7 @@ public static class AdminEndpoints
             record.Name = TryDecrypt(encryptor, record.EncryptedName);
         }
 
-        return Results.Ok(new BucketRecordsResponse(normalizedBucket, page.Records, page.Total, page.Next));
+        return Results.Ok(new BucketRecordsResponse(normalizedBucket, page.Records, page.Next));
     }
 
     // Webhook endpoints
@@ -2072,6 +2069,9 @@ public static class AdminEndpoints
             return Results.BadRequest(new { error = "Announcement bar must be 500 characters or less." });
         var existing = configService.Get();
 
+        if (!Cronos.CronExpression.TryParse(config.OptimizationCron, out _))
+            return Results.BadRequest(new { error = "Optimization schedule is not a valid cron expression. Use five fields, e.g. 0 3 * * 0." });
+
         if (ValidateObjectStorage(config, existing) is { } storageError)
             return Results.BadRequest(new { error = storageError });
 
@@ -2187,6 +2187,22 @@ public static class AdminEndpoints
         });
     }
 
+    private static IResult GetDatabaseOptimization([FromServices] DatabaseOptimizer optimizer) =>
+        Results.Ok(new { supported = optimizer.IsSupported(), running = optimizer.IsRunning, lastRun = optimizer.LastRun });
+
+    private static async Task<IResult> RunDatabaseOptimization(
+        [FromServices] DatabaseOptimizer optimizer,
+        [FromServices] ISystemConfigurationService configService)
+    {
+        if (!optimizer.IsSupported())
+            return Results.BadRequest(new { error = "Optimization requires SQLite. Other databases maintain storage and statistics themselves." });
+        // The run outlives a closed admin tab: VACUUM is not interrupted halfway.
+        var run = await optimizer.RunAsync(configService.Get().OptimizationVacuum, CancellationToken.None);
+        return run is null
+            ? Results.Conflict(new { error = "Optimization is already running. Try again when it finishes." })
+            : Results.Ok(run);
+    }
+
     // Drops userinfo and query, which can carry credentials.
     internal static string? MaskUrl(string? url)
     {
@@ -2218,9 +2234,28 @@ public static class AdminEndpoints
 
     private static async Task<IResult> GetBucketOptions(
         string bucket,
-        [FromServices] BucketOptionsRepository repo)
+        [FromServices] BucketOptionsRepository repo,
+        [FromServices] BucketRepository buckets,
+        [FromServices] ISystemConfigurationService config,
+        [FromServices] SurveyRepository surveys,
+        CancellationToken ct)
     {
-        return Results.Ok(await repo.GetAsync(bucket));
+        var normalized = bucket.Trim().ToLowerInvariant();
+        var options = await repo.GetAsync(normalized);
+        var reasons = SurveyReason.Read(options.SurveyConfig);
+        var counts = await surveys.CountByReasonAsync(normalized, ct);
+        return Results.Ok(new
+        {
+            options.Bucket,
+            options.DoubleOptIn,
+            options.UtmCampaign,
+            options.UpdatedAt,
+            surveyReasons = reasons.Select(reason => new { reason.Id, reason.Label, responses = counts.GetValueOrDefault(reason.Id) }),
+            surveyOffered = await surveys.CountOfferedAsync(normalized, ct),
+            surveyAnswered = counts.Values.Sum(),
+            surveyBlocker = SurveyReason.Blocker(config.Get().EnableUnsubscribeSurveys, reasons.Length,
+                await buckets.IsArchivedAsync(normalized))
+        });
     }
 
     private static async Task<IResult> SaveBucketOptions(
@@ -2228,17 +2263,30 @@ public static class AdminEndpoints
         [FromBody] BucketOptionsRequest request,
         [FromServices] BucketOptionsRepository repo)
     {
+        var validation = InputValidator.ValidateBucket(bucket);
+        if (!validation.IsValid)
+            return Results.BadRequest(new { error = validation.Error });
+
+        var normalizedBucket = bucket.Trim().ToLowerInvariant();
+        var survey = (await repo.GetAsync(normalizedBucket)).SurveyConfig;
+        if (request.SurveyReasons is { } reasons
+            && !SurveyReason.TryConfigure(reasons, SurveyReason.Read(survey), out survey))
+            return Results.BadRequest(new { error = $"Use up to {SurveyReason.MaxReasons} distinct reasons of 1 to {SurveyReason.MaxLabelLength} characters." });
+
         await repo.SaveAsync(new BucketOptions
         {
-            Bucket = bucket,
+            Bucket = normalizedBucket,
             DoubleOptIn = request.DoubleOptIn,
             UtmCampaign = string.IsNullOrWhiteSpace(request.UtmCampaign) ? null : request.UtmCampaign.Trim(),
+            SurveyConfig = survey,
             UpdatedAt = DateTime.UtcNow
         });
         return Results.Ok();
     }
 
-    private sealed record BucketOptionsRequest(bool DoubleOptIn, string? UtmCampaign = null);
+    /// <param name="SurveyReasons">If null: the stored reasons are kept.</param>
+    private sealed record BucketOptionsRequest(bool DoubleOptIn, string? UtmCampaign = null,
+        SurveyReasonInput?[]? SurveyReasons = null);
 
     private static async Task<IResult> ExportBucketTokens(
         string bucket,
@@ -2656,10 +2704,12 @@ public static class AdminEndpoints
         [FromQuery] string? emailHash,
         [FromQuery] string? emailSearch,
         [FromQuery] string? actor,
+        [FromQuery] string? type,
         [FromQuery] int page = 1,
         [FromQuery] int size = 25,
         [FromServices] IConsentRepository repository = null!,
         [FromServices] Encryptor encryptor = null!,
+        [FromServices] SurveyRepository surveyRepository = null!,
         CancellationToken ct = default)
     {
         if (page < 1) page = 1;
@@ -2669,6 +2719,13 @@ public static class AdminEndpoints
             return Results.BadRequest(new { error = "Invalid emailHash format" });
         if (actor is { Length: > 100 })
             return Results.BadRequest(new { error = "Invalid actor" });
+        AuditKind? kind = null;
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            if (!Enum.TryParse<AuditKind>(type.Trim(), ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || int.TryParse(type, out _))
+                return Results.BadRequest(new { error = $"Invalid type. Use {string.Join(" or ", Enum.GetNames<AuditKind>())}." });
+            kind = parsed;
+        }
         if (!string.IsNullOrWhiteSpace(bucket))
         {
             var bucketVal = InputValidator.ValidateBucket(bucket.Trim());
@@ -2704,7 +2761,9 @@ public static class AdminEndpoints
             normalizedHash = string.IsNullOrWhiteSpace(emailHash) ? null : emailHash.Trim().ToLowerInvariant();
         }
 
-        var result = await repository.GetAuditAsync(normalizedBucket, normalizedHash, page, size, ct, matchedHashes, string.IsNullOrWhiteSpace(actor) ? null : actor.Trim());
+        var result = await repository.GetAuditAsync(normalizedBucket, normalizedHash, page, size, ct, matchedHashes, string.IsNullOrWhiteSpace(actor) ? null : actor.Trim(), kind);
+        var auditIds = result.Records.Select(e => e.ParentId ?? e.Id).Distinct().ToList();
+        var surveys = await surveyRepository.GetForAuditAsync(auditIds, ct);
 
         // Decrypt emails for audit records
         var distinctHashes = result.Records.Select(e => e.EmailHash).Distinct().ToList();
@@ -2741,7 +2800,12 @@ public static class AdminEndpoints
                 actorId = e.ActorId,
                 issuedBy = e.IssuedBy,
                 changedAt = e.ChangedAt,
-                customFields = e.CustomFields
+                customFields = e.CustomFields,
+                kind = e.Kind.ToString(),
+                parentId = e.ParentId,
+                survey = surveys.TryGetValue(e.ParentId ?? e.Id, out var survey)
+                    ? new { reason = survey.Label, offeredAt = survey.OfferedAt, submittedAt = survey.SubmittedAt }
+                    : null
             }),
             total = result.Total,
             page = result.Page,
@@ -3068,8 +3132,7 @@ public sealed record ApiMessage(string Message)
 public sealed record BucketRecordsResponse(
     string Bucket,
     IReadOnlyList<EmailPermissions> Records,
-    [property: System.ComponentModel.Description("Records in the bucket: one per contact.")] int TotalRecords,
-    [property: System.ComponentModel.Description("Cursor for the next page: pass as `after`. Null on the last page and on unpaged requests.")]
+    [property: System.ComponentModel.Description("Cursor for the next page: pass as `after`. Null on the last page.")]
     string? Next = null)
 {
     [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;

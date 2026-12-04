@@ -106,4 +106,23 @@ public sealed class WebhookRepository : IWebhookRepository
             .Where(e => e.OccurredAt < cutoff)
             .ExecuteDeleteAsync();
     }
+
+    public async Task AddPendingAsync(PendingWebhook pending)
+    {
+        _context.PendingWebhooks.Add(pending);
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        finally
+        {
+            _context.Entry(pending).State = EntityState.Detached;
+        }
+    }
+
+    public Task DeletePendingAsync(Guid id) =>
+        _context.PendingWebhooks.Where(p => p.Id == id).ExecuteDeleteAsync();
+
+    public Task<List<PendingWebhook>> GetPendingAsync(DateTime createdBefore) =>
+        _context.PendingWebhooks.AsNoTracking().Where(p => p.CreatedAt < createdBefore).OrderBy(p => p.CreatedAt).ToListAsync();
 }

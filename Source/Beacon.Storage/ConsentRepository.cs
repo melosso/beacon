@@ -19,16 +19,35 @@ public sealed class ConsentRepository : IConsentRepository
     public async Task<ConsentRecord?> GetAsync(string bucket, string emailHash, string permission)
     {
         return await _context.ConsentRecords
+            .AsNoTracking()
             .FirstOrDefaultAsync(r => r.Bucket == bucket && r.EmailHash == emailHash && r.Permission == permission);
     }
 
-    public async Task<bool> UpsertAsync(ConsentRecord record, string? actorId = null, bool insertOnly = false, string? issuedBy = null)
+    public async Task<IReadOnlyList<(string EmailHash, string Permission, ConsentStatus Status)>> GetStatusesAsync(
+        string bucket, IReadOnlyCollection<string> emailHashes, CancellationToken ct = default)
+    {
+        var rows = await _context.ConsentRecords
+            .AsNoTracking()
+            .Where(r => r.Bucket == bucket && emailHashes.Contains(r.EmailHash))
+            .Select(r => new { r.EmailHash, r.Permission, r.Status })
+            .ToListAsync(ct);
+        return rows.Select(r => (r.EmailHash, r.Permission, r.Status)).ToList();
+    }
+
+    public async Task<bool> UpsertAsync(ConsentRecord record, string? actorId = null, bool insertOnly = false, string? issuedBy = null) =>
+        (await WriteAsync(record, actorId, insertOnly, issuedBy)).Written;
+
+    public async Task<ConsentAuditEntry?> UpsertWithAuditAsync(ConsentRecord record, string? actorId = null, string? issuedBy = null) =>
+        (await WriteAsync(record, actorId, insertOnly: false, issuedBy)).Audit;
+
+    private async Task<(bool Written, ConsentAuditEntry? Audit)> WriteAsync(
+        ConsentRecord record, string? actorId, bool insertOnly, string? issuedBy)
     {
         for (var attempt = 0; ; attempt++)
         {
             var existing = await FindAsync(record);
             if (existing is not null && !Accepts(existing, record, insertOnly))
-                return false;
+                return (false, null);
 
             ConsentStatus? oldStatus = existing?.Status;
 
@@ -37,13 +56,18 @@ public sealed class ConsentRepository : IConsentRepository
             else
                 ApplyUpdate(existing, record);
 
-            if (oldStatus != record.Status)
-                _context.ConsentAuditEntries.Add(BuildAuditEntry(record, oldStatus, actorId, issuedBy));
+            var audit = oldStatus != record.Status ? BuildAuditEntry(record, oldStatus, actorId, issuedBy) : null;
+            if (audit is not null)
+                _context.ConsentAuditEntries.Add(audit);
 
             try
             {
                 await _context.SaveChangesAsync();
-                return true;
+                // Batches write up to 1000 records in one scope: each tracked record slows the next save.
+                _context.Entry(existing ?? record).State = EntityState.Detached;
+                if (audit is not null)
+                    _context.Entry(audit).State = EntityState.Detached;
+                return (true, audit);
             }
             catch (DbUpdateException ex) when (attempt < MaxWriteRetries && (ex is DbUpdateConcurrencyException || IsUniqueConstraintViolation(ex)))
             {
@@ -106,9 +130,11 @@ public sealed class ConsentRepository : IConsentRepository
 
     public async Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(
         string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default,
-        IReadOnlyList<string>? emailHashes = null, string? actorId = null)
+        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null)
     {
         var query = _context.ConsentAuditEntries.AsNoTracking().AsQueryable();
+        if (kind is { } type)
+            query = query.Where(e => e.Kind == type);
         if (!string.IsNullOrWhiteSpace(bucket))
             query = query.Where(e => e.Bucket == bucket);
         if (!string.IsNullOrWhiteSpace(actorId))
@@ -297,14 +323,13 @@ public sealed class ConsentRepository : IConsentRepository
             .OrderBy(h => h)
             .Take(limit + 1)
             .ToListAsync(ct);
-        var total = await inBucket.Select(r => r.EmailHash).Distinct().CountAsync(ct);
 
         var next = hashes.Count > limit ? hashes[limit - 1] : null;
         if (next is not null)
             hashes.RemoveAt(limit);
 
         var rows = await inBucket.Where(r => hashes.Contains(r.EmailHash)).ToListAsync(ct);
-        return new BucketRecordsPage(GroupByEmail(rows).OrderBy(e => e.EmailHash, StringComparer.Ordinal).ToList(), total, next);
+        return new BucketRecordsPage(GroupByEmail(rows).OrderBy(e => e.EmailHash, StringComparer.Ordinal).ToList(), next);
     }
 
     private static IEnumerable<EmailPermissions> GroupByEmail(IEnumerable<ConsentRecord> records) =>
