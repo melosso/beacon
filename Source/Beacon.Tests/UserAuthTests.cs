@@ -550,28 +550,50 @@ public class UserRepositoryTests : IDisposable
         Assert.InRange(updated.UpdatedAt!.Value, before, after);
     }
 
-    // UpdateRoleAsync───
+    // TryUpdateRoleAsync
+
+    private Task<Beacon.Core.Models.User> ReadUserAsync(Guid id) =>
+        _db.Users.AsNoTracking().SingleAsync(u => u.Id == id, TestContext.Current.CancellationToken);
 
     [Fact]
-    public async Task UpdateRoleAsync_ChangesRole_AdminToUser()
+    public async Task TryUpdateRoleAsync_DemotesAdmin_WhenAnotherAdminRemains()
     {
-        var user = await SeedUserAsync(role: "admin");
+        var user = await SeedUserAsync("first", role: "admin");
+        await SeedUserAsync("second", role: "admin");
 
-        await _repository.UpdateRoleAsync(user.Id, "user");
-
-        var updated = await _db.Users.FindAsync([user.Id], TestContext.Current.CancellationToken);
-        Assert.Equal("user", updated!.Role);
+        Assert.True(await _repository.TryUpdateRoleAsync(user.Id, "user"));
+        Assert.Equal("user", (await ReadUserAsync(user.Id)).Role);
     }
 
     [Fact]
-    public async Task UpdateRoleAsync_ChangesRole_UserToAdmin()
+    public async Task TryUpdateRoleAsync_PromotesUser()
     {
         var user = await SeedUserAsync(role: "user");
 
-        await _repository.UpdateRoleAsync(user.Id, "admin");
+        Assert.True(await _repository.TryUpdateRoleAsync(user.Id, "admin"));
+        Assert.Equal("admin", (await ReadUserAsync(user.Id)).Role);
+    }
 
-        var updated = await _db.Users.FindAsync([user.Id], TestContext.Current.CancellationToken);
-        Assert.Equal("admin", updated!.Role);
+    [Fact]
+    public async Task TryUpdateRoleAsync_RefusesLastEnabledAdmin()
+    {
+        var admin = await SeedUserAsync("admin", role: "admin");
+        var disabled = await SeedUserAsync("disabled", role: "admin");
+        await _db.Users.Where(u => u.Id == disabled.Id).ExecuteUpdateAsync(set => set.SetProperty(u => u.IsEnabled, false), TestContext.Current.CancellationToken);
+
+        Assert.False(await _repository.TryUpdateRoleAsync(admin.Id, "user"));
+        Assert.Equal("admin", (await ReadUserAsync(admin.Id)).Role);
+    }
+
+    [Fact]
+    public async Task TryUpdateRoleAsync_MutualDemotion_LeavesOneAdmin()
+    {
+        var a = await SeedUserAsync("a", role: "admin");
+        var b = await SeedUserAsync("b", role: "admin");
+
+        Assert.True(await _repository.TryUpdateRoleAsync(a.Id, "user"));
+        Assert.False(await _repository.TryUpdateRoleAsync(b.Id, "user"));
+        Assert.Equal(1, await _db.Users.CountAsync(u => u.Role == "admin", TestContext.Current.CancellationToken));
     }
 
     // SetLastLoginAsync─
@@ -605,34 +627,32 @@ public class UserRepositoryTests : IDisposable
         Assert.True(secondLogin >= firstLogin);
     }
 
-    // DeleteAsync───────
+    // TryDeleteAsync
 
     [Fact]
-    public async Task DeleteAsync_RemovesUser()
+    public async Task TryDeleteAsync_RemovesOnlyTargetUser()
     {
-        var user = await SeedUserAsync();
+        var keep = await SeedUserAsync("keep");
+        var remove = await SeedUserAsync("remove");
 
-        await _repository.DeleteAsync(user.Id);
-
-        Assert.Equal(0, await _db.Users.CountAsync(TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task DeleteAsync_OnlyRemovesTargetUser()
-    {
-        var u1 = await SeedUserAsync("keep");
-        var u2 = await SeedUserAsync("remove");
-
-        await _repository.DeleteAsync(u2.Id);
-
+        Assert.True(await _repository.TryDeleteAsync(remove.Id));
         Assert.Equal(1, await _db.Users.CountAsync(TestContext.Current.CancellationToken));
-        Assert.NotNull(await _db.Users.FindAsync([u1.Id], TestContext.Current.CancellationToken));
+        Assert.NotNull(await ReadUserAsync(keep.Id));
     }
 
     [Fact]
-    public async Task DeleteAsync_IsIdempotent_WhenUserNotFound()
+    public async Task TryDeleteAsync_RefusesLastEnabledAdmin()
     {
-        await _repository.DeleteAsync(Guid.NewGuid()); // must not throw
+        var admin = await SeedUserAsync();
+
+        Assert.False(await _repository.TryDeleteAsync(admin.Id));
+        Assert.Equal(1, await _db.Users.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task TryDeleteAsync_UnknownUser_ReturnsTrue()
+    {
+        Assert.True(await _repository.TryDeleteAsync(Guid.NewGuid()));
     }
 }
 

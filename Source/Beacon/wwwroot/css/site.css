@@ -2125,6 +2125,11 @@ textarea.input,
   margin-bottom: var(--space-3);
 }
 
+.audit-survey {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .section-label {
   font-size: var(--text-xs);
   font-weight: 500;
@@ -2199,6 +2204,10 @@ textarea.input,
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+
+.settings-items + .inline-actions {
+  margin-top: var(--space-4);
 }
 
 .toggle-row {
@@ -2997,11 +3006,15 @@ label.settings-item-card:hover {
   background: none;
 }
 
+/* Modal rows share the .settings-item-block surface. */
 .settings-item-card-label--flush {
-  padding: var(--space-3) 0;
+  align-items: center;
+  border-radius: var(--radius);
+  background: hsl(var(--muted) / 0.35);
+  padding: var(--space-4);
 }
 .settings-item-card-label--flush:hover {
-  background: none;
+  background: hsl(var(--muted) / 0.5);
 }
 
 #data-policies-controls {
@@ -3066,6 +3079,10 @@ label.settings-item-card:hover {
 .settings-item-desc {
   font-size: var(--text-sm);
   color: hsl(var(--muted-foreground));
+}
+
+.modal .settings-item-desc {
+  margin-bottom: 0;
 }
 
 .settings-item-control {
@@ -4040,7 +4057,7 @@ input.appearance-select {
   }
   .settings-subnav {
     width: 100%;
-    padding: 0 0 var(--space-2);
+    padding: 0 0 var(--space-4);
     border-bottom: 1px solid hsl(var(--border));
     overflow-x: auto;
   }
@@ -4179,6 +4196,15 @@ input.appearance-select {
     min-width: 0;
     width: 100%;
     align-items: stretch;
+  }
+
+  .bucket-actions .appearance-select {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
+  select.appearance-select {
+    align-items: center;
   }
 
   .theme-radio-group {

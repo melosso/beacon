@@ -69,7 +69,7 @@
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                 <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
               </svg>
-              Integration
+              Email &amp; storage
             </a>
             
 
@@ -77,7 +77,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
               </svg>
-              Connectors
+              API &amp; webhooks
             </a>
 
             <a href="#" class="settings-subnav-item" id="settingsNavPersonalisation" data-section="personalisation" data-click="showSettingsSection personalisation">
@@ -169,10 +169,10 @@
                 <label class="settings-item-card-label" for="setting-enableDoubleOptIn">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Enable (double) opt-in confirmation</span>
-                    <p class="settings-item-desc">When enabled, subscribers receive a confirmation email and must verify their subscription before it becomes active. Requires email notifications to be configured.</p>
+                    <p class="settings-item-desc" id="setting-doubleOptInHelp">Requires configured email notifications.</p>
                   </div>
                   <div class="settings-item-control">
-                    <input type="checkbox" id="setting-enableDoubleOptIn" data-confirm-off="double opt-in" data-change="saveSettingImmediate enableDoubleOptIn $checked">
+                    <input type="checkbox" id="setting-enableDoubleOptIn" disabled aria-describedby="setting-doubleOptInHelp" data-confirm-off="double opt-in" data-change="saveSettingImmediate enableDoubleOptIn $checked">
                     <span class="toggle-track"></span>
                   </div>
                 </label>
@@ -182,6 +182,18 @@
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                   </svg>
                 </button>
+              </div>
+              <div class="settings-item-card settings-item-card--split">
+                <label class="settings-item-card-label" for="setting-enableUnsubscribeSurveys">
+                  <div class="settings-item-info">
+                    <span class="settings-item-title select-none">Enable unsubscribe surveys</span>
+                    <p class="settings-item-desc">Asks subscribers for an optional reason after they opt out. Reasons are set per bucket and shown in the audit log.</p>
+                  </div>
+                  <div class="settings-item-control">
+                    <input type="checkbox" id="setting-enableUnsubscribeSurveys" data-confirm-off="unsubscribe surveys" data-change="saveSettingImmediate enableUnsubscribeSurveys $checked">
+                    <span class="toggle-track"></span>
+                  </div>
+                </label>
               </div>
               <div class="settings-item-card settings-item-card--split">
                 <label class="settings-item-card-label" for="setting-enableUtmTracking">
@@ -298,7 +310,7 @@
                     <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
                   </button>
                 </div>
-                <div class="table-wrapper">
+                <div class="table-wrapper overflow-x-auto">
                   <table class="table">
                     <thead>
                       <tr>
@@ -434,8 +446,8 @@
           <!-- Integration section -->
           <div id="settings-section-integration" class="settings-section">
             <div class="settings-content-hd">
-              <h3 class="select-none">Integration</h3>
-              <p>Connect outside platforms to handle everything from backups to email.</p>
+              <h3 class="select-none">Email &amp; storage</h3>
+              <p>Configure email delivery and object storage.</p>
             </div>
             <hr class="settings-sep">
             <div class="notice mb-4" id="email-disabled-notice" hidden>
@@ -464,7 +476,7 @@
                 <label class="settings-item-card-label" for="setting-objectStorage">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Object storage</span>
-                    <p class="settings-item-desc">Store attachments and exports in an external object storage provider such as S3 or R2.</p>
+                    <p class="settings-item-desc">Store attachments and exports in an external S3-compatible object storage provider, such as Hetzner or OVHcloud.</p>
                   </div>
                   <div class="settings-item-control">
                       <input type="checkbox" id="setting-objectStorage" data-confirm-off="object storage" data-change="onObjectStorageToggle $el">
@@ -665,6 +677,24 @@
                   </svg>
                 </button>
               </div>
+              <div class="settings-item-card settings-item-card--split">
+                <label class="settings-item-card-label" for="setting-enableOptimization">
+                  <div class="settings-item-info">
+                    <span class="settings-item-title select-none">Enable optimization</span>
+                    <p class="settings-item-desc" id="optimizationCardDesc">Frees unused storage and updates search statistics on a schedule. Keeps searches and record loading fast as the database grows.</p>
+                  </div>
+                  <div class="settings-item-control">
+                      <input type="checkbox" id="setting-enableOptimization" data-change="saveSettingImmediate enableOptimization $checked">
+                      <span class="toggle-track"></span>
+                    </div>
+                </label>
+                <button class="btn-settings-gear" data-click="openOptimizationSheet" aria-label="Optimization configuration">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                  </svg>
+                </button>
+              </div>
               <label class="settings-item-card" for="setting-requireUserSignIn">
                 <div class="settings-item-info">
                   <span class="settings-item-title select-none">Require user sign-in</span>
@@ -680,8 +710,8 @@
 
           <div id="settings-section-connectors" class="settings-section">
             <div class="settings-content-hd">
-              <h3 class="select-none">Connectors</h3>
-              <p>Sync consent with CRM and marketing platforms.</p>
+              <h3 class="select-none">API &amp; webhooks</h3>
+              <p>Connect systems that read, update, or receive consent changes.</p>
             </div>
             <hr class="settings-sep">
             <div class="settings-items">
@@ -734,7 +764,6 @@
                   </svg>
                 </button>
               </div>
-              <div class="notice select-none">Built-in CRM and marketing platform connectors are planned for a future release.</div>
             </div>
           </div>
 

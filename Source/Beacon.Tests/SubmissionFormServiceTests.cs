@@ -767,6 +767,12 @@ public class SubmissionFormServiceTests
             return Task.FromResult(record);
         }
 
+        public Task<IReadOnlyList<(string EmailHash, string Permission, ConsentStatus Status)>> GetStatusesAsync(
+            string bucket, IReadOnlyCollection<string> emailHashes, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<(string, string, ConsentStatus)>>(_records.Values
+                .Where(r => r.Bucket == bucket && emailHashes.Contains(r.EmailHash))
+                .Select(r => (r.EmailHash, r.Permission, r.Status)).ToList());
+
         public Task<bool> UpsertAsync(ConsentRecord record, string? actorId = null, bool insertOnly = false, string? issuedBy = null)
         {
             var key = $"{record.Bucket}:{record.EmailHash}:{record.Permission}";
@@ -776,9 +782,22 @@ public class SubmissionFormServiceTests
             return Task.FromResult(true);
         }
 
+        public async Task<ConsentAuditEntry?> UpsertWithAuditAsync(ConsentRecord record, string? actorId = null, string? issuedBy = null)
+        {
+            var old = (await GetAsync(record.Bucket, record.EmailHash, record.Permission))?.Status;
+            if (!await UpsertAsync(record, actorId, issuedBy: issuedBy) || old == record.Status)
+                return null;
+            return new ConsentAuditEntry
+            {
+                Id = Guid.NewGuid(), Bucket = record.Bucket, EmailHash = record.EmailHash, Permission = record.Permission,
+                OldStatus = old, NewStatus = record.Status, Source = record.Source, ActorId = actorId, IssuedBy = issuedBy,
+                ChangedAt = record.ChangedAt
+            };
+        }
+
         public Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(
             string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default,
-            IReadOnlyList<string>? emailHashes = null, string? actorId = null)
+            IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null)
             => Task.FromResult(new PagedResult<ConsentAuditEntry>
                 { Records = [], Total = 0, Page = page, PageSize = pageSize });
 
@@ -807,7 +826,7 @@ public class SubmissionFormServiceTests
         }
 
         public Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default) =>
-            Task.FromResult(new BucketRecordsPage([], 0, null));
+            Task.FromResult(new BucketRecordsPage([], null));
 
         public Task<int> DeleteRecordAsync(string bucket, string emailHash, string? actorId = null) => Task.FromResult(0);
         public Task<int> UpdateNameAsync(string emailHash, string? encryptedName) => Task.FromResult(0);
@@ -875,6 +894,8 @@ public class SubmissionFormServiceTests
 
     internal class InMemoryWebhookService : IWebhookService
     {
+        public Task ReplayPendingAsync(DateTime createdBefore) => Task.CompletedTask;
+
         public List<WebhookTriggerData> TriggeredWebhooks { get; } = new();
 
         public Task<WebhookConfig?> GetWebhookConfigAsync(string bucket)

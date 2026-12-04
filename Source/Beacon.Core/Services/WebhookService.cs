@@ -172,47 +172,84 @@ public sealed class WebhookService : IWebhookService
     {
         try
         {
-            var url = _encryptor.Decrypt(config.EncryptedUrl);
-            var method = _encryptor.Decrypt(config.EncryptedMethod);
-
-            Dictionary<string, string>? headers = null;
-            if (!string.IsNullOrEmpty(config.EncryptedHeaders))
+            var pending = new PendingWebhook
             {
-                var headersJson = _encryptor.Decrypt(config.EncryptedHeaders);
-                headers = JsonSerializer.Deserialize<Dictionary<string, string>>(headersJson);
-            }
-
-            var webhookId = $"msg_{Guid.NewGuid():N}";
-            var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            string? signature = null;
-            string? standardSignature = null;
-            if (!string.IsNullOrEmpty(config.EncryptedSecret) && !string.IsNullOrEmpty(body))
-            {
-                var secret = _encryptor.Decrypt(config.EncryptedSecret);
-                signature = ComputeSignature(body, secret);
-                standardSignature = ComputeStandardSignature(webhookId, timestamp, body, secret);
-            }
-
-            var message = new WebhookDeliveryMessage
-            {
-                WebhookConfigId = config.Id,
-                Url = url,
-                Method = method,
-                Headers = headers,
-                Body = body,
-                SignatureHeader = signature,
-                WebhookId = webhookId,
-                Timestamp = timestamp,
-                StandardSignature = standardSignature,
-                Bucket = bucket
+                Id = Guid.NewGuid(),
+                Bucket = bucket,
+                EncryptedBody = body is null ? null : _encryptor.Encrypt(body),
+                WebhookId = $"msg_{Guid.NewGuid():N}",
+                CreatedAt = DateTime.UtcNow
             };
-
-            await _deliveryQueue.EnqueueAsync(message);
+            await _repository.AddPendingAsync(pending);
+            await _deliveryQueue.EnqueueAsync(BuildMessage(config, pending, body));
         }
         catch (Exception ex)
         {
             Logger.Error(ex, "Failed to enqueue webhook for bucket {Bucket}", bucket);
         }
+    }
+
+    public async Task ReplayPendingAsync(DateTime createdBefore)
+    {
+        foreach (var pending in await _repository.GetPendingAsync(createdBefore))
+        {
+            try
+            {
+                var config = await _repository.GetByBucketAsync(pending.Bucket);
+                if (config is not { IsEnabled: true } || _config?.Get().WebhooksEnabled == false)
+                {
+                    await _repository.DeletePendingAsync(pending.Id);
+                    continue;
+                }
+                var body = pending.EncryptedBody is null ? null : _encryptor.Decrypt(pending.EncryptedBody);
+                await _deliveryQueue.EnqueueAsync(BuildMessage(config, pending, body));
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex, "Failed to replay webhook for bucket {Bucket}", pending.Bucket);
+                await _repository.DeletePendingAsync(pending.Id);
+            }
+        }
+    }
+
+    // Signs with a fresh timestamp: receivers reject stale webhook-timestamp values.
+    private WebhookDeliveryMessage BuildMessage(WebhookConfig config, PendingWebhook pending, string? body)
+    {
+        var url = _encryptor.Decrypt(config.EncryptedUrl);
+        var method = _encryptor.Decrypt(config.EncryptedMethod);
+
+        Dictionary<string, string>? headers = null;
+        if (!string.IsNullOrEmpty(config.EncryptedHeaders))
+        {
+            var headersJson = _encryptor.Decrypt(config.EncryptedHeaders);
+            headers = JsonSerializer.Deserialize<Dictionary<string, string>>(headersJson);
+        }
+
+        var webhookId = pending.WebhookId;
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        string? signature = null;
+        string? standardSignature = null;
+        if (!string.IsNullOrEmpty(config.EncryptedSecret) && !string.IsNullOrEmpty(body))
+        {
+            var secret = _encryptor.Decrypt(config.EncryptedSecret);
+            signature = ComputeSignature(body, secret);
+            standardSignature = ComputeStandardSignature(webhookId, timestamp, body, secret);
+        }
+
+        return new WebhookDeliveryMessage
+        {
+            PendingId = pending.Id,
+            WebhookConfigId = config.Id,
+            Url = url,
+            Method = method,
+            Headers = headers,
+            Body = body,
+            SignatureHeader = signature,
+            WebhookId = webhookId,
+            Timestamp = timestamp,
+            StandardSignature = standardSignature,
+            Bucket = pending.Bucket
+        };
     }
 
     public async Task<IReadOnlyList<string>> GetWebhookBucketsAsync()

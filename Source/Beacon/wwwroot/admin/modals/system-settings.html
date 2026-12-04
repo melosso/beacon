@@ -161,30 +161,28 @@
     <p>Choose what your webhooks receive when a subscriber is deleted.</p>
 
     <div class="settings-items">
-      <div class="settings-item-card">
-        <label
-          class="settings-item-card-label"
-          for="setting-erasureNoticeIncludeEmail"
-        >
-          <div class="settings-item-info">
-            <span class="settings-item-title select-none"
-              >Include email address</span
-            >
-            <p class="settings-item-desc">
-              Adds the email address for systems that do not store the Beacon
-              ID. Off keeps wiped personal info out of your webhooks.
-            </p>
-          </div>
-          <div class="settings-item-control">
-            <input
-              type="checkbox"
-              id="setting-erasureNoticeIncludeEmail"
-              data-change="saveSettingImmediate erasureNoticeIncludeEmail $checked"
-            />
-            <span class="toggle-track"></span>
-          </div>
-        </label>
-      </div>
+      <label
+        class="settings-item-card-label settings-item-card-label--flush"
+        for="setting-erasureNoticeIncludeEmail"
+      >
+        <div class="settings-item-info">
+          <span class="settings-item-title select-none"
+            >Include email address</span
+          >
+          <p class="settings-item-desc">
+            Adds the email address for systems that do not store the Beacon
+            ID. Off keeps wiped personal info out of your webhooks.
+          </p>
+        </div>
+        <div class="settings-item-control">
+          <input
+            type="checkbox"
+            id="setting-erasureNoticeIncludeEmail"
+            data-change="saveSettingImmediate erasureNoticeIncludeEmail $checked"
+          />
+          <span class="toggle-track"></span>
+        </div>
+      </label>
     </div>
 
     <div class="modal-actions">
@@ -337,8 +335,7 @@
       </button>
     </div>
     <p>
-      Connect an S3-compatible bucket to store exports and attachments
-      externally.
+      Configure where we store your exports and attachments externally using an S3-compatible bucket.
     </p>
 
     <div class="form-group">
@@ -514,38 +511,40 @@
       <p class="field-hint" id="modal-promoBar-count">0 / 500</p>
     </div>
 
-    <label
-      class="settings-item-card-label settings-item-card-label--flush"
-      for="modal-promoBarDismissable"
-    >
-      <div class="settings-item-info">
-        <span class="settings-item-title select-none"
-          >Allow users to dismiss</span
-        >
-        <p class="settings-item-desc">
-          Users can close the bar. The dismissed state resets each session.
-        </p>
-      </div>
-      <div class="settings-item-control">
-        <input type="checkbox" id="modal-promoBarDismissable" />
-        <span class="toggle-track"></span>
-      </div>
-    </label>
-    <label
-      class="settings-item-card-label settings-item-card-label--flush"
-      for="modal-promoBarShowOnLogin"
-    >
-      <div class="settings-item-info">
-        <span class="settings-item-title select-none">Show on login page</span>
-        <p class="settings-item-desc">
-          Also display the bar on the sign-in page before authentication.
-        </p>
-      </div>
-      <div class="settings-item-control">
-        <input type="checkbox" id="modal-promoBarShowOnLogin" />
-        <span class="toggle-track"></span>
-      </div>
-    </label>
+    <div class="settings-items">
+      <label
+        class="settings-item-card-label settings-item-card-label--flush"
+        for="modal-promoBarDismissable"
+      >
+        <div class="settings-item-info">
+          <span class="settings-item-title select-none"
+            >Allow users to dismiss</span
+          >
+          <p class="settings-item-desc">
+            Users can close the bar. The dismissed state resets each session.
+          </p>
+        </div>
+        <div class="settings-item-control">
+          <input type="checkbox" id="modal-promoBarDismissable" />
+          <span class="toggle-track"></span>
+        </div>
+      </label>
+      <label
+        class="settings-item-card-label settings-item-card-label--flush"
+        for="modal-promoBarShowOnLogin"
+      >
+        <div class="settings-item-info">
+          <span class="settings-item-title select-none">Show on login page</span>
+          <p class="settings-item-desc">
+            Also display the bar on the sign-in page before authentication.
+          </p>
+        </div>
+        <div class="settings-item-control">
+          <input type="checkbox" id="modal-promoBarShowOnLogin" />
+          <span class="toggle-track"></span>
+        </div>
+      </label>
+    </div>
 
     <div class="modal-actions">
       <button class="btn btn-outline" data-click="closePromoBarModal">
@@ -723,6 +722,67 @@
       <button class="btn btn-primary" data-click="saveCacheSettings">
         Save changes
       </button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Database Optimization Sheet -->
+<dialog
+  class="modal-backdrop sheet"
+  id="optimizationSheet"
+  aria-labelledby="optimizationSheetTitle"
+  data-self
+  data-click="closeOptimizationSheet"
+>
+  <div class="modal modal--lg" data-guard>
+    <div class="modal-header">
+      <h3 id="optimizationSheetTitle">Optimization</h3>
+      <button class="btn btn-icon" data-click="closeOptimizationSheet" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+    <p>Runs SQLite maintenance. VACUUM frees unused storage. ANALYZE updates the statistics that searches use to pick an index.</p>
+
+    <div class="settings-items">
+      <div class="settings-item-block items-center">
+        <div class="settings-item-info">
+          <span class="settings-item-title select-none">Schedule</span>
+          <p class="settings-item-desc">When optimization runs. Pick a quiet hour: writes wait while storage is freed.</p>
+        </div>
+        <div class="autocomplete-wrapper cron-field">
+          <input type="text" id="setting-optimizationCron" value="0 3 * * 0"
+            class="appearance-select mono w-full" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other"
+            data-input="onCronInput $el"
+            data-change="saveCronField $el"
+            data-focus="showCronSuggestions true setting-optimizationCron"
+          >
+          <div class="autocomplete-dropdown" id="optimizationCronAutocomplete"></div>
+        </div>
+      </div>
+      <label class="settings-item-card-label settings-item-card-label--flush" for="setting-optimizationVacuum">
+        <div class="settings-item-info">
+          <span class="settings-item-title select-none">Free unused storage</span>
+          <p class="settings-item-desc">Rewrites the database file with VACUUM. Needs free disk space equal to the database size.</p>
+        </div>
+        <div class="settings-item-control">
+          <input type="checkbox" id="setting-optimizationVacuum" data-change="saveSettingImmediate optimizationVacuum $checked" />
+          <span class="toggle-track"></span>
+        </div>
+      </label>
+    </div>
+
+    <div class="inline-actions">
+      <button id="btnRunOptimization" class="btn btn-outline" data-click="runOptimization">
+        Run now
+      </button>
+      <span class="text-muted" id="optimizationStatus" role="status"></span>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-primary" data-click="closeOptimizationSheet">Done</button>
     </div>
   </div>
 </dialog>

@@ -286,7 +286,6 @@ public class ConsentAuditRepositoryTests : IDisposable
         do
         {
             var page = await _repository.GetBucketRecordsPageAsync("bucket-a", after, 2, ct);
-            Assert.Equal(5, page.Total);
             Assert.InRange(page.Records.Count, 1, 2);
             Assert.All(page.Records, r => Assert.Equal(2, r.Permissions.Count));
             seen.AddRange(page.Records.Select(r => r.EmailHash));

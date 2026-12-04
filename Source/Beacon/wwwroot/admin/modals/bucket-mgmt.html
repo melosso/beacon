@@ -858,6 +858,49 @@
 
     <details class="options-section">
       <summary class="options-section-header">
+        <svg class="options-section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 11.5a2 2 0 0 1-2 2H8l-5 4v-12a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          <path d="M8 8h8" />
+        </svg>
+        <span class="options-section-label">Unsubscribe survey</span>
+        <svg class="options-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </summary>
+      <div class="options-section-body">
+        <p class="options-section-desc select-none">
+          Reasons subscribers can pick after they opt out. Each answer is
+          attached to the opt-out in the audit log.
+        </p>
+        <p class="notice mb-3" id="bucketSurveyStatus" role="status" hidden></p>
+        <p class="text-sm text-muted mb-2" id="bucketSurveyRate"></p>
+        <div class="permissions-grid" id="bucketSurveyReasons"></div>
+        <div class="input-row mt-3">
+          <input
+            type="text"
+            class="input"
+            id="newBucketSurveyReason"
+            maxlength="80"
+            placeholder="Add reason…"
+            aria-label="Survey reason"
+            data-enter="addBucketSurveyReason"
+          />
+          <button
+            type="button"
+            class="btn btn-outline"
+            id="bucketSurveyAdd"
+            data-click="addBucketSurveyReason"
+          >
+            Add
+          </button>
+        </div>
+      </div>
+    </details>
+
+    <details class="options-section">
+      <summary class="options-section-header">
         <svg
           class="options-section-icon"
           viewBox="0 0 24 24"

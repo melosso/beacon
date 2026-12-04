@@ -46,6 +46,7 @@ public sealed partial class PreferenceLinkAttributionTests : IAsyncLifetime
             .AddSingleton<ISystemConfigurationService>(new StubSystemConfigurationService())
             .AddSingleton(new EmailHasher("test-pepper"))
             .AddSingleton(new Encryptor("MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="))
+            .AddScoped<SurveyRepository>()
             .AddSingleton(new TokenValidator(TokenOptions))
             .AddSingleton<IWebhookService, SubmissionFormServiceTests.InMemoryWebhookService>()
             .AddSingleton<AdminNotificationService>()

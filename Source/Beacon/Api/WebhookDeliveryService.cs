@@ -40,13 +40,44 @@ public sealed class WebhookDeliveryService : BackgroundService
     {
         try
         {
+            await ReplayPendingAsync();
             await foreach (var message in _queue.DequeueAllAsync(stoppingToken))
             {
                 await DeliverWithRetryAsync(message, stoppingToken);
+                // A delivery interrupted by shutdown keeps its row for replay.
+                if (!stoppingToken.IsCancellationRequested && message.PendingId is { } pendingId)
+                    await DeletePendingAsync(pendingId);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+        }
+    }
+
+    // shortcut: replays rows of every instance sharing the database, add a lease column for multi-instance deployments.
+    private async Task ReplayPendingAsync()
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IWebhookService>().ReplayPendingAsync(_queue.CreatedAt);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to replay pending webhook deliveries");
+        }
+    }
+
+    private async Task DeletePendingAsync(Guid id)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<IWebhookRepository>().DeletePendingAsync(id);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to delete delivered webhook {Id}", id);
         }
     }
 

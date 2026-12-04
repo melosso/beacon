@@ -14,6 +14,12 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
         return Task.FromResult(record);
     }
 
+    public Task<IReadOnlyList<(string EmailHash, string Permission, ConsentStatus Status)>> GetStatusesAsync(
+        string bucket, IReadOnlyCollection<string> emailHashes, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<(string, string, ConsentStatus)>>(_records.Values
+            .Where(r => r.Bucket == bucket && emailHashes.Contains(r.EmailHash))
+            .Select(r => (r.EmailHash, r.Permission, r.Status)).ToList());
+
     public Task<bool> UpsertAsync(ConsentRecord record, string? actorId = null, bool insertOnly = false, string? issuedBy = null)
     {
         var key = $"{record.Bucket}:{record.EmailHash}:{record.Permission}";
@@ -23,9 +29,22 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
         return Task.FromResult(true);
     }
 
+    public async Task<ConsentAuditEntry?> UpsertWithAuditAsync(ConsentRecord record, string? actorId = null, string? issuedBy = null)
+    {
+        var old = (await GetAsync(record.Bucket, record.EmailHash, record.Permission))?.Status;
+        if (!await UpsertAsync(record, actorId, issuedBy: issuedBy) || old == record.Status)
+            return null;
+        return new ConsentAuditEntry
+        {
+            Id = Guid.NewGuid(), Bucket = record.Bucket, EmailHash = record.EmailHash, Permission = record.Permission,
+            OldStatus = old, NewStatus = record.Status, Source = record.Source, ActorId = actorId, IssuedBy = issuedBy,
+            ChangedAt = record.ChangedAt
+        };
+    }
+
     public Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(
         string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default,
-        IReadOnlyList<string>? emailHashes = null, string? actorId = null)
+        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null)
         => Task.FromResult(new PagedResult<ConsentAuditEntry>
             { Records = [], Total = 0, Page = page, PageSize = pageSize });
 
@@ -120,7 +139,7 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
         var all = await GetAllBucketRecordsAsync(bucket, ct);
         var rest = all.Where(r => after is null || string.CompareOrdinal(r.EmailHash, after) > 0).OrderBy(r => r.EmailHash, StringComparer.Ordinal).ToList();
         var page = rest.Take(limit).ToList();
-        return new BucketRecordsPage(page, all.Count, rest.Count > limit ? page[^1].EmailHash : null);
+        return new BucketRecordsPage(page, rest.Count > limit ? page[^1].EmailHash : null);
     }
 
     public Task<int> UpdateNameAsync(string emailHash, string? encryptedName) => Task.FromResult(0);

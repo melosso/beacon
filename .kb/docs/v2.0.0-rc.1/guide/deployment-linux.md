@@ -5,6 +5,8 @@ description: "Install Beacon on Linux as a systemd service"
 
 # Deploying on Linux
 
+Use the `.deb` or `.rpm` package to run Beacon as a systemd service.
+
 ## Release files
 
 | File | Architecture | .NET runtime |
@@ -16,7 +18,7 @@ description: "Install Beacon on Linux as a systemd service"
 | `Beacon-<tag>-linux-x64.tar.gz` | x64 | [ASP.NET Core Runtime 11](https://get.dot.net/11) required |
 | `Beacon-<tag>-linux-arm64.tar.gz` | arm64 | [ASP.NET Core Runtime 11](https://get.dot.net/11) required |
 
-`SHA256SUMS` contains the SHA-256 checksum of each release file:
+Check your download against the checksums in `SHA256SUMS`:
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
@@ -38,6 +40,8 @@ sudo dnf install ./beacon-<version>-1.x86_64.rpm
 
 :::
 
+The package installs:
+
 | Path | Contents |
 |---|---|
 | `/opt/beacon/` | Application files and `appsettings.json` |
@@ -47,13 +51,15 @@ sudo dnf install ./beacon-<version>-1.x86_64.rpm
 
 ### 2. Record the API key
 
+Note down your API key. You need it to sign in:
+
 ```bash
 sudo grep ADMIN_API_KEY /opt/beacon/.env
 ```
 
 ### 3. Start the service
 
-The package does not enable or start the service:
+The package does not enable or start the service. Start it yourself:
 
 ```bash
 sudo systemctl enable --now beacon
@@ -67,7 +73,7 @@ curl http://localhost:5000/health
 
 ## Upgrade and removal
 
-Install the newer package with the install command. The package restarts a running service. `appsettings*.json` is a configuration file: `.deb` prompts if the release changes the file, `.rpm` writes the release version as `<file>.rpmnew`.
+To upgrade, install the newer package with the same install command. The package restarts a running service. `appsettings*.json` is a configuration file: `.deb` asks before replacing a changed file, and `.rpm` writes the release version as `<file>.rpmnew`.
 
 ::: code-group
 
@@ -81,9 +87,11 @@ sudo dnf remove beacon
 
 :::
 
-Removal stops and disables the service. `.env`, the database and `log/` remain in `/opt/beacon/`.
+Removal stops and disables the service. Don't worry: `.env`, the database and `log/` remain safely stored in `/opt/beacon/`.
 
 ## Logs
+
+Follow the service log:
 
 ```bash
 sudo journalctl -u beacon -e

@@ -6,15 +6,17 @@ keywords: [Consent, Opt-Out, GDPR, Email, REST, .NET]
 
 # What is Beacon?
 
-Beacon is a self-hosted service for email consent and opt-out management. Beacon stores consent and communication preferences outside of external systems such as a CRM, ERP or marketing platform. External systems require no consent logic.
+Use Beacon to manage email consent and opt-outs in one place, on your own servers. For instance, your CRM sends the newsletter and Beacon keeps track of who opted out, so your CRM, ERP or marketing platform needs no consent logic of its own.
 
 ## Building blocks
 
-- **Buckets**: groups of permissions, e.g. `newsletter` and `marketing` for a `q1-campaign`. A token request for a bucket that does not exist creates the bucket.
-- **Tokens**: signed, expiring JWTs. Each token contains the bucket, the email address and the permissions. The token link (`/u/{token}`) opens the preference page.
-- **Consent records**: the permission state per email address and bucket. The API returns the state before a send.
+- **Buckets**: group your permissions by campaign or audience, e.g. `newsletter` and `marketing` for a `q1-campaign`. Request a token for a bucket that does not exist yet, and Beacon creates it for you. See [Buckets](/guide/buckets).
+- **Tokens**: signed, expiring JWTs with the bucket, the email address and the permissions. Add the token link (`/u/{token}`) to your emails, and recipients open their own preference page.
+- **Consent records**: the permission state per email address and bucket. Check it through the API before every send.
 
 ## Features
+
+Beacon includes:
 
 - Databases: SQLite, SQL Server, PostgreSQL and MySQL.
 - Admin panel for buckets and consent records.
@@ -24,7 +26,7 @@ Beacon is a self-hosted service for email consent and opt-out management. Beacon
 
 ## Ready to try it out?
 
-Install Beacon, then create your first preference link with the API. The live demo requires no installation.
+Install Beacon, then create your first preference link with the API.
 
 ::: cards 3
 - [Install Beacon](/guide/install)
@@ -34,3 +36,5 @@ Install Beacon, then create your first preference link with the API. The live de
 - [Live demo](https://beacon-demo.melosso.com/)
   Access token: `Beacon-Api-Key`.
 :::
+
+If you run into any issues in the mean time, please submit an issue on our [GitHub](https://github.com/melosso/beacon) repository.

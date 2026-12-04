@@ -1,0 +1,39 @@
+---
+title: Buckets
+description: "Create a bucket, add permissions and set double opt-in and the UTM campaign alias"
+---
+
+# Buckets
+
+Use buckets to organize your customer permissions by campaign or audience. For instance, you can group `newsletter` and `offers` under one bucket, like `newsletter_en`, so every consent record for that audience stays in one place.
+
+## Create a bucket
+
+1. Open **Add bucket** in the admin panel.
+2. Give the bucket a name, e.g. `newsletter_en`.
+3. Add the permissions your subscribers can choose, e.g. `newsletter` and `offers`.
+4. Select **Create bucket**.
+
+Prefer to work from code? Request a token for a bucket that does not exist yet, and Beacon creates the bucket for you. See [API](/guide/api).
+
+| Name | Rule |
+|---|---|
+| Bucket name | Starts with a letter. Letters, digits, `_` and `-`. At most 100 characters. |
+| Permission | Starts with a letter. Letters, digits, `_` and `-`. At most 50 characters. |
+
+## Tune the bucket
+
+Open the bucket and select **Options** to adjust how the bucket behaves.
+
+| Setting | What it does |
+|---|---|
+| **Double opt-in** | Ask subscribers to confirm by email before their subscription counts. Turn it off to exempt this bucket from the global setting. Requires email notifications in Settings. |
+| **UTM campaign alias** | Set the default `utm_campaign` value for tracked unsubscribe links in this bucket. |
+| **Unsubscribe survey** | Ask subscribers why they opt out. See [Unsubscribe surveys](/guide/surveys). |
+| **Brand identity** | Show your logo, colours and copy on the opt-out page and in emails. See [Brand identities](/guide/brand-identities). |
+| **Archive bucket** | Freeze a bucket you no longer use. Archived buckets accept no consent changes, and their preference links show an archived page. |
+
+## What's next?
+
+- [Ask for opt-out reasons](/guide/surveys)
+- [Brand your opt-out page](/guide/brand-identities)

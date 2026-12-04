@@ -111,7 +111,8 @@ public static class UserEndpoints
         if (string.Equals(user.Username, currentUsername, StringComparison.OrdinalIgnoreCase))
             return Results.Json(new { error = "Cannot delete your own account." }, statusCode: 400);
 
-        await repo.DeleteAsync(id);
+        if (!await repo.TryDeleteAsync(id))
+            return LastAdminConflict();
         return Results.Ok(new { success = true });
     }
 
@@ -129,9 +130,13 @@ public static class UserEndpoints
         if (string.Equals(user.Username, currentUsername, StringComparison.OrdinalIgnoreCase) && role != "admin")
             return Results.Json(new { error = "Cannot demote your own account." }, statusCode: 400);
 
-        await repo.UpdateRoleAsync(id, role);
+        if (!await repo.TryUpdateRoleAsync(id, role))
+            return LastAdminConflict();
         return Results.Ok(new { success = true });
     }
+
+    private static IResult LastAdminConflict() =>
+        Results.Json(new { error = "Keep at least one enabled admin. Reload the user list and retry." }, statusCode: 409);
 
     internal static async Task<IResult> RegenerateApiKey(Guid id, HttpContext ctx, UserRepository repo, InstanceOptions instance)
     {

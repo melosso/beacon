@@ -136,7 +136,7 @@ Requests authenticate with an API key as a Bearer token (`Authorization: Bearer 
 Creates consent records and returns signed opt-out tokens.
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/tokens/generate \
+curl -X POST http://localhost:5000/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -165,7 +165,7 @@ GET /u/{token}
 Returns the consent status of a permission. Call before sending email.
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/consent/check \
+curl -X POST http://localhost:5000/api/consent/check \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter"}'
@@ -175,7 +175,7 @@ curl -X POST http://localhost:5000/api/v1/consent/check \
 Sets the consent status of a permission.
 
 ```bash
-curl -X POST http://localhost:5000/api/v1/consent/override \
+curl -X POST http://localhost:5000/api/consent/override \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter", "status": "opted_in"}'
@@ -192,7 +192,7 @@ curl -X DELETE http://localhost:5000/api/admin/buckets/q1-campaign \
 #### Generate Token with Optional Features
 ```bash
 # Supported languages: en (default), de, fr, nl, pl, es, it, pt, ja
-curl -X POST http://localhost:5000/api/v1/tokens/generate \
+curl -X POST http://localhost:5000/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{

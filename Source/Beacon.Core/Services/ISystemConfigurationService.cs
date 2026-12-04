@@ -90,6 +90,9 @@ public sealed class SystemConfig
     [JsonPropertyName("perPermissionEmail")]
     public bool PerPermissionEmail { get; set; } = false;
 
+    [JsonPropertyName("enableUnsubscribeSurveys")]
+    public bool EnableUnsubscribeSurveys { get; set; }
+
     [JsonPropertyName("enableUtmTracking")]
     public bool EnableUtmTracking { get; set; } = false;
 
@@ -149,6 +152,16 @@ public sealed class SystemConfig
 
     [JsonPropertyName("cacheBucketData")]
     public bool CacheBucketData { get; set; } = true;
+
+    // Performance / Database optimization (SQLite)
+    [JsonPropertyName("enableOptimization")]
+    public bool EnableOptimization { get; set; }
+
+    [JsonPropertyName("optimizationCron")]
+    public string OptimizationCron { get; set; } = "0 3 * * 0";
+
+    [JsonPropertyName("optimizationVacuum")]
+    public bool OptimizationVacuum { get; set; } = true;
 
     // Server metadata (read-only, populated by the endpoint, not persisted)
     [JsonPropertyName("version")]

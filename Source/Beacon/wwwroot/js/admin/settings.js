@@ -31,6 +31,7 @@ const settingsDefaults = {
   objectStorage: false,
   enableDoubleOptIn: false,
   enableUtmTracking: false,
+  enableUnsubscribeSurveys: false,
   emailQueueCron: "*/5 * * * *",
   dataPoliciesEnabled: false,
   dataPolicyCron: "0 0 * * *",
@@ -129,13 +130,23 @@ function applyInstanceConstraints() {
     emailGear.disabled = true;
   }
 
-  // Disable double opt-in toggle and gray its card
-  const doiToggle = document.getElementById("setting-enableDoubleOptIn");
-  if (doiToggle) {
-    doiToggle.disabled = true;
-    const card = doiToggle.closest(".settings-item-card");
-    card?.classList.add("is-disabled");
-  }
+  updateDoubleOptInAvailability();
+}
+
+function updateDoubleOptInAvailability() {
+  const instanceDisabled = typeof DISABLE_EMAIL_NOTIFICATIONS !== "undefined" &&
+    DISABLE_EMAIL_NOTIFICATIONS;
+  const provider = appSettings.emailProvider;
+  const blocked = instanceDisabled || !appSettings.emailNotifications ||
+    (provider !== "smtp" && provider !== "resend") ||
+    Boolean(validateEmailConfig(provider, appSettings));
+
+  const toggle = document.getElementById("setting-enableDoubleOptIn");
+  toggle.disabled = blocked;
+  toggle.closest(".settings-item-card")?.classList.toggle("is-disabled", blocked);
+  document.getElementById("setting-doubleOptInHelp").textContent = blocked
+    ? "Requires configured email notifications."
+    : "Ask subscribers to confirm by email.";
 }
 
 async function loadServerSettings() {
@@ -190,9 +201,18 @@ async function loadServerSettings() {
     appSettings.cacheTtlSeconds = res.data.cacheTtlSeconds ?? 300;
     appSettings.cacheConsentRecords = res.data.cacheConsentRecords ?? true;
     appSettings.cacheBucketData = res.data.cacheBucketData ?? true;
+    appSettings.enableOptimization = res.data.enableOptimization ?? false;
+    document.getElementById("setting-enableOptimization").checked =
+      appSettings.enableOptimization;
+    appSettings.optimizationCron = res.data.optimizationCron ?? "0 3 * * 0";
+    appSettings.optimizationVacuum = res.data.optimizationVacuum ?? true;
+    loadOptimizationStatus();
     appSettings.enableDoubleOptIn = res.data.enableDoubleOptIn ?? false;
     document.getElementById("setting-enableDoubleOptIn").checked =
       appSettings.enableDoubleOptIn;
+    updateDoubleOptInAvailability();
+    appSettings.enableUnsubscribeSurveys = res.data.enableUnsubscribeSurveys ?? false;
+    document.getElementById("setting-enableUnsubscribeSurveys").checked = appSettings.enableUnsubscribeSurveys;
     appSettings.enableUtmTracking = res.data.enableUtmTracking ?? false;
     const utmToggle = document.getElementById("setting-enableUtmTracking");
     if (utmToggle) utmToggle.checked = appSettings.enableUtmTracking;
@@ -437,8 +457,12 @@ async function saveCurrentSettings() {
       cacheTtlSeconds: appSettings.cacheTtlSeconds,
       cacheConsentRecords: appSettings.cacheConsentRecords,
       cacheBucketData: appSettings.cacheBucketData,
+      enableOptimization: appSettings.enableOptimization,
+      optimizationCron: appSettings.optimizationCron,
+      optimizationVacuum: appSettings.optimizationVacuum,
       enableDoubleOptIn: appSettings.enableDoubleOptIn,
       enableUtmTracking: appSettings.enableUtmTracking,
+      enableUnsubscribeSurveys: appSettings.enableUnsubscribeSurveys,
       perPermissionEmail: appSettings.perPermissionEmail,
       emailQueueCron: appSettings.emailQueueCron,
       emailQueueRetentionDays: appSettings.emailQueueRetentionDays,
@@ -465,6 +489,7 @@ async function saveCurrentSettings() {
     },
   });
   if (res.ok) {
+    updateDoubleOptInAvailability();
     notify("success", "Settings saved");
   } else {
     await loadServerSettings();
@@ -500,6 +525,21 @@ const DATA_POLICY_CRON_PRESETS = [
   {
     expr: "0 0 1 * *",
     label: "Once a month (1st at 00:00 UTC)",
+  },
+];
+
+const OPTIMIZATION_CRON_PRESETS = [
+  {
+    expr: "0 3 * * *",
+    label: "Once a day (03:00 UTC)",
+  },
+  {
+    expr: "0 3 * * 0",
+    label: "Once a week (Sunday 03:00 UTC)",
+  },
+  {
+    expr: "0 3 1 * *",
+    label: "Once a month (1st at 03:00 UTC)",
   },
 ];
 
@@ -569,6 +609,11 @@ const CRON_FIELDS = {
     dropdown: "dataPolicyCronAutocomplete",
     presets: DATA_POLICY_CRON_PRESETS,
     key: "dataPolicyCron",
+  },
+  "setting-optimizationCron": {
+    dropdown: "optimizationCronAutocomplete",
+    presets: OPTIMIZATION_CRON_PRESETS,
+    key: "optimizationCron",
   },
 };
 let selectedCronIndex = -1;

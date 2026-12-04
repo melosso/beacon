@@ -446,7 +446,7 @@ public sealed class StateMachineTests : IDisposable
             .ToList();
 
         Assert.Contains(bulk, e => e.RoutePattern.RawText == "/api/bucket/{bucket}/records");
-        // The records policy applies the export budget to unpaged reads (Program.cs).
+        // Paged record reads use the records budget (Program.cs).
         Assert.All(bulk, e => Assert.Equal(e.RoutePattern.RawText!.EndsWith("/bucket/{bucket}/records", StringComparison.Ordinal) ? "records" : "export",
             e.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName));
     }
@@ -738,6 +738,36 @@ public class Proxy<T> : DispatchProxy where T : class
 
 public sealed class SqliteMigratorTests
 {
+    [Fact]
+    public async Task DatabaseMigrator_RepairsPreReleaseSurveySchema()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection).Options);
+        db.Database.EnsureCreated();
+        db.Database.ExecuteSqlRaw("DROP TABLE SurveyResponses");
+        db.Database.ExecuteSqlRaw("""
+            CREATE TABLE SurveyResponses (
+                AuditEntryId TEXT NOT NULL PRIMARY KEY REFERENCES ConsentAuditEntries (Id) ON DELETE CASCADE,
+                TokenHash TEXT NOT NULL, OfferedAt TEXT NOT NULL, ReasonId TEXT NULL, Label TEXT NULL, SubmittedAt TEXT NULL)
+            """);
+        db.Database.ExecuteSqlRaw("CREATE UNIQUE INDEX IX_SurveyResponses_TokenHash ON SurveyResponses (TokenHash)");
+        var entry = new ConsentAuditEntry
+        {
+            Id = Guid.NewGuid(), Bucket = "b", EmailHash = new string('a', 64), Permission = "news",
+            OldStatus = ConsentStatus.OptedIn, NewStatus = ConsentStatus.OptedOut, Source = ConsentSource.Url, ChangedAt = DateTime.UtcNow
+        };
+        db.ConsentAuditEntries.Add(entry);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        DatabaseMigrator.Initialize(db);
+        DatabaseMigrator.Initialize(db);
+
+        db.SurveyResponses.Add(new SurveyResponse { AuditEntryId = entry.Id, OfferedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await db.SurveyResponses.CountAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public void Initialize_RestoresMissingColumnAndTable()
     {

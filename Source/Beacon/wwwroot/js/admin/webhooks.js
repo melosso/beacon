@@ -203,9 +203,9 @@ async function loadBucketOptions() {
   const reason = emailDisabled
     ? "Email is turned off on this server (DISABLE_EMAIL_NOTIFICATIONS), so confirmation emails cannot be sent."
     : !appSettings.emailNotifications
-      ? "Email notifications are off. Turn them on under Settings, Integration to send confirmation emails."
+      ? "Email notifications are off. Turn them on under Settings, Email & storage to send confirmation emails."
       : (appSettings.emailProvider ?? "none") === "none"
-        ? "No email provider is set. Choose one under Settings, Integration to send confirmation emails."
+        ? "No email provider is set. Choose one under Settings, Email & storage to send confirmation emails."
         : !appSettings.enableDoubleOptIn
           ? "Double opt-in is off for all buckets. Turn it on under Settings, Modules to set it per bucket."
           : null;
@@ -224,18 +224,93 @@ async function loadBucketOptions() {
     ?.querySelectorAll(":scope > div, .toggle-track")
     .forEach((el) => el.classList.toggle("is-disabled", !globalEnabled));
 
-  if (!globalEnabled) return;
+  const bucket = currentBucket;
+  const result = await apiRequest(
+    `/api/admin/buckets/${encodeURIComponent(bucket)}/options`,
+  );
+  if (currentBucket !== bucket || !result.ok || !result.data) return;
 
-  try {
-    const result = await apiRequest(
-      `/api/admin/buckets/${encodeURIComponent(currentBucket)}/options`,
-    );
-    if (result.ok && result.data) {
-      if (toggle) toggle.checked = result.data.doubleOptIn ?? true;
-      const utmEl = document.getElementById("bucketUtmCampaign");
-      if (utmEl) utmEl.value = result.data.utmCampaign ?? "";
-    }
-  } catch {}
+  if (toggle) toggle.checked = result.data.doubleOptIn ?? true;
+  const utmEl = document.getElementById("bucketUtmCampaign");
+  if (utmEl) utmEl.value = result.data.utmCampaign ?? "";
+  renderBucketSurvey(result.data.surveyReasons ?? [], result.data.surveyBlocker);
+  const { surveyOffered: offered = 0, surveyAnswered: answered = 0 } = result.data;
+  document.getElementById("bucketSurveyRate").textContent = offered
+    ? `${answered} of ${offered} shown surveys answered (${Math.round((answered / offered) * 100)}%).`
+    : "No surveys shown yet.";
+}
+
+let bucketSurveyReasons = [];
+
+const surveyBlockerText = {
+  module_off: "Survey is off. Enable unsubscribe surveys under Settings, Modules.",
+  archived: "Survey is off. Archived buckets do not show it.",
+  too_few_reasons: "Survey is off. Add at least two reasons to show it.",
+};
+
+function renderBucketSurvey(reasons, blocker) {
+  bucketSurveyReasons = reasons;
+  const status = document.getElementById("bucketSurveyStatus");
+  status.hidden = !blocker;
+  status.textContent = surveyBlockerText[blocker] ?? "";
+  const full = reasons.length >= 8;
+  document.getElementById("newBucketSurveyReason").disabled = full;
+  document.getElementById("bucketSurveyAdd").disabled = full;
+  paint(
+    document.getElementById("bucketSurveyReasons"),
+    reasons.length === 0
+      ? html`<p class="list-empty">No reasons.</p>`
+      : html`${reasons.map(
+          (reason) => html`
+        <div class="permission-row">
+          <span class="permission-name">${reason.label}</span>
+          <span class="permission-count">${reason.responses} ${reason.responses === 1 ? "response" : "responses"}</span>
+          <button type="button" class="btn-remove" @click=${() => removeBucketSurveyReason(reason.id)}
+            data-tooltip="Remove" aria-label=${`Remove ${reason.label}`}>&times;</button>
+        </div>`,
+        )}`,
+  );
+}
+
+async function saveBucketSurveyReasons(surveyReasons) {
+  const bucket = currentBucket;
+  const result = await apiRequest(`/api/admin/buckets/${encodeURIComponent(bucket)}/options`, {
+    method: "PUT",
+    body: {
+      doubleOptIn: document.getElementById("bucketDoubleOptIn")?.checked ?? true,
+      utmCampaign: document.getElementById("bucketUtmCampaign")?.value.trim() || null,
+      surveyReasons: surveyReasons.map(({ id, label }) => ({ id, label })),
+    },
+  });
+  if (currentBucket !== bucket) return false;
+  if (!result.ok) {
+    notify("error", "Reasons not saved", result.data?.error);
+    return false;
+  }
+  await loadBucketOptions();
+  return true;
+}
+
+async function addBucketSurveyReason() {
+  const input = document.getElementById("newBucketSurveyReason");
+  const label = input.value.trim();
+  if (!label) {
+    notify("warning", "Reason required", "Enter a reason.");
+    return;
+  }
+  if (bucketSurveyReasons.some((reason) => reason.label.toLowerCase() === label.toLowerCase())) {
+    notify("warning", "Duplicate reason", "The survey already has this reason.");
+    return;
+  }
+  if (await saveBucketSurveyReasons([...bucketSurveyReasons, { id: null, label }])) {
+    input.value = "";
+    input.focus();
+  }
+}
+
+async function removeBucketSurveyReason(id) {
+  if (await saveBucketSurveyReasons(bucketSurveyReasons.filter((reason) => reason.id !== id)))
+    document.getElementById("newBucketSurveyReason").focus();
 }
 
 async function saveBucketUtmCampaign() {

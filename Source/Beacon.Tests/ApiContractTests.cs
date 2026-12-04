@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Runtime.CompilerServices;
 using Beacon.Api;
 using Beacon.Core.Models;
@@ -59,6 +60,8 @@ public class ApiContractTests
         app.Urls.Add("http://127.0.0.1:0");
         await app.StartAsync(ct);
         var document = await app.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>(name).GetOpenApiDocumentAsync(ct);
+        // info.version is the app version: a release bump is no contract change.
+        document.Info.Version = "0.0.0";
         var actual = (await document.SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_2, ct)).ReplaceLineEndings("\n") + "\n";
 
         var path = Path.Combine(SourceDirectory(), $"openapi.{name}.json");
@@ -69,13 +72,8 @@ public class ApiContractTests
     }
 
     [Fact]
-    public void VersionedAndLatestRoutes_AreIdentical()
-    {
-        var routes = EndpointAuthorizationTests.MapAll();
-        var versioned = routes.Where(r => r.Key.Contains(" /api/v1/")).ToDictionary(r => r.Key.Replace("/api/v1/", "/api/"), r => r.Value);
-        Assert.NotEmpty(versioned);
-        Assert.All(versioned, r => Assert.Equal(r.Value, routes[r.Key]));
-    }
+    public void IntegrationRoutes_AreUnversioned() =>
+        Assert.DoesNotContain(EndpointAuthorizationTests.MapAll().Keys, route => Regex.IsMatch(route, @" /api/v\d+/"));
 
     private static string SourceDirectory([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
 }

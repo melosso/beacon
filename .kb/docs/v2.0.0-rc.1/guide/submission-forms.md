@@ -5,11 +5,11 @@ description: "Collect signups from your website with a Beacon submission form"
 
 # Submission forms
 
-A submission form adds an email address to a bucket from a public website. Submission forms require no API key. The form settings define the bucket, the permissions, the allowed websites and the rate limit.
+Use submission forms to collect signups on your public website, with no API key needed. For instance, add a newsletter signup to your site footer. The form settings define the bucket, the permissions, the allowed websites and the rate limit.
 
 ## Set up
 
-Forms are created and configured in the admin panel.
+Create and configure your form in the admin panel:
 
 1. Create a form in the admin panel (Submission forms).
 2. Add the website to **Allowed origins**.
@@ -17,7 +17,7 @@ Forms are created and configured in the admin panel.
 
 ## Embed
 
-The embed code adds the form with the title, fields and styling from the form settings. Use the script or the iframe.
+Paste the embed code into your page, and Beacon renders the form with the title, fields and styling from the form settings. Use the script or the iframe.
 
 ::: code-group
 
@@ -36,7 +36,7 @@ The embed code adds the form with the title, fields and styling from the form se
 
 ## Own form
 
-`POST /api/submission/{id}/subscribe` accepts JSON or a form post.
+Prefer your own markup? Post to `POST /api/submission/{id}/subscribe`, as JSON or as a form post.
 
 ::: code-group
 
@@ -63,7 +63,7 @@ const data = await response.json();
 
 :::
 
-The endpoint accepts the following fields.
+The endpoint accepts these fields:
 
 | Field | Purpose |
 |---|---|
@@ -75,7 +75,7 @@ The endpoint accepts the following fields.
 
 ## Responses
 
-The response format depends on the `Content-Type` of the request.
+The response format follows the `Content-Type` of your request.
 
 | Request | Response |
 |---|---|
@@ -93,4 +93,4 @@ The error redirect appends `?error=<code>`. The codes are the same for JSON and 
 | `not_found` | 404 | The form does not exist or is disabled |
 | `bucket_archived` | 409 | The bucket of the form is archived |
 
-If double opt-in is on: Beacon sends a confirmation email. The permissions are `opted_out` until the recipient confirms.
+Double opt-in on? Beacon sends a confirmation email, and the permissions stay `opted_out` until the recipient confirms.

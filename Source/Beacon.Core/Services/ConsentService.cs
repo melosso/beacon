@@ -47,6 +47,20 @@ public sealed class ConsentService {
         return await FetchConsentStatusAsync(normalizedBucket, emailHash, normalizedPermission);
     }
 
+    /// <summary>Status of each bucket, email and permission, in request order. Runs one query per bucket.</summary>
+    public async Task<ConsentStatus[]> CheckBatchAsync(IReadOnlyList<(string Bucket, string Email, string Permission)> items, CancellationToken ct = default)
+    {
+        var keys = items.Select(i => (Bucket: NormalizeBucket(i.Bucket), EmailHash: _emailHasher.Hash(i.Email), Permission: NormalizePermission(i.Permission))).ToArray();
+        // Reads the database: writes evict the cache, so the database is the source of truth.
+        var stored = new Dictionary<(string, string, string), ConsentStatus>();
+        foreach (var bucket in keys.GroupBy(k => k.Bucket))
+        {
+            foreach (var row in await _repository.GetStatusesAsync(bucket.Key, bucket.Select(k => k.EmailHash).Distinct().ToList(), ct))
+                stored[(bucket.Key, row.EmailHash, row.Permission)] = row.Status;
+        }
+        return keys.Select(k => stored.GetValueOrDefault(k, ConsentStatus.OptedIn)).ToArray();
+    }
+
     private async Task<ConsentStatusBox> FetchConsentStatusBoxAsync(
         string bucket, string emailHash, string permission, CancellationToken ct = default)
     {
@@ -63,7 +77,8 @@ public sealed class ConsentService {
 
     private sealed record ConsentStatusBox(ConsentStatus Status);
 
-    public async Task ProcessOptOutAsync(string bucket, string email, string[] permissions, string token, ConsentSource source, string? customFieldsJson = null, string? actorId = null, string? issuedBy = null)
+    /// <summary>Opts out each permission. Returns the audit entries of permissions whose status changed.</summary>
+    public async Task<IReadOnlyList<ConsentAuditEntry>> ProcessOptOutAsync(string bucket, string email, string[] permissions, string token, ConsentSource source, string? customFieldsJson = null, string? actorId = null, string? issuedBy = null)
     {
         var normalizedBucket = NormalizeBucket(bucket);
         var normalizedEmail = email.Trim().ToLowerInvariant();
@@ -71,6 +86,7 @@ public sealed class ConsentService {
         var encryptedEmail = _encryptor.Encrypt(normalizedEmail);
         var tokenHash = ComputeTokenHash(token);
 
+        var changes = new List<ConsentAuditEntry>();
         foreach (var permission in permissions)
         {
             var normalizedPermission = NormalizePermission(permission);
@@ -88,9 +104,12 @@ public sealed class ConsentService {
                 CustomFields = customFieldsJson
             };
 
-            await _repository.UpsertAsync(record, actorId, issuedBy: issuedBy);
+            if (await _repository.UpsertWithAuditAsync(record, actorId, issuedBy) is { } audit)
+                changes.Add(audit);
             await _cache.RemoveAsync(CacheKeys.Consent(normalizedBucket, emailHash, normalizedPermission));
         }
+
+        return changes;
     }
 
     public async Task OverrideAsync(string bucket, string email, string permission, ConsentStatus status,

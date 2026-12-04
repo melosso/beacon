@@ -13,6 +13,8 @@ public class BeaconDbContext : DbContext
     public DbSet<UsedToken> UsedTokens => Set<UsedToken>();
     public DbSet<WebhookConfig> WebhookConfigs => Set<WebhookConfig>();
     public DbSet<WebhookDeliveryError> WebhookDeliveryErrors => Set<WebhookDeliveryError>();
+    public DbSet<PendingWebhook> PendingWebhooks => Set<PendingWebhook>();
+    public DbSet<SurveyResponse> SurveyResponses => Set<SurveyResponse>();
     public DbSet<SubmissionForm> SubmissionForms => Set<SubmissionForm>();
     public DbSet<ArchivedBucket> ArchivedBuckets => Set<ArchivedBucket>();
     public DbSet<BucketPermission> BucketPermissions => Set<BucketPermission>();
@@ -105,6 +107,14 @@ public class BeaconDbContext : DbContext
             entity.Property(e => e.StackTrace);
 
             entity.HasIndex(e => e.Bucket);
+        });
+
+        modelBuilder.Entity<PendingWebhook>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Bucket).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.WebhookId).HasMaxLength(64).IsRequired();
+            entity.HasIndex(e => e.CreatedAt);
         });
 
         modelBuilder.Entity<ArchivedBucket>(entity =>
@@ -270,6 +280,14 @@ public class BeaconDbContext : DbContext
             entity.ToTable("BucketIdentities");
             entity.HasKey(e => e.Bucket);
             entity.Property(e => e.Bucket).HasMaxLength(100).IsRequired();
+        });
+
+        modelBuilder.Entity<SurveyResponse>(entity =>
+        {
+            entity.HasKey(response => response.AuditEntryId);
+            entity.Property(response => response.Label).HasMaxLength(SurveyReason.MaxLabelLength);
+            entity.HasOne<ConsentAuditEntry>().WithOne().HasForeignKey<SurveyResponse>(response => response.AuditEntryId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<SubmissionForm>(entity =>

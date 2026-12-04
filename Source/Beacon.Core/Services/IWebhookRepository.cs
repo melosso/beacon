@@ -14,4 +14,7 @@ public interface IWebhookRepository
     Task DeleteErrorAsync(Guid id);
     Task ClearErrorsAsync(string bucket);
     Task PruneErrorsAsync(int retentionDays = 14);
+    Task AddPendingAsync(PendingWebhook pending);
+    Task DeletePendingAsync(Guid id);
+    Task<List<PendingWebhook>> GetPendingAsync(DateTime createdBefore);
 }

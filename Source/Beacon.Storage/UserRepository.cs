@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using Beacon.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -88,14 +90,33 @@ public sealed class UserRepository {
         }
     }
 
-    public async Task UpdateRoleAsync(Guid id, string role)
+    /// <summary>Sets the role. Returns false if the change removes the last enabled admin or conflicts with a concurrent change.</summary>
+    public Task<bool> TryUpdateRoleAsync(Guid id, string role) =>
+        KeepAdminAsync(id, removesAdmin: role != "admin", users => users.ExecuteUpdateAsync(set => set
+            .SetProperty(u => u.Role, role)
+            .SetProperty(u => u.UpdatedAt, DateTime.UtcNow)));
+
+    /// <summary>Deletes the user. Returns false if the user is the last enabled admin or the delete conflicts with a concurrent change.</summary>
+    public Task<bool> TryDeleteAsync(Guid id) =>
+        KeepAdminAsync(id, removesAdmin: true, users => users.ExecuteDeleteAsync());
+
+    // Serializable: two admins demoting or deleting each other at once leave one admin.
+    private async Task<bool> KeepAdminAsync(Guid id, bool removesAdmin, Func<IQueryable<User>, Task<int>> change)
     {
-        var user = await _context.Users.FindAsync(id);
-        if (user != null)
+        try
         {
-            user.Role = role;
-            user.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync();
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var target = _context.Users.Where(u => u.Id == id);
+            if (removesAdmin && await target.AnyAsync(u => u.Role == "admin" && u.IsEnabled)
+                && !await _context.Users.AnyAsync(u => u.Id != id && u.Role == "admin" && u.IsEnabled))
+                return false;
+            await change(target);
+            await tx.CommitAsync();
+            return true;
+        }
+        catch (DbException)
+        {
+            return false;
         }
     }
 
@@ -109,15 +130,6 @@ public sealed class UserRepository {
         }
     }
 
-    public async Task DeleteAsync(Guid id)
-    {
-        var user = await _context.Users.FindAsync(id);
-        if (user != null)
-        {
-            _context.Users.Remove(user);
-            await _context.SaveChangesAsync();
-        }
-    }
 
     public async Task<int> CountAsync()
     {

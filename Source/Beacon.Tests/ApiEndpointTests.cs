@@ -63,7 +63,6 @@ public sealed class BeaconApp : WebApplicationFactory<Program>
 [Collection(nameof(BeaconAppCollection))]
 public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
 {
-    private static readonly string[] Prefixes = ["/api/v1", "/api"];
     private readonly HttpClient _client = app.Client();
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -76,9 +75,9 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>(Ct));
     }
 
-    private async Task<string> CheckAsync(string prefix, string bucket, string email, string permission = "newsletter")
+    private async Task<string> CheckAsync(string bucket, string email, string permission = "newsletter")
     {
-        var (status, body) = await PostAsync($"{prefix}/consent/check", new { bucket, email, permission });
+        var (status, body) = await PostAsync("/api/consent/check", new { bucket, email, permission });
         Assert.Equal(HttpStatusCode.OK, status);
         return body.GetProperty("status").GetString()!;
     }
@@ -100,21 +99,18 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     [InlineData("GET", "/bucket/crm/records")]
     [InlineData("GET", "/buckets")]
     [InlineData("QUERY", "/consent/check")]
-    public async Task IntegrationRoutes_RequireApiKeyInEveryVersion(string method, string route)
+    public async Task IntegrationRoutes_RequireApiKey(string method, string route)
     {
         using var anonymous = app.Client(authenticated: false);
-        foreach (var prefix in Prefixes)
-        {
-            using var request = new HttpRequestMessage(new HttpMethod(method), prefix + route) { Content = method is "POST" or "QUERY" ? JsonContent.Create(new { }) : null };
-            using var response = await anonymous.SendAsync(request, Ct);
-            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-            Assert.Equal("unauthorized", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")[0].GetProperty("code").GetString());
-        }
+        using var request = new HttpRequestMessage(new HttpMethod(method), "/api" + route) { Content = method is "POST" or "QUERY" ? JsonContent.Create(new { }) : null };
+        using var response = await anonymous.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("unauthorized", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")[0].GetProperty("code").GetString());
     }
 
     [Theory]
     [InlineData("/api/consent/check/batch")]
-    [InlineData("/api/v1/consent/override/batch")]
+    [InlineData("/api/consent/override/batch")]
     public async Task BatchRoutes_RequireApiKey(string path)
     {
         using var anonymous = app.Client(authenticated: false);
@@ -123,20 +119,19 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
-    public async Task Override_SetsStatusThatCheckReturnsInEveryVersion()
+    public async Task Override_SetsStatusThatCheckReturns()
     {
         var bucket = Bucket();
         var email = Email();
-        Assert.Equal("opted_in", await CheckAsync("/api", bucket, email));
+        Assert.Equal("opted_in", await CheckAsync(bucket, email));
 
         var legacy = await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "OptedOut" });
         Assert.Equal(HttpStatusCode.OK, legacy.Status);
-        foreach (var prefix in Prefixes)
-            Assert.Equal("opted_out", await CheckAsync(prefix, bucket, email.ToUpperInvariant()));
+        Assert.Equal("opted_out", await CheckAsync(bucket, email.ToUpperInvariant()));
 
-        var canonical = await PostAsync("/api/v1/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
+        var canonical = await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
         Assert.Equal(HttpStatusCode.OK, canonical.Status);
-        Assert.Equal("opted_in", await CheckAsync("/api/v1", bucket, email));
+        Assert.Equal("opted_in", await CheckAsync(bucket, email));
     }
 
     [Fact]
@@ -154,7 +149,7 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         AssertError(HttpStatusCode.BadRequest, "invalid_custom_fields", await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in", customFields = tooManyFields }));
         AssertError(HttpStatusCode.BadRequest, "invalid_custom_fields", await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in", customFields = new Dictionary<string, string> { ["k"] = new('v', 1001) } }));
 
-        Assert.Equal("opted_in", await CheckAsync("/api", bucket, email));
+        Assert.Equal("opted_in", await CheckAsync(bucket, email));
     }
 
     [Fact]
@@ -162,7 +157,7 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     {
         var bucket = Bucket();
         var email = Email();
-        var invalid = await PostAsync("/api/v1/consent/override/batch", new
+        var invalid = await PostAsync("/api/consent/override/batch", new
         {
             items = new object[]
             {
@@ -172,7 +167,7 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         });
 
         AssertError(HttpStatusCode.BadRequest, "invalid_email", invalid, index: 1);
-        Assert.Equal("opted_in", await CheckAsync("/api", bucket, email));
+        Assert.Equal("opted_in", await CheckAsync(bucket, email));
     }
 
     [Fact]
@@ -194,8 +189,8 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal(HttpStatusCode.OK, result.Status);
         Assert.True(result.Body.GetProperty("success").GetBoolean());
         Assert.Equal(3, result.Body.GetProperty("updatedConsents").GetInt32());
-        Assert.Equal("opted_in", await CheckAsync("/api", bucket, a));
-        Assert.Equal("opted_out", await CheckAsync("/api", bucket, b));
+        Assert.Equal("opted_in", await CheckAsync(bucket, a));
+        Assert.Equal("opted_out", await CheckAsync(bucket, b));
     }
 
     [Fact]
@@ -212,9 +207,9 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     {
         var bucket = Bucket();
         var email = Email();
-        await PostAsync("/api/v1/consent/override", new { bucket, email, permission = "newsletter", status = "opted_out" });
+        await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_out" });
 
-        using var single = new HttpRequestMessage(new HttpMethod("QUERY"), "/api/v1/consent/check") { Content = JsonContent.Create(new { bucket, email, permission = "newsletter" }) };
+        using var single = new HttpRequestMessage(new HttpMethod("QUERY"), "/api/consent/check") { Content = JsonContent.Create(new { bucket, email, permission = "newsletter" }) };
         using var singleResponse = await _client.SendAsync(single, Ct);
         Assert.Equal(HttpStatusCode.OK, singleResponse.StatusCode);
         Assert.Equal("opted_out", (await singleResponse.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("status").GetString());
@@ -230,37 +225,39 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         var bucket = Bucket().ToLowerInvariant();
         await PostAsync("/api/consent/override", new { bucket, email = Email(), permission = "newsletter", status = "opted_in" });
 
-        foreach (var prefix in Prefixes)
-        {
-            var body = await _client.GetFromJsonAsync<JsonElement>($"{prefix}/buckets", Ct);
-            var match = body.GetProperty("buckets").EnumerateArray().Single(b => b.GetProperty("name").GetString() == bucket);
-            Assert.Equal(["newsletter"], match.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
-            Assert.Equal(1, match.GetProperty("totalRecords").GetInt32());
-            Assert.Equal(match.GetProperty("totalConsents").GetInt32() - match.GetProperty("optedInConsents").GetInt32(), match.GetProperty("optedOutConsents").GetInt32());
-            Assert.False(match.GetProperty("isArchived").GetBoolean());
-        }
+        var body = await _client.GetFromJsonAsync<JsonElement>("/api/buckets", Ct);
+        var match = body.GetProperty("buckets").EnumerateArray().Single(b => b.GetProperty("name").GetString() == bucket);
+        Assert.Equal(["newsletter"], match.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(1, match.GetProperty("totalRecords").GetInt32());
+        Assert.Equal(match.GetProperty("totalConsents").GetInt32() - match.GetProperty("optedInConsents").GetInt32(), match.GetProperty("optedOutConsents").GetInt32());
+        Assert.False(match.GetProperty("isArchived").GetBoolean());
     }
 
     [Fact]
     public async Task CheckBatch_ReturnsResultsInRequestOrder()
     {
         var bucket = Bucket();
+        var other = Bucket();
         var optedOut = Email();
         var unknown = Email();
         await PostAsync("/api/consent/override", new { bucket, email = optedOut, permission = "newsletter", status = "opted_out" });
+        await PostAsync("/api/consent/override", new { bucket = other, email = optedOut, permission = "offers", status = "opted_out" });
 
-        var result = await PostAsync("/api/v1/consent/check/batch", new
+        var result = await PostAsync("/api/consent/check/batch", new
         {
             items = new object[]
             {
                 new { bucket, email = unknown, permission = "newsletter" },
-                new { bucket, email = optedOut, permission = "newsletter" }
+                new { bucket, email = optedOut, permission = "newsletter" },
+                new { bucket, email = optedOut, permission = "offers" },
+                new { bucket = other, email = optedOut.ToUpperInvariant(), permission = "offers" },
+                new { bucket = other, email = optedOut, permission = "newsletter" }
             }
         });
 
         Assert.Equal(HttpStatusCode.OK, result.Status);
-        var statuses = result.Body.GetProperty("results").EnumerateArray().Select(r => (r.GetProperty("email").GetString(), r.GetProperty("status").GetString())).ToList();
-        Assert.Equal([(unknown, "opted_in"), (optedOut, "opted_out")], statuses);
+        var statuses = result.Body.GetProperty("results").EnumerateArray().Select(r => r.GetProperty("status").GetString()).ToList();
+        Assert.Equal(["opted_in", "opted_out", "opted_in", "opted_out", "opted_in"], statuses);
         AssertError(HttpStatusCode.BadRequest, "invalid_permission", await PostAsync("/api/consent/check/batch", new { items = new[] { new { bucket, email = unknown, permission = "" } } }), index: 0);
     }
 
@@ -269,14 +266,14 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     {
         var bucket = Bucket();
         var email = Email();
-        var result = await PostAsync("/api/v1/tokens/generate", new[] { new { bucket, email, permissions = new Dictionary<string, bool> { ["newsletter"] = true }, skipConfirmationEmail = true } });
+        var result = await PostAsync("/api/tokens/generate", new[] { new { bucket, email, permissions = new Dictionary<string, bool> { ["newsletter"] = true }, skipConfirmationEmail = true } });
 
         Assert.Equal(HttpStatusCode.OK, result.Status);
         var token = result.Body.GetProperty("tokens")[0].GetProperty("token").GetString();
         using var page = await _client.GetAsync($"/u/{token}", Ct);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("opted_in", await CheckAsync("/api", bucket, email));
+        Assert.Equal("opted_in", await CheckAsync(bucket, email));
     }
 
     [Fact]
@@ -291,16 +288,19 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
-    public async Task Records_ReturnsDecryptedContactsUnpagedAndPaged()
+    public async Task Records_ReturnsDecryptedContactsInPages()
     {
         var bucket = Bucket();
         var emails = Enumerable.Range(0, 3).Select(_ => Email()).ToList();
         foreach (var email in emails)
             await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_out", name = "Ann", customFields = new Dictionary<string, string> { ["source"] = "crm" } });
 
-        using var all = await _client.GetAsync($"/api/v1/bucket/{bucket}/records", Ct);
+        using var all = await _client.GetAsync($"/api/bucket/{bucket}/records", Ct);
         var body = await all.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.Equal(3, body.GetProperty("totalRecords").GetInt32());
+        // No limit: one page of the default size, without a record count.
+        Assert.Equal(3, body.GetProperty("records").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("next").ValueKind);
+        Assert.False(body.TryGetProperty("totalRecords", out _));
         Assert.All(body.GetProperty("records").EnumerateArray(), r =>
         {
             Assert.Contains(r.GetProperty("email").GetString(), emails);
@@ -313,7 +313,7 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         string? after = null;
         do
         {
-            using var response = await _client.GetAsync($"/api/v1/bucket/{bucket}/records?limit=2{(after is null ? "" : $"&after={after}")}", Ct);
+            using var response = await _client.GetAsync($"/api/bucket/{bucket}/records?limit=2{(after is null ? "" : $"&after={after}")}", Ct);
             var page = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
             seen.AddRange(page.GetProperty("records").EnumerateArray().Select(r => r.GetProperty("email").GetString()!));
             after = page.GetProperty("next").GetString();
@@ -341,7 +341,7 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         using var archive = await _client.PostAsync($"/api/admin/buckets/{bucket}/archive", null, Ct);
         Assert.True(archive.IsSuccessStatusCode, $"archive returned {(int)archive.StatusCode}");
 
-        AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/v1/consent/override", new { bucket, email, permission = "newsletter", status = "opted_out" }));
+        AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_out" }));
         AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/consent/override/batch", new { items = new[] { new { bucket, email, permission = "newsletter", status = "opted_out" } } }), index: 0);
         AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/tokens/generate", new[] { new { bucket, email, permissions = new Dictionary<string, bool> { ["newsletter"] = false } } }), index: 0);
     }
@@ -353,15 +353,15 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.Equal("invalid_request", (await malformed.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")[0].GetProperty("code").GetString());
 
-        using var wrongType = await _client.PostAsync("/api/v1/consent/check", new StringContent("x", Encoding.UTF8, "text/plain"), Ct);
+        using var wrongType = await _client.PostAsync("/api/consent/check", new StringContent("x", Encoding.UTF8, "text/plain"), Ct);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, wrongType.StatusCode);
         Assert.Equal("unsupported_media_type", (await wrongType.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")[0].GetProperty("code").GetString());
 
-        using var wrongMethod = await _client.GetAsync("/api/v1/consent/check", Ct);
+        using var wrongMethod = await _client.GetAsync("/api/consent/check", Ct);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, wrongMethod.StatusCode);
         Assert.Equal("method_not_allowed", (await wrongMethod.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")[0].GetProperty("code").GetString());
 
-        using var unknown = await _client.GetAsync("/api/v1/nope", Ct);
+        using var unknown = await _client.GetAsync("/api/nope", Ct);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal("not_found", (await unknown.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors")[0].GetProperty("code").GetString());
     }
@@ -406,15 +406,14 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     [Fact]
     public async Task OpenApiDocument_IsServed()
     {
-        const string version = "v1";
         using var anonymous = app.Client(authenticated: false);
-        var document = await anonymous.GetFromJsonAsync<JsonElement>($"/openapi/{version}.json", Ct);
+        var document = await anonymous.GetFromJsonAsync<JsonElement>("/openapi/v1.json", Ct);
         Assert.Equal("3.2.0", document.GetProperty("openapi").GetString());
-        Assert.Equal(version, document.GetProperty("info").GetProperty("version").GetString());
+        Assert.Matches(@"^\d+\.\d+\.\d+", document.GetProperty("info").GetProperty("version").GetString());
         var paths = document.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToList();
-        Assert.Contains($"/api/{version}/consent/check", paths);
-        Assert.Contains($"/api/{version}/consent/override/batch", paths);
-        Assert.Contains($"/api/{version}/consent/check/batch", paths);
+        Assert.Contains("/api/consent/check", paths);
+        Assert.Contains("/api/consent/override/batch", paths);
+        Assert.Contains("/api/consent/check/batch", paths);
         Assert.DoesNotContain(paths, p => p.StartsWith("/api/admin", StringComparison.Ordinal));
     }
 }
@@ -423,14 +422,15 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
 public sealed class ApiRateLimitTests(BeaconApp app) : IClassFixture<BeaconApp>
 {
     [Fact]
-    public async Task UnpagedRecords_ExceedingExportBudget_Returns429WithRetryAfter()
+    public async Task Records_ExceedingRecordsBudget_Returns429WithRetryAfter()
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = app.Client();
         HttpResponseMessage? limited = null;
-        for (var i = 0; i < 12 && limited is null; i++)
+        // Records budget: 120 requests per minute (Program.cs).
+        for (var i = 0; i < 122 && limited is null; i++)
         {
-            var response = await client.GetAsync("/api/v1/bucket/crm/records", ct);
+            var response = await client.GetAsync("/api/bucket/crm/records", ct);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) limited = response;
             else response.Dispose();
         }

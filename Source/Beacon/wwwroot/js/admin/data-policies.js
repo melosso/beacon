@@ -54,6 +54,7 @@ async function loadAudit() {
   if (auditFilterEmail && auditFilterType === "email")
     params.set("emailSearch", auditFilterEmail);
   if (auditFilterActor) params.set("actor", auditFilterActor);
+  if (auditFilterKind) params.set("type", auditFilterKind);
   params.set("page", auditCurrentPage);
   params.set("size", auditPageSize);
 
@@ -61,15 +62,18 @@ async function loadAudit() {
   if (auditFilterBucket) urlParams.bucket = auditFilterBucket;
   if (auditFilterIdentity) urlParams.identity = auditFilterIdentity;
   if (auditFilterActor) urlParams.actor = auditFilterActor;
+  if (auditFilterKind) urlParams.type = auditFilterKind;
   if (auditCurrentPage > 1) urlParams.page = auditCurrentPage;
   updateUrl(urlParams);
 
   renderAuditHeader();
+  const typeFilter = document.getElementById("auditTypeFilter");
+  if (typeFilter) typeFilter.value = auditFilterKind ?? "";
 
   const tbody = document.getElementById("auditBody");
   paint(
     tbody,
-    html`<tr><td class="table-empty" colspan="8">Loading…</td></tr>`,
+    html`<tr><td class="table-empty" colspan="9">Loading…</td></tr>`,
   );
 
   const res = await apiRequest(`/api/admin/audit?${params}`);
@@ -77,20 +81,20 @@ async function loadAudit() {
   if (!res.ok) {
     paint(
       tbody,
-      html`<tr><td class="table-empty" colspan="8">Failed to load audit log.</td></tr>`,
+      html`<tr><td class="table-empty" colspan="9">Failed to load audit log.</td></tr>`,
     );
     return;
   }
 
   auditTotalRecords = res.data.total;
   const msg =
-    auditFilterBucket || auditFilterIdentity || auditFilterEmail
+    auditFilterBucket || auditFilterIdentity || auditFilterEmail || auditFilterKind
       ? "No audit entries match the filter."
       : "No audit entries.";
   paint(
     tbody,
     res.data.records.length === 0
-      ? html`<tr><td class="table-empty" colspan="8">${msg}</td></tr>`
+      ? html`<tr><td class="table-empty" colspan="9">${msg}</td></tr>`
       : html`${res.data.records.map(renderAuditRow)}`,
   );
   updateAuditPagination();
@@ -103,6 +107,7 @@ function renderAuditHeader() {
     thead,
     html`
     <th>Timestamp</th>
+    <th>Type</th>
     <th>${searchColumn({
       label: "Email or ID",
       title: "Filter by identity",
@@ -274,12 +279,30 @@ function auditStatusChip(status) {
   return html`<span class="status-chip ${cls}">${label}</span>`;
 }
 
+function setAuditTypeFilter(kind) {
+  auditFilterKind = kind || null;
+  auditCurrentPage = 1;
+  loadAudit();
+}
+
+function auditChange(e) {
+  if (e.kind === "Feedback")
+    return html`<span class="audit-survey" data-tooltip=${`Answer to the survey after the ${e.permission} opt-out`}>Reason: ${e.survey?.reason ?? "—"}</span>`;
+  if (e.source === "Erasure" && e.oldStatus === e.newStatus)
+    return html`<span class="status-chip">Personal data removed</span>`;
+  return html`${auditStatusChip(e.oldStatus)} <svg class="audit-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M5 12h14M12 5l7 7-7 7"/></svg> ${auditStatusChip(e.newStatus)}${
+    e.survey && !e.survey.submittedAt
+      ? html`<span class="cell-sub" data-tooltip=${`Survey shown ${formatDate(e.survey.offeredAt)}`}>Survey not answered</span>`
+      : nothing}`;
+}
+
 function renderAuditRow(e) {
   const sourceLabel =
     { Url: "User", Api: "API", Admin: "Administrator", AdminLink: "Admin via link", Erasure: "Erasure" }[e.source] || e.source;
   return html`
     <tr>
       <td>${formatDate(e.changedAt)}</td>
+      <td class="nowrap">${e.kind === "Feedback" ? "Feedback" : "Consent change"}</td>
       <td>
         <span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
           ${
@@ -292,7 +315,7 @@ function renderAuditRow(e) {
       </td>
       <td><span class="bucket-name cursor-pointer" @click=${() => showAuditForBucket(e.bucket)}>${e.bucket}</span></td>
       <td>${e.permission}</td>
-      <td class="nowrap">${e.source === "Erasure" && e.oldStatus === e.newStatus ? html`<span class="status-chip">Personal data removed</span>` : html`${auditStatusChip(e.oldStatus)} <svg class="audit-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M5 12h14M12 5l7 7-7 7"/></svg> ${auditStatusChip(e.newStatus)}`}</td>
+      <td class="nowrap">${auditChange(e)}</td>
       <td>${sourceLabel}${e.issuedBy && e.source !== "AdminLink" ? html`<span class="cell-sub">Link from ${e.issuedBy}</span>` : nothing}</td>
       <td>${e.actorId ? html`<span class=${/^WF-[0-9A-F]{8}$/.test(e.actorId) ? "mono nowrap" : ""}>${e.actorId}</span>` : html`<span class="muted">—</span>`}</td>
       <td><div class="row-actions">
@@ -349,6 +372,7 @@ function auditIdentityDblClick(hash) {
 function showAuditForBucket(bucket) {
   auditFilterBucket = bucket;
   auditFilterActor = null;
+  auditFilterKind = null;
   auditFilterIdentity = null;
   auditCurrentPage = 1;
   showView("audit");
@@ -357,6 +381,7 @@ function showAuditForBucket(bucket) {
 function showAuditForIdentity(hash) {
   auditFilterBucket = null;
   auditFilterActor = null;
+  auditFilterKind = null;
   auditFilterIdentity = hash;
   auditCurrentPage = 1;
   showView("audit");
@@ -365,6 +390,7 @@ function showAuditForIdentity(hash) {
 function showAuditForBucketAndIdentity(bucket, hash) {
   auditFilterBucket = bucket;
   auditFilterActor = null;
+  auditFilterKind = null;
   auditFilterIdentity = hash;
   auditCurrentPage = 1;
   showView("audit");
@@ -373,6 +399,7 @@ function showAuditForBucketAndIdentity(bucket, hash) {
 function clearAuditFilter() {
   auditFilterBucket = null;
   auditFilterActor = null;
+  auditFilterKind = null;
   auditFilterIdentity = null;
   auditCurrentPage = 1;
   loadAudit();

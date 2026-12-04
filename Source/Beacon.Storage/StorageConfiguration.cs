@@ -10,7 +10,7 @@ public static class StorageConfiguration
         string provider,
         string connectionString)
     {
-        services.AddDbContext<BeaconDbContext>(options =>
+        services.AddDbContextPool<BeaconDbContext>(options =>
         {
             switch (provider.ToLowerInvariant())
             {
@@ -35,6 +35,7 @@ public static class StorageConfiguration
         services.AddScoped<ApiKeyRepository>();
         services.AddScoped<EmailQueueRepository>();
         services.AddScoped<BucketOptionsRepository>();
+        services.AddScoped<SurveyRepository>();
         services.AddScoped<EmailSenderService>();
 
         services.AddSingleton<EmailDispatchTrigger>();
@@ -44,6 +45,8 @@ public static class StorageConfiguration
         services.AddScoped<WorkflowTaskRepository>();
         services.AddScoped<DataPolicyService>();
         services.AddHostedService<DataPolicyWorker>();
+        services.AddSingleton<DatabaseOptimizer>();
+        services.AddHostedService<DatabaseOptimizationWorker>();
         
         services.AddHostedService<ConsentAuditBackfillService>();
 

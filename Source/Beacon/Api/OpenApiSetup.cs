@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Beacon.Core.Models;
@@ -10,23 +11,10 @@ using Microsoft.OpenApi;
 
 namespace Beacon.Api;
 
-/// <summary>URL versions of the integration API. <c>/api</c> serves the latest version.</summary>
-internal static class ApiVersion
+/// <summary>OpenAPI conventions for the integration API under <c>/api</c>.</summary>
+internal static class ApiConventions
 {
-    internal const int Latest = 1;
-
-    /// <summary>OpenAPI document names, one per version: <c>/openapi/v1.json</c>, <c>/openapi/v2.json</c>.</summary>
-    internal static IEnumerable<string> Documents => Enumerable.Range(1, Latest).Select(v => $"v{v}");
-
-    /// <summary>Maps the routes of <paramref name="map"/> under <c>/api/v{n}</c> per version and under <c>/api</c> for the latest version.</summary>
-    internal static void MapVersioned(this IEndpointRouteBuilder routes, Action<RouteGroupBuilder, int> map)
-    {
-        for (var version = 1; version <= Latest; version++)
-            map(routes.MapGroup($"/api/v{version}").WithGroupName($"v{version}"), version);
-        map(routes.MapGroup("/api").ExcludeFromDescription(), Latest);
-    }
-
-    // Route names must be unique across versions; the operation id must stay stable for generated clients.
+    // Generated clients use the operation id as the method name: keep it stable.
     internal static TBuilder WithOperationId<TBuilder>(this TBuilder builder, string operationId) where TBuilder : IEndpointConventionBuilder =>
         builder.AddOpenApiOperationTransformer((operation, _, _) =>
         {
@@ -67,22 +55,19 @@ internal static class OpenApiSetup
 {
     internal static IServiceCollection AddBeaconOpenApi(this IServiceCollection services)
     {
-        foreach (var name in ApiVersion.Documents)
+        return services.AddOpenApi(options =>
         {
-            services.AddOpenApi(name, options =>
-            {
-                options.AddDocumentTransformer(DescribeDocument);
-                options.AddOperationTransformer(DescribeOperationAsync);
-                options.AddSchemaTransformer(DescribeSchema);
-            });
-        }
-        return services;
+            options.AddDocumentTransformer(DescribeDocument);
+            options.AddOperationTransformer(DescribeOperationAsync);
+            options.AddSchemaTransformer(DescribeSchema);
+        });
     }
 
     private static async Task DescribeDocument(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
         document.Info.Title = "API Reference";
-        document.Info.Version = context.DocumentName;
+        document.Info.Version = typeof(OpenApiSetup).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "0.0.0";
         document.Info.Contact = new OpenApiContact { Name = "Beacon", Url = new Uri("https://github.com/melosso/beacon") };
         document.Info.License = new OpenApiLicense { Name = "EUPL-1.2", Identifier = "EUPL-1.2" };
         document.Info.Description = "Centralize email consent across every sending platform. Easily check or update granular permissions by category, and give users direct preference links to manage their own subscriptions.";

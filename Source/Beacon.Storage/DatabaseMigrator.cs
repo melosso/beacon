@@ -14,6 +14,8 @@ public static class DatabaseMigrator
             return;
         }
 
+        // Readers proceed during writes. Persists in the database file; in-memory databases ignore it.
+        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
         MigrateConsentRecords(db);
         MigrateWebhookConfigs(db);
         MigrateWebhookDeliveryErrors(db);
@@ -113,6 +115,20 @@ public static class DatabaseMigrator
             AddColumnIfMissing(db, "WebhookDeliveryErrors", "AttemptCount", "INTEGER NOT NULL DEFAULT 0");
             AddColumnIfMissing(db, "WebhookDeliveryErrors", "StackTrace", "TEXT");
         }
+
+        if (!TableExists(db, "PendingWebhooks"))
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE PendingWebhooks (
+                    Id TEXT NOT NULL PRIMARY KEY,
+                    Bucket TEXT NOT NULL,
+                    EncryptedBody TEXT NULL,
+                    WebhookId TEXT NOT NULL,
+                    CreatedAt TEXT NOT NULL
+                )
+                """);
+            db.Database.ExecuteSqlRaw("CREATE INDEX IX_PendingWebhooks_CreatedAt ON PendingWebhooks (CreatedAt)");
+        }
     }
 
     private static void MigrateArchivedBuckets(BeaconDbContext db)
@@ -200,6 +216,7 @@ public static class DatabaseMigrator
         }
 
         AddColumnIfMissing(db, "BucketOptions", "UtmCampaign", "TEXT NULL");
+        AddColumnIfMissing(db, "BucketOptions", "SurveyConfig", "TEXT NULL");
     }
 
     private static void MigrateUsers(BeaconDbContext db)
@@ -328,6 +345,28 @@ public static class DatabaseMigrator
 
         AddColumnIfMissing(db, "ConsentAuditEntries", "CustomFields", "TEXT NULL");
         AddColumnIfMissing(db, "ConsentAuditEntries", "IssuedBy", "TEXT NULL");
+        AddColumnIfMissing(db, "ConsentAuditEntries", "Kind", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(db, "ConsentAuditEntries", "ParentId", "TEXT NULL");
+
+        // Pre-release survey schema: a required TokenHash column fails every offer insert.
+        if (GetColumns(db, "SurveyResponses").Contains("TokenHash"))
+        {
+            db.Database.ExecuteSqlRaw("DROP INDEX IF EXISTS IX_SurveyResponses_TokenHash");
+            db.Database.ExecuteSqlRaw("ALTER TABLE SurveyResponses DROP COLUMN TokenHash");
+        }
+
+        if (!TableExists(db, "SurveyResponses"))
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE SurveyResponses (
+                    AuditEntryId TEXT NOT NULL PRIMARY KEY REFERENCES ConsentAuditEntries (Id) ON DELETE CASCADE,
+                    OfferedAt TEXT NOT NULL,
+                    ReasonId TEXT NULL,
+                    Label TEXT NULL,
+                    SubmittedAt TEXT NULL
+                )
+                """);
+        }
     }
 
     private static void MigrateSubmissionForms(BeaconDbContext db)

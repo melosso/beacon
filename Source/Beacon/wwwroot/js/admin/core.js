@@ -10,7 +10,8 @@ let auditCurrentPage = 1,
   auditTotalRecords = 0;
 let auditFilterBucket = null,
   auditFilterIdentity = null,
-  auditFilterActor = null;
+  auditFilterActor = null,
+  auditFilterKind = null;
 let _auditClickTimer = null;
 let currentBucketArchived = false;
 let currentPage = 1;
@@ -270,6 +271,7 @@ function restoreViewFromUrl() {
     auditFilterBucket = params.get("bucket") || null;
     auditFilterIdentity = params.get("identity") || null;
     auditFilterActor = params.get("actor") || null;
+    auditFilterKind = params.get("type") || null;
     auditCurrentPage = parseInt(params.get("page") || "1");
     showView("audit", false);
   } else {
