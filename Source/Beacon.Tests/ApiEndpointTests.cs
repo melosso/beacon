@@ -27,6 +27,7 @@ public sealed class BeaconApp : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ENCRYPTION_KEY", Convert.ToBase64String(Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray()));
         Environment.SetEnvironmentVariable("PEPPER", Convert.ToBase64String(Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray()));
         Environment.SetEnvironmentVariable("ADMIN_API_KEY", ApiKey);
+        Environment.SetEnvironmentVariable("PUBLIC_URL", "https://beacon-api.example.com");
         Environment.SetEnvironmentVariable("DATABASE_PROVIDER", "sqlite");
         Environment.SetEnvironmentVariable("CONNECTION_STRING", $"Data Source={Path.Combine(_directory, "beacon.db")}");
         Environment.SetEnvironmentVariable("API_PORT", FreePort().ToString());

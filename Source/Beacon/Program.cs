@@ -125,7 +125,19 @@ try
             Log.Fatal("Generate each key with: openssl rand -base64 32");
             return 1;
         }
+
+        // A request-derived link base is set by the client's Host header.
+        if (resolvedPublicUrl is null)
+        {
+            Log.Fatal("Startup aborted. Set PUBLIC_URL or API_HOSTS: email links require a fixed base URL.");
+            return 1;
+        }
     }
+
+    // Host-based routing defines every valid host. Reject other hosts before a handler reads Request.Host.
+    if (hostOptions.UseHostBasedRouting && builder.Configuration["AllowedHosts"] is null or "*")
+        builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
+            o.AllowedHosts = [.. hostOptions.ApiHosts, .. hostOptions.AdminHosts, "localhost", "127.0.0.1", "[::1]"]);
     else
     {
         if (IsInsecureDefault(signingKey) || IsInsecureDefault(encryptionKey) ||
