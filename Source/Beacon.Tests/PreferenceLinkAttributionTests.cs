@@ -82,7 +82,7 @@ public sealed partial class PreferenceLinkAttributionTests : IAsyncLifetime
         Assert.Contains(handshake.Headers.GetValues("Set-Cookie"), c => c.StartsWith("beacon_assist=", StringComparison.Ordinal));
 
         var adminPage = await adminBrowser.GetStringAsync(handshake.Headers.Location, TestContext.Current.CancellationToken);
-        Assert.Contains("You're viewing this as an admin. Any changes you make will be logged under your anna account.", adminPage);
+        Assert.Contains("You're viewing this as an admin. Any changes you make will be logged under your anna account. This link is valid for 1 day.", adminPage);
         await OptOutAsync(adminBrowser, adminToken, adminPage);
 
         // Same secret in a pasted URL: a different browser with no cookie.

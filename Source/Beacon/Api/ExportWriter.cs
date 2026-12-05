@@ -136,7 +136,7 @@ internal static partial class ExportWriter
         _ => value.ToString() ?? ""
     };
 
-    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z_][A-Za-z0-9_-]*$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_-]*\z")]
     private static partial System.Text.RegularExpressions.Regex PlainKey();
 
     private sealed class Utf8StringWriter : StringWriter

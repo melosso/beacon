@@ -13,8 +13,9 @@
       <span class="status-badge archived select-none" id="archivedBadge" hidden
         >Archived</span
       >
-      <span class="status-badge select-none" id="bucketBrandBadge" data-tooltip="Personalisation used">Default</span
-        >
+      <span class="status-badge select-none" id="bucketBrandBadge" data-tooltip="Applies your brand styling and personalization">Default</span>
+      <span class="status-badge select-none" id="bucketWebhookBadge" data-tooltip="Syncs consent updates to your external tools" hidden>Webhook</span>
+      <span class="status-badge select-none" id="bucketSurveyBadge" data-tooltip="Collects feedback when users opt out" hidden>Survey</span>
     </div>
     <div class="bucket-actions">
       <span id="webhookErrorsContainer">
@@ -132,13 +133,13 @@
 
 <!-- Bucket Record Export Modal -->
 <dialog
-  class="modal-backdrop"
+  class="modal-backdrop sheet"
   id="bucketExportModal"
   aria-labelledby="bucketExportModalTitle"
   data-self
   data-click="closeBucketExportModal"
 >
-  <div class="modal modal--lg">
+  <div class="modal">
     <div class="modal-header">
       <h3 id="bucketExportModalTitle" class="select-none">Export records</h3>
       <button
@@ -215,7 +216,7 @@
         </div>
       </div>
 
-      <div class="toggle-row toggle-row--plain">
+      <div class="toggle-row toggle-row--plain" id="exportUtmRow">
         <div class="font-medium">UTM parameters</div>
         <label class="switch">
           <input
@@ -265,9 +266,6 @@
     </div>
 
     <div class="modal-actions">
-      <button class="btn btn-outline" data-click="closeBucketExportModal">
-        Cancel
-      </button>
       <button
         class="btn btn-primary"
         id="bucketExportConfirmBtn"

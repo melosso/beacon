@@ -33,6 +33,7 @@ public static class AdminEndpoints
 
     internal const int MaxBatchItems = 1000;
     internal const int MaxExpiryDays = 3650;
+    internal const int PreferenceLinkExpiryDays = 1;
     internal const int MaxPageSize = 1000;
     internal const int DefaultPageSize = 100;
 
@@ -1002,7 +1003,7 @@ public static class AdminEndpoints
             normalizedBucket,
             encryptor.Decrypt(encryptedEmail),
             permissions,
-            new Beacon.Tokens.GenerateTokenRequest { ExpiryDays = 1, Language = language },
+            new Beacon.Tokens.GenerateTokenRequest { ExpiryDays = PreferenceLinkExpiryDays, Language = language },
             actor,
             assistHash);
         return Results.Ok(new { token, assist });
@@ -2288,6 +2289,17 @@ public static class AdminEndpoints
     private sealed record BucketOptionsRequest(bool DoubleOptIn, string? UtmCampaign = null,
         SurveyReasonInput?[]? SurveyReasons = null);
 
+    // Empty when UTM tracking is off: the preference page does not record the parameters.
+    internal static string UtmQuery(bool enabled, string? campaign, string? source, string? medium)
+    {
+        if (!enabled) return string.Empty;
+        var parts = new[] { ("utm_campaign", campaign), ("utm_source", source), ("utm_medium", medium) }
+            .Where(p => !string.IsNullOrWhiteSpace(p.Item2))
+            .Select(p => $"{p.Item1}={Uri.EscapeDataString(p.Item2!)}")
+            .ToArray();
+        return parts.Length > 0 ? "?" + string.Join("&", parts) : string.Empty;
+    }
+
     private static async Task<IResult> ExportBucketTokens(
         string bucket,
         [FromBody] ExportBucketTokensRequest request,
@@ -2295,6 +2307,7 @@ public static class AdminEndpoints
         [FromServices] TokenGenerator generator,
         [FromServices] Encryptor encryptor,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
+        [FromServices] ISystemConfigurationService configService,
         [FromServices] HostRoutingOptions routingOptions,
         HttpContext context,
         CancellationToken ct)
@@ -2306,14 +2319,7 @@ public static class AdminEndpoints
             ? instanceOptions.PublicUrl.TrimEnd('/')
             : $"{context.Request.Scheme}://{context.Request.Host.Host}:{routingOptions.ApiPort}";
 
-        var utmParts = new List<string>(3);
-        if (!string.IsNullOrWhiteSpace(request.UtmCampaign))
-            utmParts.Add($"utm_campaign={Uri.EscapeDataString(request.UtmCampaign)}");
-        if (!string.IsNullOrWhiteSpace(request.UtmSource))
-            utmParts.Add($"utm_source={Uri.EscapeDataString(request.UtmSource)}");
-        if (!string.IsNullOrWhiteSpace(request.UtmMedium))
-            utmParts.Add($"utm_medium={Uri.EscapeDataString(request.UtmMedium)}");
-        var qs = utmParts.Count > 0 ? "?" + string.Join("&", utmParts) : string.Empty;
+        var qs = UtmQuery(configService.Get().EnableUtmTracking, request.UtmCampaign, request.UtmSource, request.UtmMedium);
 
         var tokenOptions = new Tokens.GenerateTokenRequest
         {
@@ -2437,6 +2443,7 @@ public static class AdminEndpoints
         [FromServices] Encryptor encryptor,
         [FromServices] TokenGenerator generator,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
+        [FromServices] ISystemConfigurationService configService,
         [FromServices] HostRoutingOptions routingOptions,
         [FromServices] IAuthorizationService authorization,
         HttpContext context,
@@ -2501,14 +2508,7 @@ public static class AdminEndpoints
                 ? instanceOptions.PublicUrl.TrimEnd('/')
                 : $"{context.Request.Scheme}://{context.Request.Host.Host}:{routingOptions.ApiPort}";
 
-            var utmParts = new List<string>(3);
-            if (!string.IsNullOrWhiteSpace(request.UtmCampaign))
-                utmParts.Add($"utm_campaign={Uri.EscapeDataString(request.UtmCampaign)}");
-            if (!string.IsNullOrWhiteSpace(request.UtmSource))
-                utmParts.Add($"utm_source={Uri.EscapeDataString(request.UtmSource)}");
-            if (!string.IsNullOrWhiteSpace(request.UtmMedium))
-                utmParts.Add($"utm_medium={Uri.EscapeDataString(request.UtmMedium)}");
-            var qs = utmParts.Count > 0 ? "?" + string.Join("&", utmParts) : string.Empty;
+            var qs = UtmQuery(configService.Get().EnableUtmTracking, request.UtmCampaign, request.UtmSource, request.UtmMedium);
 
             var tokenOpts = new Tokens.GenerateTokenRequest
             {
@@ -2957,6 +2957,14 @@ public static class AdminEndpoints
         return null;
     }
 
+    private static readonly Dictionary<string, string> LogoExtensions = new()
+    {
+        ["image/png"] = ".png",
+        ["image/jpeg"] = ".jpg",
+        ["image/webp"] = ".webp",
+        ["image/gif"] = ".gif",
+    };
+
     private static async Task<IResult> UploadLogo(
         HttpContext context,
         [FromServices] ISystemConfigurationService configService,
@@ -2981,13 +2989,14 @@ public static class AdminEndpoints
             if (file.Length > maxBytes)
                 return Results.BadRequest(new { error = "File exceeds 2 MB limit." });
 
-            if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                return Results.BadRequest(new { error = "Only image files are accepted." });
+            // Raster formats: object storage serves files from its own origin, where an SVG runs script.
+            var contentType = file.ContentType.ToLowerInvariant();
+            if (!LogoExtensions.TryGetValue(contentType, out var ext))
+                return Results.BadRequest(new { error = "Upload failed. Use a PNG, JPEG, WebP or GIF image." });
 
-            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             var key = $"logos/{Guid.NewGuid():N}{ext}";
             using var stream = file.OpenReadStream();
-            var url = await objectStorage.UploadAsync(key, stream, file.ContentType);
+            var url = await objectStorage.UploadAsync(key, stream, contentType);
             return Results.Ok(new { type = "objectStorage", url });
         }
 

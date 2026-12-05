@@ -125,6 +125,13 @@ try
             Log.Fatal("Generate each key with: openssl rand -base64 32");
             return 1;
         }
+
+        // A request-derived link base is set by the client's Host header.
+        if (resolvedPublicUrl is null)
+        {
+            Log.Fatal("Startup aborted. Set PUBLIC_URL or API_HOSTS: email links require a fixed base URL.");
+            return 1;
+        }
     }
     else
     {
@@ -135,6 +142,11 @@ try
         }
     }
 
+    // Host-based routing defines every valid host. Reject other hosts before a handler reads Request.Host.
+    if (hostOptions.UseHostBasedRouting && builder.Configuration["AllowedHosts"] is null or "*")
+        builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
+            o.AllowedHosts = [.. hostOptions.ApiHosts, .. hostOptions.AdminHosts, "localhost", "127.0.0.1", "[::1]"]);
+
     // Encryption at rest is a production concern; in Development it only dirties the working tree.
     if (!builder.Environment.IsDevelopment())
         ConfigurationEncryptor.PersistEncrypted(
@@ -142,6 +154,8 @@ try
 
     var normalizedSigningKey = NormalizeKey(signingKey, 32);
     JwtAuthHandler.UseInstanceCookieName(Convert.FromBase64String(normalizedSigningKey), !builder.Environment.IsDevelopment());
+    // Session JWTs get their own key: consent links sign with the raw key, and an HMAC must not verify in both formats.
+    var sessionSigningKey = System.Security.Cryptography.HMACSHA256.HashData(Convert.FromBase64String(normalizedSigningKey), "beacon-session"u8);
     var normalizedEncryptionKey = NormalizeKey(encryptionKey, 32);
 
     builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(o =>
@@ -311,7 +325,7 @@ try
         })
         .AddJwtAuth(options =>
         {
-            options.SigningKey = Convert.FromBase64String(normalizedSigningKey);
+            options.SigningKey = sessionSigningKey;
             options.UserAuthentication = userAuthentication;
         })
         .AddPolicyScheme("CompositeScheme", "API Key or JWT", options =>
@@ -580,8 +594,7 @@ try
         }
     }).ExcludeFromDescription();
 
-    // Resolve the JWT signing key bytes once for reuse in route handlers below
-    var jwtSigningKeyBytes = Convert.FromBase64String(normalizedSigningKey);
+    var jwtSigningKeyBytes = sessionSigningKey;
 
     var webRoot = app.Environment.WebRootPath;
     app.MapGet("/robots.txt", () => Results.File(Path.Combine(webRoot, "robots.txt"), "text/plain"))

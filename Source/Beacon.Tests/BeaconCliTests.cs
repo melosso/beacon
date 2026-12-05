@@ -58,6 +58,24 @@ public sealed class BeaconCliTests : IDisposable
     }
 
     [Fact]
+    public async Task Accounts_UnlockReleasesSignInLock()
+    {
+        await RunWithInput("correct-horse-battery", "accounts", "create", "alice");
+        var lockout = new Beacon.Security.LoginLockout();
+        for (var i = 0; i < 10; i++)
+            lockout.RecordFailure("user:alice");
+        var created = (await _db.Users.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).UpdatedAt;
+        Assert.True(lockout.IsLocked("user:alice", out _, created));
+
+        Assert.Equal(0, (await Run("accounts", "unlock", "alice")).Code);
+        Assert.Equal(1, (await Run("accounts", "unlock", "nobody")).Code);
+
+        var unlocked = (await _db.Users.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).UpdatedAt;
+        Assert.False(lockout.IsLocked("user:alice", out _, unlocked));
+        Assert.False(lockout.IsLocked("user:alice", out _));
+    }
+
+    [Fact]
     public async Task Accounts_PasswordAndKeyRotation()
     {
         await RunWithInput("correct-horse-battery", "accounts", "create", "alice");

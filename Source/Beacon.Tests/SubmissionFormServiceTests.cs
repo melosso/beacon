@@ -255,6 +255,33 @@ public class SubmissionFormServiceTests
     }
 
     [Fact]
+    public async Task SubscribeAsync_KeepsOptOut_MovesItToPendingUnderDoubleOptIn()
+    {
+        var consentRepo = new InMemoryConsentRepository();
+        var emailHasher = new EmailHasher(TestPepper);
+        var encryptor = new Encryptor(TestEncryptionKey);
+        var consentService = new ConsentService(consentRepo, new NullBeaconCacheService(), new Beacon.Tests.Fakes.StubSystemConfigurationService(), emailHasher, encryptor);
+        var formRepo = new InMemorySubmissionFormRepository();
+        var service = new SubmissionFormService(formRepo, consentService, consentRepo, new InMemoryWebhookService(), encryptor, emailHasher);
+
+        var form = CreateTestForm();
+        form.Id = Guid.NewGuid();
+        form.Bucket = "test-bucket";
+        form.Permission = "newsletter, alerts";
+        await formRepo.CreateAsync(form);
+        await consentService.OverrideAsync("test-bucket", "user@example.com", "newsletter", ConsentStatus.OptedOut);
+
+        await service.SubscribeAsync(form, "user@example.com");
+
+        Assert.Equal(ConsentStatus.OptedOut, await consentService.CheckAsync("test-bucket", "user@example.com", "newsletter"));
+        Assert.Equal(ConsentStatus.OptedIn, await consentService.CheckAsync("test-bucket", "user@example.com", "alerts"));
+
+        await service.SubscribeAsync(form, "user@example.com", status: ConsentStatus.PendingConfirmation);
+
+        Assert.Equal(ConsentStatus.PendingConfirmation, await consentService.CheckAsync("test-bucket", "user@example.com", "newsletter"));
+    }
+
+    [Fact]
     public async Task SubscribeAsync_IncrementsSubmissionCount()
     {
         var formRepo = new InMemorySubmissionFormRepository();
@@ -334,35 +361,6 @@ public class SubmissionFormServiceTests
 
         Assert.Single(webhookService.TriggeredWebhooks);
         Assert.Equal(form.Bucket.ToLowerInvariant(), webhookService.TriggeredWebhooks[0].Bucket);
-    }
-
-    [Fact]
-    public async Task SubscribeAsync_ReOptsInAfterOptOut()
-    {
-        var consentRepo = new InMemoryConsentRepository();
-        var emailHasher = new EmailHasher(TestPepper);
-        var encryptor = new Encryptor(TestEncryptionKey);
-        var consentService = new ConsentService(consentRepo, new NullBeaconCacheService(), new Beacon.Tests.Fakes.StubSystemConfigurationService(), emailHasher, encryptor);
-        var formRepo = new InMemorySubmissionFormRepository();
-        var webhookService = new InMemoryWebhookService();
-        var service = new SubmissionFormService(formRepo, consentService, consentRepo, webhookService, encryptor, emailHasher);
-
-        var form = CreateTestForm();
-        form.Id = Guid.NewGuid();
-        form.Bucket = "test-bucket";
-        form.Permission = "newsletter";
-        await formRepo.CreateAsync(form);
-
-        // First, opt out
-        await consentService.ProcessOptOutAsync("test-bucket", "user@example.com", ["newsletter"], "token123", ConsentSource.Url);
-        var statusBefore = await consentService.CheckAsync("test-bucket", "user@example.com", "newsletter");
-        Assert.Equal(ConsentStatus.OptedOut, statusBefore);
-
-        // Re-submit via form, user is explicitly opting in again
-        await service.SubscribeAsync(form, "user@example.com");
-
-        var statusAfter = await consentService.CheckAsync("test-bucket", "user@example.com", "newsletter");
-        Assert.Equal(ConsentStatus.OptedIn, statusAfter);
     }
 
     [Fact]

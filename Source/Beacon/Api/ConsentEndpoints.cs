@@ -684,7 +684,7 @@ public static class ConsentEndpoints
         var lang = Beacon.Localization.FormLocalization.Normalize(language);
         var assistHtml = assistedBy is null
             ? ""
-            : $"""<p class="assist" role="status">You're viewing this as an admin. Any changes you make will be logged under your {WebUtility.HtmlEncode(assistedBy)} account.</p>""";
+            : $"""<p class="assist" role="status">You're viewing this as an admin. Any changes you make will be logged under your {WebUtility.HtmlEncode(assistedBy)} account. This link is valid for {AdminEndpoints.PreferenceLinkExpiryDays} day{(AdminEndpoints.PreferenceLinkExpiryDays == 1 ? "" : "s")}.</p>""";
         var t = GetConsentPageStrings(lang);
 
         var title = brand?.PageTitle is { Length: > 0 } pt ? pt : t.Title;

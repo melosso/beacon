@@ -233,7 +233,7 @@ public static class UserEndpoints
             error = "Username must be 3-100 characters.";
             return false;
         }
-        if (!System.Text.RegularExpressions.Regex.IsMatch(username, @"^[a-zA-Z0-9\-_\.@]+$"))
+        if (!System.Text.RegularExpressions.Regex.IsMatch(username, @"^[a-zA-Z0-9\-_\.@]+\z"))
         {
             error = "Username may only contain letters, numbers, hyphens, underscores, dots, and @ signs.";
             return false;

@@ -100,6 +100,11 @@ public sealed class SubmissionFormService {
 
         foreach (var permission in permissions)
         {
+            // A public form cannot reverse an opt-out. Double opt-in sets it to pending confirmation.
+            if (status == ConsentStatus.OptedIn
+                && await _consentService.CheckAsync(normalizedBucket, normalizedEmail, permission) == ConsentStatus.OptedOut)
+                continue;
+
             await _consentService.OverrideAsync(
                 normalizedBucket,
                 normalizedEmail,

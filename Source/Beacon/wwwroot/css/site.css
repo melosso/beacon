@@ -952,8 +952,14 @@ h1 {
 
 .bucket-actions {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-1);
   align-items: center;
+}
+.bucket-actions .btn-square {
+  border-color: transparent;
+}
+.bucket-actions:has(.btn-square) > .btn {
+  margin-left: var(--space-2);
 }
 
 .btn-square.has-errors {
