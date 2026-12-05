@@ -179,6 +179,14 @@ public class InputValidatorTests
     }
 
     [Fact]
+    public void TrailingNewline_IsRejected()
+    {
+        Assert.False(InputValidator.ValidateBucket("news\n").IsValid);
+        Assert.False(InputValidator.ValidateEmailHash(new string('a', 63) + "\n").IsValid);
+        Assert.Equal("", InputValidator.SanitizeCssColor("#fff\n", ""));
+    }
+
+    [Fact]
     public void ValidateBucket_Null_ReturnsFail()
     {
         var result = InputValidator.ValidateBucket(null);

@@ -427,7 +427,7 @@ public static partial class OidcEndpoints
     internal static string RedirectUri(HttpContext context, string slug) =>
         $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}{FlowBase}/{slug}/callback";
 
-    [GeneratedRegex("^[a-z0-9-]{1,32}$")]
+    [GeneratedRegex(@"^[a-z0-9-]{1,32}\z")]
     private static partial Regex SlugPattern();
 
     [GeneratedRegex("[^a-zA-Z0-9._-]")]

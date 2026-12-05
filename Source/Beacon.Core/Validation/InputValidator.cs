@@ -271,13 +271,14 @@ public static partial class InputValidator
         return ValidationResult.Ok();
     }
 
-    [GeneratedRegex("^[a-fA-F0-9]{64}$")]
+    [GeneratedRegex(@"^[a-fA-F0-9]{64}\z")]
     private static partial Regex EmailHashPattern();
 
-    [GeneratedRegex(NamePattern)]
+    // NamePattern with \z: $ also matches before a trailing newline. NamePattern stays ECMAScript for OpenAPI.
+    [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9_-]*\z")]
     private static partial Regex BucketPattern();
 
-    [GeneratedRegex(NamePattern)]
+    [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9_-]*\z")]
     private static partial Regex PermissionPattern();
 
     /// <summary>
@@ -315,16 +316,16 @@ public static partial class InputValidator
             ? value
             : fallback;
 
-    [GeneratedRegex(@"^#[0-9a-fA-F]{3,8}$")]
+    [GeneratedRegex(@"^#[0-9a-fA-F]{3,8}\z")]
     private static partial Regex HexColorPattern();
 
-    [GeneratedRegex(@"^rgba?\(\s*[\d\s,.%]+\s*\)$")]
+    [GeneratedRegex(@"^rgba?\(\s*[\d\s,.%]+\s*\)\z")]
     private static partial Regex RgbFunctionPattern();
 
-    [GeneratedRegex(@"^\d+(\.\d+)?(px|rem|em|%)$")]
+    [GeneratedRegex(@"^\d+(\.\d+)?(px|rem|em|%)\z")]
     private static partial Regex BorderRadiusPattern();
 
-    [GeneratedRegex(@"^[A-Za-z0-9 ]{1,40}$")]
+    [GeneratedRegex(@"^[A-Za-z0-9 ]{1,40}\z")]
     private static partial Regex FontFamilyPattern();
 }
 
