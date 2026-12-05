@@ -127,12 +127,6 @@ public class HostRoutingMiddleware
             return true;
         }
 
-        // Localhost/loopback - allow everything (development)
-        if (IsLocalhost(host))
-        {
-            return true;
-        }
-
         // Unknown host - fall back to port-based validation
         // This allows direct access via internal hostnames (e.g. Docker service names)
         // while still enforcing port-based separation for admin/api paths
@@ -176,14 +170,6 @@ public class HostRoutingMiddleware
 
         // Any other port in port-based mode - allow everything (handles single-port dev scenarios)
         return true;
-    }
-
-    private static bool IsLocalhost(string host)
-    {
-        return host == "localhost" ||
-               host == "127.0.0.1" ||
-               host == "::1" ||
-               host.EndsWith(".localhost");
     }
 }
 
