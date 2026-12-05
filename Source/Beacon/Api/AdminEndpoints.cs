@@ -2957,6 +2957,14 @@ public static class AdminEndpoints
         return null;
     }
 
+    private static readonly Dictionary<string, string> LogoExtensions = new()
+    {
+        ["image/png"] = ".png",
+        ["image/jpeg"] = ".jpg",
+        ["image/webp"] = ".webp",
+        ["image/gif"] = ".gif",
+    };
+
     private static async Task<IResult> UploadLogo(
         HttpContext context,
         [FromServices] ISystemConfigurationService configService,
@@ -2981,13 +2989,14 @@ public static class AdminEndpoints
             if (file.Length > maxBytes)
                 return Results.BadRequest(new { error = "File exceeds 2 MB limit." });
 
-            if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                return Results.BadRequest(new { error = "Only image files are accepted." });
+            // Raster formats: object storage serves files from its own origin, where an SVG runs script.
+            var contentType = file.ContentType.ToLowerInvariant();
+            if (!LogoExtensions.TryGetValue(contentType, out var ext))
+                return Results.BadRequest(new { error = "Upload failed. Use a PNG, JPEG, WebP or GIF image." });
 
-            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             var key = $"logos/{Guid.NewGuid():N}{ext}";
             using var stream = file.OpenReadStream();
-            var url = await objectStorage.UploadAsync(key, stream, file.ContentType);
+            var url = await objectStorage.UploadAsync(key, stream, contentType);
             return Results.Ok(new { type = "objectStorage", url });
         }
 
