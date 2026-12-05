@@ -108,5 +108,13 @@
   },
   "socialLinks": [
     { "icon": "github", "url": "https://github.com/melosso/beacon", "title": "GitHub" }
-  ]
+  ],
+  "pageControls": {
+    "downloadMarkdown": true,
+    "subscribeRss": false,
+    "editLink": {
+      "label": "Edit on GitHub",
+      "icon": "github"
+    }
+  }
 }
