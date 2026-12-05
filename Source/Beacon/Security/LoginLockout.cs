@@ -17,14 +17,15 @@ public sealed class LoginLockout
 
     public LoginLockout(TimeProvider? timeProvider = null) => _time = timeProvider ?? TimeProvider.System;
 
-    public bool IsLocked(string key, out TimeSpan retryAfter)
+    /// <summary>Whether <paramref name="key"/> is locked. A lock whose first failure precedes <paramref name="clearedAt"/> is released.</summary>
+    public bool IsLocked(string key, out TimeSpan retryAfter, DateTime? clearedAt = null)
     {
         retryAfter = TimeSpan.Zero;
         if (!_attempts.TryGetValue(key, out var a) || a.LockedUntilUtc is not { } until)
             return false;
 
         var now = _time.GetUtcNow().UtcDateTime;
-        if (now >= until)
+        if (now >= until || a.FirstFailureUtc < clearedAt)
         {
             _attempts.TryRemove(key, out _);
             return false;

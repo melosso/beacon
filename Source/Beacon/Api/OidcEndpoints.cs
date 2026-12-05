@@ -213,7 +213,7 @@ public static partial class OidcEndpoints
     private static IResult? ConfirmPassword(User user, string? password, LoginLockout lockout)
     {
         var key = $"link:{user.Id}";
-        if (lockout.IsLocked(key, out _))
+        if (lockout.IsLocked(key, out _, user.UpdatedAt))
             return Results.Json(new { error = "Too many attempts. Wait a minute and retry." }, statusCode: 429);
         if (string.IsNullOrEmpty(password) || !PasswordHasher.VerifyPassword(password, user.PasswordHash, user.Salt))
         {

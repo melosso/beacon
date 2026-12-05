@@ -58,6 +58,7 @@ public static class BeaconCli
             ["accounts", "enable", var user] => await cli.SetEnabledAsync(user, true),
             ["accounts", "disable", var user] => await cli.SetEnabledAsync(user, false),
             ["accounts", "delete", var user] => await cli.DeleteAccountAsync(user),
+            ["accounts", "unlock", var user] => await cli.UnlockAccountAsync(user),
             ["accounts", "apikey", var user] => await cli.RotateAccountKeyAsync(user),
             ["accounts", "providers"] => await cli.ListProvidersAsync(),
             ["accounts", "providers", "enable", var slug] => await cli.SetProviderAsync(slug, true),
@@ -109,6 +110,7 @@ public static class BeaconCli
         output.WriteLine($"  {me} accounts create <username> [admin|user]");
         output.WriteLine($"  {me} accounts password <username>");
         output.WriteLine($"  {me} accounts promote|demote|enable|disable|delete <username>");
+        output.WriteLine($"  {me} accounts unlock <username>");
         output.WriteLine($"  {me} accounts apikey <username>");
         output.WriteLine($"  {me} accounts providers");
         output.WriteLine($"  {me} accounts providers enable|disable|delete <key>");
@@ -227,6 +229,15 @@ public static class BeaconCli
             user.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
             return Done($"{user.Username} is now {state}.");
+        }
+
+        // The running server releases a sign-in lock that started before UpdatedAt.
+        public async Task<int> UnlockAccountAsync(string username)
+        {
+            if (await FindAsync(username) is not { } user) return 1;
+            user.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Done($"{user.Username} is unlocked.");
         }
 
         public async Task<int> DeleteAccountAsync(string username)

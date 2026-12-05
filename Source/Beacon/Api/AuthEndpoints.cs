@@ -49,7 +49,10 @@ public static class AuthEndpoints
             ? $"user:{request.Username}"
             : $"ip:{httpContext.Connection.RemoteIpAddress}";
 
-        if (lockout.IsLocked(lockKey, out var retryAfter))
+        // `accounts unlock` and other account changes set UpdatedAt: a lock older than that is released.
+        if (lockout.IsLocked(lockKey, out var retryAfter)
+            && (userRepo is null || string.IsNullOrEmpty(request.Username)
+                || lockout.IsLocked(lockKey, out retryAfter, (await userRepo.FindByUsernameAsync(request.Username))?.UpdatedAt)))
         {
             httpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
             return Results.Json(
@@ -158,9 +161,6 @@ public static class AuthEndpoints
         return Granted("admin", "admin", adminKey: true);
     }
 
-    internal static async Task<IResult> Refresh(
-        HttpContext httpContext,
-        IWebHostEnvironment env,
     private static readonly (string Hash, string Salt) DummyPassword = PasswordHasher.HashPassword(Guid.NewGuid().ToString());
 
     // Unknown and disabled accounts run the same hash: response time must not reveal which usernames exist.
@@ -170,6 +170,9 @@ public static class AuthEndpoints
         return valid && user is { IsEnabled: true };
     }
 
+    internal static async Task<IResult> Refresh(
+        HttpContext httpContext,
+        IWebHostEnvironment env,
         IOptionsMonitor<JwtAuthOptions> jwtOptions,
         TokenUsageRepository tokenUsage)
     {

@@ -16,6 +16,7 @@ The Beacon binary runs management commands in place of the web server. Commands 
 | `accounts enable\|disable <username>` | Allows or blocks sign-in |
 | `accounts delete <username>` | Deletes the account |
 | `accounts apikey <username>` | Replaces the account API key. Prints the new key once |
+| `accounts unlock <username>` | Releases the sign-in lock set after 10 failed attempts. `password` and `enable` also release it |
 | `accounts providers` | Returns single sign-on providers |
 | `accounts providers enable\|disable\|delete <key>` | Changes a provider. Delete unlinks its accounts |
 | `apikeys list` | Returns API keys with state, permissions and last use |
