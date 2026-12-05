@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
+using Beacon.Core.Models;
 using Beacon.Core.Security;
 using Beacon.Core.Services;
 using Beacon.Security;
@@ -82,8 +84,7 @@ public static class AuthEndpoints
                 return Results.Json(new { error = "User authentication not configured." }, statusCode: 500);
 
             var user = await userRepo.FindByUsernameAsync(request.Username);
-            if (user == null || !user.IsEnabled ||
-                !PasswordHasher.VerifyPassword(request.Password, user.PasswordHash, user.Salt))
+            if (!VerifyPassword(user, request.Password))
                 return Denied();
 
             await userRepo.SetLastLoginAsync(user.Id);
@@ -121,8 +122,7 @@ public static class AuthEndpoints
             if (!string.IsNullOrEmpty(request.Username) && !string.IsNullOrEmpty(request.Password))
             {
                 var user = await userRepo.FindByUsernameAsync(request.Username);
-                if (user != null && user.IsEnabled &&
-                    PasswordHasher.VerifyPassword(request.Password, user.PasswordHash, user.Salt))
+                if (VerifyPassword(user, request.Password))
                 {
                     await userRepo.SetLastLoginAsync(user.Id);
                     return Granted(user.Username, user.Role);
@@ -161,6 +161,15 @@ public static class AuthEndpoints
     internal static async Task<IResult> Refresh(
         HttpContext httpContext,
         IWebHostEnvironment env,
+    private static readonly (string Hash, string Salt) DummyPassword = PasswordHasher.HashPassword(Guid.NewGuid().ToString());
+
+    // Unknown and disabled accounts run the same hash: response time must not reveal which usernames exist.
+    private static bool VerifyPassword([NotNullWhen(true)] User? user, string password)
+    {
+        var valid = PasswordHasher.VerifyPassword(password, user?.PasswordHash ?? DummyPassword.Hash, user?.Salt ?? DummyPassword.Salt);
+        return valid && user is { IsEnabled: true };
+    }
+
         IOptionsMonitor<JwtAuthOptions> jwtOptions,
         TokenUsageRepository tokenUsage)
     {
