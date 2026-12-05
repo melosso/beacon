@@ -7,8 +7,8 @@
     "items": [
       { "text": "Latest", "link": "/" },
       {
-        "text": "v2.0.0-rc.1",
-        "link": "/v2.0.0-rc.1/",
+        "text": "v2.0.0-rc",
+        "link": "/v2.0.0-rc/",
         "sidebar": {
           "/guide/": [
             {

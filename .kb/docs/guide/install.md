@@ -16,7 +16,7 @@ Beacon is distributed as a container image, as Linux packages, and as Linux, mac
   Release archive as a Windows service.
 :::
 
-Beacon requires four keys: `SIGNING_KEY`, `ENCRYPTION_KEY`, `PEPPER` and `ADMIN_API_KEY`. The `.env` file contains the keys. Outside Development, Beacon also requires `PUBLIC_URL` or `API_HOSTS`: [Configuration](/guide/configuration#host-based-routing).
+Beacon requires four keys (`SIGNING_KEY`, `ENCRYPTION_KEY`, `PEPPER`, `ADMIN_API_KEY`) and a `PUBLIC_URL`. Store them in a `.env` file.
 
 :::warning
 `ADMIN_API_KEY` grants full access to the API and the admin panel. Store the key in a secret store.
