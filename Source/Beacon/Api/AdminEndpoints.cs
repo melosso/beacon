@@ -33,6 +33,7 @@ public static class AdminEndpoints
 
     internal const int MaxBatchItems = 1000;
     internal const int MaxExpiryDays = 3650;
+    internal const int PreferenceLinkExpiryDays = 1;
     internal const int MaxPageSize = 1000;
     internal const int DefaultPageSize = 100;
 
@@ -1002,7 +1003,7 @@ public static class AdminEndpoints
             normalizedBucket,
             encryptor.Decrypt(encryptedEmail),
             permissions,
-            new Beacon.Tokens.GenerateTokenRequest { ExpiryDays = 1, Language = language },
+            new Beacon.Tokens.GenerateTokenRequest { ExpiryDays = PreferenceLinkExpiryDays, Language = language },
             actor,
             assistHash);
         return Results.Ok(new { token, assist });
