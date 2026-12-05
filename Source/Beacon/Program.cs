@@ -154,6 +154,8 @@ try
 
     var normalizedSigningKey = NormalizeKey(signingKey, 32);
     JwtAuthHandler.UseInstanceCookieName(Convert.FromBase64String(normalizedSigningKey), !builder.Environment.IsDevelopment());
+    // Session JWTs get their own key: consent links sign with the raw key, and an HMAC must not verify in both formats.
+    var sessionSigningKey = System.Security.Cryptography.HMACSHA256.HashData(Convert.FromBase64String(normalizedSigningKey), "beacon-session"u8);
     var normalizedEncryptionKey = NormalizeKey(encryptionKey, 32);
 
     builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(o =>
@@ -323,7 +325,7 @@ try
         })
         .AddJwtAuth(options =>
         {
-            options.SigningKey = Convert.FromBase64String(normalizedSigningKey);
+            options.SigningKey = sessionSigningKey;
             options.UserAuthentication = userAuthentication;
         })
         .AddPolicyScheme("CompositeScheme", "API Key or JWT", options =>
@@ -592,8 +594,7 @@ try
         }
     }).ExcludeFromDescription();
 
-    // Resolve the JWT signing key bytes once for reuse in route handlers below
-    var jwtSigningKeyBytes = Convert.FromBase64String(normalizedSigningKey);
+    var jwtSigningKeyBytes = sessionSigningKey;
 
     var webRoot = app.Environment.WebRootPath;
     app.MapGet("/robots.txt", () => Results.File(Path.Combine(webRoot, "robots.txt"), "text/plain"))
