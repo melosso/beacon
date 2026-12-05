@@ -2289,6 +2289,17 @@ public static class AdminEndpoints
     private sealed record BucketOptionsRequest(bool DoubleOptIn, string? UtmCampaign = null,
         SurveyReasonInput?[]? SurveyReasons = null);
 
+    // Empty when UTM tracking is off: the preference page does not record the parameters.
+    internal static string UtmQuery(bool enabled, string? campaign, string? source, string? medium)
+    {
+        if (!enabled) return string.Empty;
+        var parts = new[] { ("utm_campaign", campaign), ("utm_source", source), ("utm_medium", medium) }
+            .Where(p => !string.IsNullOrWhiteSpace(p.Item2))
+            .Select(p => $"{p.Item1}={Uri.EscapeDataString(p.Item2!)}")
+            .ToArray();
+        return parts.Length > 0 ? "?" + string.Join("&", parts) : string.Empty;
+    }
+
     private static async Task<IResult> ExportBucketTokens(
         string bucket,
         [FromBody] ExportBucketTokensRequest request,
@@ -2296,6 +2307,7 @@ public static class AdminEndpoints
         [FromServices] TokenGenerator generator,
         [FromServices] Encryptor encryptor,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
+        [FromServices] ISystemConfigurationService configService,
         [FromServices] HostRoutingOptions routingOptions,
         HttpContext context,
         CancellationToken ct)
@@ -2307,14 +2319,7 @@ public static class AdminEndpoints
             ? instanceOptions.PublicUrl.TrimEnd('/')
             : $"{context.Request.Scheme}://{context.Request.Host.Host}:{routingOptions.ApiPort}";
 
-        var utmParts = new List<string>(3);
-        if (!string.IsNullOrWhiteSpace(request.UtmCampaign))
-            utmParts.Add($"utm_campaign={Uri.EscapeDataString(request.UtmCampaign)}");
-        if (!string.IsNullOrWhiteSpace(request.UtmSource))
-            utmParts.Add($"utm_source={Uri.EscapeDataString(request.UtmSource)}");
-        if (!string.IsNullOrWhiteSpace(request.UtmMedium))
-            utmParts.Add($"utm_medium={Uri.EscapeDataString(request.UtmMedium)}");
-        var qs = utmParts.Count > 0 ? "?" + string.Join("&", utmParts) : string.Empty;
+        var qs = UtmQuery(configService.Get().EnableUtmTracking, request.UtmCampaign, request.UtmSource, request.UtmMedium);
 
         var tokenOptions = new Tokens.GenerateTokenRequest
         {
@@ -2438,6 +2443,7 @@ public static class AdminEndpoints
         [FromServices] Encryptor encryptor,
         [FromServices] TokenGenerator generator,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
+        [FromServices] ISystemConfigurationService configService,
         [FromServices] HostRoutingOptions routingOptions,
         [FromServices] IAuthorizationService authorization,
         HttpContext context,
@@ -2502,14 +2508,7 @@ public static class AdminEndpoints
                 ? instanceOptions.PublicUrl.TrimEnd('/')
                 : $"{context.Request.Scheme}://{context.Request.Host.Host}:{routingOptions.ApiPort}";
 
-            var utmParts = new List<string>(3);
-            if (!string.IsNullOrWhiteSpace(request.UtmCampaign))
-                utmParts.Add($"utm_campaign={Uri.EscapeDataString(request.UtmCampaign)}");
-            if (!string.IsNullOrWhiteSpace(request.UtmSource))
-                utmParts.Add($"utm_source={Uri.EscapeDataString(request.UtmSource)}");
-            if (!string.IsNullOrWhiteSpace(request.UtmMedium))
-                utmParts.Add($"utm_medium={Uri.EscapeDataString(request.UtmMedium)}");
-            var qs = utmParts.Count > 0 ? "?" + string.Join("&", utmParts) : string.Empty;
+            var qs = UtmQuery(configService.Get().EnableUtmTracking, request.UtmCampaign, request.UtmSource, request.UtmMedium);
 
             var tokenOpts = new Tokens.GenerateTokenRequest
             {

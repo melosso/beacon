@@ -69,6 +69,7 @@ function openBucketExportModal() {
 
   document.getElementById("exportIncludeTracking").checked = false;
   document.getElementById("exportIncludeUtm").checked = false;
+  document.getElementById("exportUtmRow").hidden = !appSettings.enableUtmTracking;
   document.getElementById("exportExpiryDays").value = "30";
   document.getElementById("exportUtmCampaign").value = "";
   document.getElementById("exportUtmSource").value = "";
@@ -545,6 +546,20 @@ async function copyBucketName() {
   }
 }
 
+async function loadBucketFeatureBadges(bucket) {
+  const webhookBadge = document.getElementById("bucketWebhookBadge");
+  const surveyBadge = document.getElementById("bucketSurveyBadge");
+  webhookBadge.hidden = surveyBadge.hidden = true;
+  const [wh, opts] = await Promise.all([
+    apiRequest("/api/admin/webhooks/buckets"),
+    apiRequest(`/api/admin/buckets/${encodeURIComponent(bucket)}/options`),
+  ]);
+  if (currentBucket !== bucket) return;
+  if (wh.ok) webhookBuckets = new Set(wh.data || []);
+  webhookBadge.hidden = !webhookBuckets.has(bucket);
+  surveyBadge.hidden = !opts.ok || !opts.data || opts.data.surveyBlocker != null;
+}
+
 // BUCKET RECORDS
 async function loadBucket(bucket = currentBucket) {
   const isCurrent = latestCall("bucket");
@@ -584,6 +599,8 @@ async function loadBucket(bucket = currentBucket) {
     brandBadge.style.removeProperty("--badge-bg");
     brandBadge.style.removeProperty("--badge-fg");
   }
+
+  loadBucketFeatureBadges(bucket);
 
   // Fetch webhook errors for this bucket
   loadWebhookErrors(bucket);
@@ -915,13 +932,13 @@ document.addEventListener("click", function (e) {
   const permWrapper = document.getElementById(
     "permissionAutocomplete",
   )?.parentElement;
-  const cronWrapper =
-    document.getElementById("cronAutocomplete")?.parentElement;
   if (permWrapper && !permWrapper.contains(e.target)) {
     hidePermissionSuggestions();
   }
-  if (cronWrapper && !cronWrapper.contains(e.target)) {
-    hideCronSuggestions();
+  const wrapper = e.target.closest(".autocomplete-wrapper");
+  for (const field of Object.values(CRON_FIELDS)) {
+    const dropdown = document.getElementById(field.dropdown);
+    if (dropdown && !wrapper?.contains(dropdown)) dropdown.classList.remove("open");
   }
 });
 

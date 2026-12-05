@@ -304,3 +304,13 @@ public class SupportedLanguageTests
         }
     }
 }
+
+public class UtmQueryTests
+{
+    [Fact]
+    public void UtmQuery_IsEmptyWhenTrackingIsOff()
+    {
+        Assert.Equal("", Beacon.Api.AdminEndpoints.UtmQuery(false, "summer", "mail", "email"));
+        Assert.Equal("?utm_campaign=summer%20sale&utm_medium=email", Beacon.Api.AdminEndpoints.UtmQuery(true, "summer sale", " ", "email"));
+    }
+}
