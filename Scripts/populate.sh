@@ -43,6 +43,31 @@ if json.load(sys.stdin).get("enableUnsubscribeSurveys") is not True:
     sys.exit("Could not enable unsubscribe surveys.")
 ' || exit 1
 
+echo "Enabling UTM tracking..."
+SURVEY_SETTINGS=$(admin_call GET /settings | python3 -I -c '
+import json, sys
+settings = json.load(sys.stdin)
+settings["enableUtmTracking"] = True
+print(json.dumps(settings))
+') || exit 1
+admin_call PUT /settings "$SURVEY_SETTINGS" | python3 -I -c '
+import json, sys
+if json.load(sys.stdin).get("enableUtmTracking") is not True:
+    sys.exit("Could not enable UTM tracking.")
+' || exit 1
+
+echo "Enabling database optimisations..."
+SURVEY_SETTINGS=$(admin_call GET /settings | python3 -I -c '
+import json, sys
+settings = json.load(sys.stdin)
+settings["enableOptimization"] = True
+print(json.dumps(settings))
+') || exit 1
+admin_call PUT /settings "$SURVEY_SETTINGS" | python3 -I -c '
+import json, sys
+if json.load(sys.stdin).get("enableOptimization") is not True:
+    sys.exit("Could not enable database optimisations.")
+' || exit 1
 
 echo "Enabling user authentication..."
 SIGNIN_SETTINGS=$(admin_call GET /settings | python3 -I -c '
