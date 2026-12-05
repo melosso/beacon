@@ -185,6 +185,7 @@ function closeOptionsModal(force) {
   webhookHeaders = {};
   bucketPermsData = [];
   document.getElementById("newBucketPermInput").value = "";
+  if (currentBucket) loadBucketFeatureBadges(currentBucket);
 
   // Remove modal param from URL
   const url = new URL(window.location);
