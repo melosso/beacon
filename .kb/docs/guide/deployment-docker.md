@@ -34,6 +34,7 @@ services:
     env_file: .env
     environment:
       - CONNECTION_STRING=Data Source=/app/data/Beacon.db
+      - PUBLIC_URL=http://localhost:5000
     restart: unless-stopped
 
 volumes:

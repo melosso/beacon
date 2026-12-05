@@ -41,7 +41,7 @@ sudo dnf install ./beacon-<version>-1.x86_64.rpm
 | Path | Contents |
 |---|---|
 | `/opt/beacon/` | Application files and `appsettings.json` |
-| `/opt/beacon/.env` | Generated keys, mode `600`. The first install creates the file. |
+| `/opt/beacon/.env` | Generated keys and `PUBLIC_URL`, mode `600`. The first install creates the file. Set `PUBLIC_URL` to the public API address. |
 | `/usr/lib/systemd/system/beacon.service` | systemd unit |
 | `beacon` | System user that runs the service and owns `/opt/beacon/` |
 

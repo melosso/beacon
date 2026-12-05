@@ -102,7 +102,7 @@ jobs:
           id beacon >/dev/null 2>&1 || useradd --system --home-dir /opt/beacon --shell /usr/sbin/nologin beacon
           if [ ! -f /opt/beacon/.env ]; then
             key() { head -c "$1" /dev/urandom | base64 | tr -d '\n'; }
-            (umask 077; printf 'SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\n' \
+            (umask 077; printf 'SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nPUBLIC_URL=http://localhost:5000\n' \
               "$(key 32)" "$(key 32)" "$(key 32)" "$(key 36)" > /opt/beacon/.env)
             echo "Beacon: keys generated in /opt/beacon/.env. ADMIN_API_KEY is the admin panel key."
           fi
@@ -159,6 +159,7 @@ jobs:
               env_file: .env
               environment:
                 - CONNECTION_STRING=Data Source=/app/data/Beacon.db
+                - PUBLIC_URL=http://localhost:5000
               restart: unless-stopped
 
           volumes:
