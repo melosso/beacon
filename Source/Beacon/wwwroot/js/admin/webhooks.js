@@ -1047,12 +1047,46 @@ document.addEventListener("visibilitychange", () => {
   _flushConsentUpdates();
 });
 
-// Debounced consent-update handling to prevent DOM thrashing
+// Live updates coalesce into one refresh per window: bulk writes emit thousands of events.
+const LIVE_REFRESH_MS = 2000;
 let _consentUpdateTimer = null;
 const _consentUpdatePending = new Set();
+const _webhookErrorsPending = [];
+
+function _scheduleLiveRefresh() {
+  _consentUpdateTimer ??= setTimeout(_flushConsentUpdates, LIVE_REFRESH_MS);
+}
+
+// A repaint resets focused fields and closes open menus.
+function _liveRefreshHeld() {
+  return (
+    openMenuId ||
+    document.activeElement?.matches(
+      "input:not([type=checkbox]):not([type=radio]), select, textarea",
+    )
+  );
+}
 
 function _flushConsentUpdates() {
+  clearTimeout(_consentUpdateTimer);
   _consentUpdateTimer = null;
+
+  const errors = _webhookErrorsPending.splice(0);
+  if (errors.length === 1) {
+    notify("warning", "Webhook failed", `${errors[0].bucket}: ${errors[0].errorMessage}`);
+  } else if (errors.length > 1) {
+    notify("warning", "Webhooks failed", `${formatNumber(errors.length)} deliveries failed.`);
+  }
+  if (currentBucket && errors.some((e) => e.bucket === currentBucket)) {
+    loadWebhookErrors(currentBucket);
+  }
+
+  // Hidden tab: pending buckets wait for visibilitychange.
+  if (document.hidden) return;
+  if (_liveRefreshHeld()) {
+    _scheduleLiveRefresh();
+    return;
+  }
   const pendingBuckets = new Set(_consentUpdatePending);
   _consentUpdatePending.clear();
 
@@ -1075,9 +1109,6 @@ function _flushConsentUpdates() {
     if (sidebarChanged) {
       renderBucketsSidebar();
     }
-
-    // A re-render would close the row menu the user has open.
-    if (openMenuId) return;
 
     if (currentView === "overview") {
       loadOverview();
@@ -1103,18 +1134,9 @@ function _flushConsentUpdates() {
 function handleSSEEvent(type, data) {
   try {
     const evt = JSON.parse(data);
-    if (type === "webhook-error") {
-      notify("warning", "Webhook failed", `${evt.bucket}: ${evt.errorMessage}`);
-      if (currentBucket && evt.bucket === currentBucket) {
-        loadWebhookErrors(currentBucket);
-      }
-      if (currentView === "overview") loadOverview();
-    } else if (type === "consent-update") {
-      _consentUpdatePending.add(evt.bucket);
-      if (!_consentUpdateTimer) {
-        _consentUpdateTimer = setTimeout(_flushConsentUpdates, 500);
-      }
-    }
+    if (type === "webhook-error") _webhookErrorsPending.push(evt);
+    else if (type === "consent-update") _consentUpdatePending.add(evt.bucket);
+    _scheduleLiveRefresh();
   } catch {}
 }
 
