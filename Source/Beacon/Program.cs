@@ -133,11 +133,6 @@ try
             return 1;
         }
     }
-
-    // Host-based routing defines every valid host. Reject other hosts before a handler reads Request.Host.
-    if (hostOptions.UseHostBasedRouting && builder.Configuration["AllowedHosts"] is null or "*")
-        builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
-            o.AllowedHosts = [.. hostOptions.ApiHosts, .. hostOptions.AdminHosts, "localhost", "127.0.0.1", "[::1]"]);
     else
     {
         if (IsInsecureDefault(signingKey) || IsInsecureDefault(encryptionKey) ||
@@ -146,6 +141,11 @@ try
             Log.Warning("Keys contain placeholder values. Production refuses to start with placeholder keys.");
         }
     }
+
+    // Host-based routing defines every valid host. Reject other hosts before a handler reads Request.Host.
+    if (hostOptions.UseHostBasedRouting && builder.Configuration["AllowedHosts"] is null or "*")
+        builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
+            o.AllowedHosts = [.. hostOptions.ApiHosts, .. hostOptions.AdminHosts, "localhost", "127.0.0.1", "[::1]"]);
 
     // Encryption at rest is a production concern; in Development it only dirties the working tree.
     if (!builder.Environment.IsDevelopment())
