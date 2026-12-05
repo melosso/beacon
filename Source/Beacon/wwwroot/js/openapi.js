@@ -4,7 +4,6 @@ Scalar.createApiReference("#app", {
   layout: "modern",
   defaultOpenAllTags: true,
   telemetry: false,
-  withDefaultFonts: false,
   authentication: { preferredSecurityScheme: "Bearer" },
   agent: {
     disabled: true,
