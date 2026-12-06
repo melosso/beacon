@@ -6,7 +6,13 @@
       'email,name,news,offers\r\n"a@x.test","Doe, Jane",yes,opted_out\n\nb@x.test,,0,\n',
     );
     const parsed =
-      rows.length === 3 && rows[1][1] === "Doe, Jane" && rows[2][3] === "";
+      rows.length === 3 &&
+      rows[1][1] === "Doe, Jane" &&
+      rows[2][3] === "" &&
+      parseCsv("email,name,news\na@x.test,Smith;1,0")[1].join("|") ===
+        "a@x.test|Smith;1|0" &&
+      parseCsv("email;name;news\na@x.test;Doe, Jane;1")[1].join("|") ===
+        "a@x.test|Doe, Jane|1";
 
     showView("subscriptions", false, true);
     openImportSheet();

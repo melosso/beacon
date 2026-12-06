@@ -1058,6 +1058,9 @@ function parseCsv(text) {
   let row = [],
     field = "",
     quoted = false;
+  // The header row defines the delimiter for every row.
+  const header = text.split(/\r?\n/, 1)[0];
+  const sep = header.split(";").length > header.split(",").length ? ";" : ",";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
@@ -1067,7 +1070,7 @@ function parseCsv(text) {
       } else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"') quoted = true;
-    else if (c === "," || c === ";") {
+    else if (c === sep) {
       row.push(field);
       field = "";
     } else if (c === "\n" || c === "\r") {
