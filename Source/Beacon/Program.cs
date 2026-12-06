@@ -11,6 +11,7 @@ using Beacon.Middleware;
 using Beacon.Security;
 using Beacon.Storage;
 using Beacon.Tokens;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -333,6 +334,10 @@ try
             options.ForwardDefaultSelector = JwtAuthExtensions.SelectScheme;
         });
 
+    // Antiforgery tokens on open preference pages survive restarts and work across instances that share .core.
+    builder.Services.AddDataProtection()
+        .SetApplicationName("Beacon")
+        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(encryptionService.CertificatesPath, "keys")));
     builder.Services.AddAntiforgery();
     builder.Services.AddAuthorization(options =>
     {

@@ -102,3 +102,23 @@ public sealed class OneClickTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal("opted_in", await CheckAsync(bucket, email));
     }
 }
+
+[Collection(nameof(BeaconAppCollection))]
+public sealed class DataProtectionTests(BeaconApp app) : IClassFixture<BeaconApp>
+{
+    [Fact]
+    public async Task PreferencePage_StoresAntiforgeryKeysInCoreDirectory()
+    {
+        using var client = app.Client();
+        using var created = await client.PostAsJsonAsync("/api/tokens/generate",
+            new[] { new { bucket = "dp", email = $"{Guid.NewGuid():N}@example.com", permissions = new Dictionary<string, bool> { ["newsletter"] = true }, skipConfirmationEmail = true } },
+            TestContext.Current.CancellationToken);
+        var token = (await created.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("tokens")[0].GetProperty("token").GetString();
+        using var page = await client.GetAsync($"/u/{token}", TestContext.Current.CancellationToken);
+
+        var keys = Path.Combine(app.Services.GetRequiredService<Beacon.Core.Services.EncryptionService>().CertificatesPath, "keys");
+        var ring = app.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.KeyManagement.IKeyManager>().GetAllKeys();
+        Assert.NotEmpty(ring);
+        Assert.All(ring, key => Assert.True(File.Exists(Path.Combine(keys, $"key-{key.KeyId}.xml"))));
+    }
+}

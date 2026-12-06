@@ -104,6 +104,20 @@ Good to know:
 - Deleting a subscriber keeps a suppression with the email hash only. The subscriber stays opted out in every bucket. Keep `PEPPER` unchanged: a new pepper produces new hashes, and existing suppressions stop matching.
 - Handling an access request? Export the subscriber with Contents set to Full copy.
 
+## Run several instances
+
+Beacon runs as one instance by default. To run several instances behind a load balancer, meet these rules:
+
+| Rule | Reason |
+|---|---|
+| Use SQL Server, PostgreSQL or MySQL | SQLite allows one writer process |
+| Share the `.core` volume between instances | It contains the encryption keys and the keys for preference page forms |
+| Leave **Enable caching** off (Settings) | Each instance caches separately: an opt-out on one instance is not visible on another until the cache expires |
+| Run `migrate` once before you start the new version | Schema changes apply once. See [Command line](/guide/cli) |
+| Use sticky sessions for the admin port | Live updates in the admin panel come from the instance you are connected to |
+| Divide `RateLimitPerMinute` by the instance count | Each instance counts requests separately |
+| Skip duplicates with `webhook-id` in your webhook receiver | At startup, each instance sends pending deliveries again |
+
 ## What's next?
 
 Before you expose your instance to the internet, double-check your settings. Then you're all set! Next, [set up your first bucket](/guide/buckets).
