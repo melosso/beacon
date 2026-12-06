@@ -69,6 +69,19 @@ public static class AdminEndpoints
             .Produces<ApiError>(StatusCodes.Status403Forbidden)
             .Produces<ApiError>(StatusCodes.Status409Conflict);
 
+        api.MapPost("/suppressions", SetSuppressions)
+            .WithOperationId("SetSuppressions")
+            .WithTags(PermissionTag)
+            .RequireAuthorization("ConsentWrite")
+            .RequireRateLimiting("batch")
+            .WithSummary("Suppress emails in every bucket")
+            .WithDescription($"Sets or lifts a suppression for up to {MaxBatchItems} emails in one call. A suppressed email checks as opted out in every bucket, including buckets created later. Per-bucket consent changes do not lift a suppression.")
+            .Produces<SetSuppressionsResponse>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden)
+            .Produces<ApiError>(StatusCodes.Status409Conflict);
+
         api.MapPost("/consent/override/batch", OverrideConsentBatch)
             .WithOperationId("OverrideConsentBatch")
             .WithTags(PermissionTag)
@@ -167,6 +180,10 @@ public static class AdminEndpoints
             .ExcludeFromDescription();
 
         routes.MapPost("/api/admin/identities/delete", DeleteIdentities)
+            .RequireAuthorization("ConsentWrite")
+            .ExcludeFromDescription();
+
+        routes.MapPut("/api/admin/identities/{emailHash}/suppression", SetIdentitySuppression)
             .RequireAuthorization("ConsentWrite")
             .ExcludeFromDescription();
 
@@ -438,6 +455,121 @@ public static class AdminEndpoints
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(bucket));
 
         return Results.Ok(new OverrideConsentBatchResponse(items.Count));
+    }
+
+    private static async Task<IResult> SetSuppressions(
+        HttpContext context,
+        [FromBody] SetSuppressionsRequest request,
+        [FromServices] IConsentRepository repository,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] AdminNotificationService notifications,
+        [FromServices] EmailHasher emailHasher,
+        [FromServices] Encryptor encryptor,
+        ILogger<Program> logger)
+    {
+        if (request.Items is not { Count: > 0 } items)
+            return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one item is required.");
+        if (items.Count > MaxBatchItems)
+            return ApiError.BadRequest(ApiErrorCode.TooManyItems, $"A batch accepts at most {MaxBatchItems} items. Split the request.");
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is null)
+                return Results.BadRequest(new ApiError(ApiErrorCode.InvalidRequest, "Item is required.", i));
+            if (InputValidator.ValidateEmail(items[i].Email) is { IsValid: false } email)
+                return Results.BadRequest(new ApiError(ApiErrorCode.InvalidEmail, email.Error, i));
+            // An omitted value never lifts a suppression.
+            if (items[i].Suppressed is null)
+                return Results.BadRequest(new ApiError(ApiErrorCode.InvalidRequest, "Suppressed is required: true or false.", i));
+        }
+
+        var actorId = context.User.Identity?.Name;
+        // A later item wins for the same email.
+        var final = items.Select(i => (Hash: emailHasher.Hash(i.Email), Suppressed: i.Suppressed!.Value))
+            .GroupBy(i => i.Hash).Select(g => g.Last()).ToList();
+        var changed = new List<string>();
+        try
+        {
+            using var transaction = await repository.BeginTransactionAsync();
+            foreach (var group in final.GroupBy(i => i.Suppressed))
+                changed.AddRange(await repository.SetSuppressedAsync(group.Select(i => i.Hash).ToList(), group.Key, ConsentSource.Api, actorId));
+            await repository.CommitTransactionAsync();
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            logger.LogWarning("Write conflict during suppression update: items={Count}", items.Count);
+            return WriteConflict();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Unexpected error during suppression update: items={Count}", items.Count);
+            return ApiError.ServerError();
+        }
+
+        logger.LogInformation("Suppression update: items={Count}, changed={Changed}", items.Count, changed.Count);
+        foreach (var hash in changed)
+            await NotifySuppressionChangeAsync(hash, repository, webhookService, notifications, encryptor, logger);
+        return Results.Ok(new SetSuppressionsResponse(changed.Count));
+    }
+
+    internal sealed record IdentitySuppressionRequest(bool? Suppressed);
+
+    internal static async Task<IResult> SetIdentitySuppression(
+        string emailHash,
+        HttpContext context,
+        [FromBody] IdentitySuppressionRequest request,
+        [FromServices] IConsentRepository repository,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] AdminNotificationService notifications,
+        [FromServices] Encryptor encryptor,
+        ILogger<Program> logger)
+    {
+        if (InputValidator.ValidateEmailHash(emailHash) is { IsValid: false } validation)
+            return Results.BadRequest(new { error = validation.Error });
+
+        if (request.Suppressed is not { } suppressed)
+            return Results.BadRequest(new { error = "Suppressed is required: true or false." });
+
+        var hash = emailHash.ToLowerInvariant();
+        var changed = await repository.SetSuppressedAsync([hash], suppressed, ConsentSource.Admin, context.User.Identity?.Name);
+        if (changed.Count > 0)
+        {
+            logger.LogInformation("Identity suppression: id={EmailId}, suppressed={Suppressed}", hash[..Math.Min(12, hash.Length)], suppressed);
+            await NotifySuppressionChangeAsync(hash, repository, webhookService, notifications, encryptor, logger);
+        }
+        return Results.Ok(new { suppressed });
+    }
+
+    // One consent webhook per bucket of the identity: the payload reports the effective status.
+    internal static async Task NotifySuppressionChangeAsync(
+        string hash,
+        IConsentRepository repository,
+        IWebhookService webhookService,
+        AdminNotificationService notifications,
+        Encryptor encryptor,
+        ILogger logger)
+    {
+        try
+        {
+            if (await repository.GetIdentityDetailsAsync(hash) is not { } details)
+                return;
+            var email = details.EncryptedEmail is { Length: > 0 } encrypted ? encryptor.Decrypt(encrypted) : string.Empty;
+            foreach (var bucket in details.Subscriptions.Select(s => s.Bucket).Distinct())
+            {
+                var records = await repository.GetByEmailAsync(bucket, hash);
+                await webhookService.TriggerWebhookAsync(bucket, new WebhookTriggerData
+                {
+                    Bucket = bucket,
+                    Email = email,
+                    EmailHash = hash,
+                    Permissions = records.Select(r => new PermissionState { Permission = r.Permission, Status = r.Status }).ToList()
+                });
+                await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(bucket));
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Suppression webhook failed for id={EmailId}", hash[..Math.Min(12, hash.Length)]);
+        }
     }
 
     // Null when the item is valid. Shared by the single and batch override endpoints.
@@ -1954,6 +2086,8 @@ public static class AdminEndpoints
                 erased.Add((bucket, await repository.GetByEmailAsync(bucket, hash)));
                 deleted += await repository.DeleteRecordAsync(bucket, hash, actorId);
             }
+            // Deleted records read as opted in: the suppression row keeps the erased email opted out.
+            await repository.SetSuppressedAsync([hash], true, ConsentSource.Erasure, actorId);
             await repository.CommitTransactionAsync();
         }
 
@@ -2027,6 +2161,7 @@ public static class AdminEndpoints
             details.EmailHash,
             Email = email,
             Name = name,
+            Suppressed = (await repository.GetSuppressedAsync([details.EmailHash])).Count > 0,
             details.Subscriptions
         });
     }
@@ -3168,6 +3303,23 @@ public sealed class OverrideConsentRequest
 public sealed record OverrideConsentBatchRequest(
     [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
     IReadOnlyList<OverrideConsentRequest> Items);
+
+public sealed record SetSuppressionsRequest(
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
+    IReadOnlyList<SuppressionItem> Items);
+
+/// <summary>One email and its suppression state.</summary>
+public sealed record SuppressionItem(
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxEmailLength)]
+    string Email,
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.Description("True suppresses the email in every bucket. False lifts the suppression.")]
+    bool? Suppressed);
+
+/// <summary>Result of a suppression update.</summary>
+public sealed record SetSuppressionsResponse([property: System.ComponentModel.Description("Emails whose suppression state changed.")] int Changed)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
 
 /// <summary>Result of a batch override.</summary>
 public sealed record OverrideConsentBatchResponse([property: System.ComponentModel.Description("Consents set by the request: one per item.")] int UpdatedConsents)

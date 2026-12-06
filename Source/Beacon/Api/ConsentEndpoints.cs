@@ -114,6 +114,12 @@ public static class ConsentEndpoints
             return StatusPage("archived", lang, brand: brand);
         }
 
+        // A suppressed email is opted out everywhere: the page offers no choices a save cannot apply.
+        if (await consentService.IsSuppressedAsync(result.Payload.Email))
+        {
+            return StatusPage("unsubscribed", lang, brand: brand);
+        }
+
         // Only check token usage if replay is not allowed
         if (!result.Payload.AllowReplay)
         {
@@ -228,6 +234,11 @@ public static class ConsentEndpoints
         if (await bucketRepository.IsArchivedAsync(normalizedBucket))
         {
             return StatusPage("archived", lang, brand: brand);
+        }
+
+        if (await consentService.IsSuppressedAsync(result.Payload.Email))
+        {
+            return StatusPage("unsubscribed", lang, brand: brand);
         }
 
         var utmCustomFields = sysConfig.Get().EnableUtmTracking ? BuildUtmCustomFields(context) : null;
@@ -366,7 +377,10 @@ public static class ConsentEndpoints
         [FromServices] Encryptor encryptor,
         [FromServices] BrandIdentityService brandService,
         [FromServices] BucketRepository bucketRepository,
-        [FromServices] AdminNotificationService notifications)
+        [FromServices] AdminNotificationService notifications,
+        [FromServices] IConsentRepository consentRepository,
+        [FromServices] IWebhookService webhookService,
+        ILogger<Program> logger)
     {
         var entry = await emailQueue.GetByConfirmationTokenAsync(token);
         if (entry is null)
@@ -398,8 +412,12 @@ public static class ConsentEndpoints
                 source: ConsentSource.Api);
         }
 
+        // A confirmed double opt-in is fresh, verified consent: it lifts a suppression.
+        var lifted = await consentService.SetSuppressedAsync([email], false, ConsentSource.Url, null, ct);
         await consentService.CommitTransactionAsync();
         await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(entry.Bucket));
+        foreach (var hash in lifted)
+            await AdminEndpoints.NotifySuppressionChangeAsync(hash, consentRepository, webhookService, notifications, encryptor, logger);
 
         return StatusPage("confirmed", lang, brand: brand);
     }

@@ -36,6 +36,12 @@ public interface IConsentRepository
     Task<IDisposable> BeginTransactionAsync();
     Task CommitTransactionAsync();
 
+    // Suppression
+    /// <summary>Subset of <paramref name="emailHashes"/> with a suppression row.</summary>
+    Task<IReadOnlySet<string>> GetSuppressedAsync(IReadOnlyCollection<string> emailHashes, CancellationToken ct = default);
+    /// <summary>Inserts or deletes the suppression row of each hash. Returns the hashes whose state changed.</summary>
+    Task<IReadOnlyList<string>> SetSuppressedAsync(IReadOnlyCollection<string> emailHashes, bool suppressed, ConsentSource source, string? actorId, CancellationToken ct = default);
+
     // Erasure
     Task DeleteAuditEntriesByEmailHashAsync(string emailHash, string bucket, CancellationToken ct = default);
 

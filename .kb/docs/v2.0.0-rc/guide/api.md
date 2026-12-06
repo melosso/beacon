@@ -125,6 +125,7 @@ Each API key has its own permissions (admin panel, API keys). A request without 
 | `POST /api/consent/check/batch` | Returns the status of several email and permission pairs | `consent:read` |
 | `POST /api/consent/override` | Sets the status of one permission | `consent:write` |
 | `POST /api/consent/override/batch` | Sets several permissions. Returns `updatedConsents` | `consent:write` |
+| `POST /api/suppressions` | Suppresses or lifts emails in every bucket. Returns `changed` | `consent:write` |
 | `GET /api/buckets` | Returns buckets with permissions and counts | `buckets:read` |
 | `GET /api/bucket/{bucket}/records` | Returns the records of a bucket | `consent:export` |
 
@@ -155,6 +156,23 @@ curl -X POST http://localhost:5000/api/consent/override \
   -H "Content-Type: application/json" \
   -d '{ "bucket": "newsletter", "email": "user@example.com", "permission": "offers", "status": "opted_in" }'
 ```
+
+### Suppress everywhere
+
+A suppression opts an email out of every bucket, including buckets you create later. Use it for a global unsubscribe, a complaint or a bounce list.
+
+```bash
+curl -X POST http://localhost:5000/api/suppressions \
+  -H "Authorization: Bearer your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{ "items": [{ "email": "user@example.com", "suppressed": true }] }'
+```
+
+- `suppressed` is required: `true` suppresses, `false` lifts. Up to 1000 items per request, all saved together or not at all.
+- Consent checks return `opted_out` for a suppressed email. Stored consents are kept and return again when you lift the suppression.
+- An override to `opted_in` does not lift a suppression. A confirmed double opt-in does.
+- Deleting a subscriber in the admin panel suppresses the email hash. Deleted subscribers stay opted out.
+- Webhooks for a suppressed email report every permission as `OptedOut`.
 
 ### Buckets and records
 

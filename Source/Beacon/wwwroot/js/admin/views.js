@@ -666,6 +666,34 @@ async function saveIdentityName() {
   showIdentityDetails(subDetailHash, false);
 }
 
+let subDetailSuppressed = false;
+
+function setSuppressedState(suppressed, hideBadge = false) {
+  subDetailSuppressed = suppressed;
+  document.getElementById("subSuppressedBadge").hidden = hideBadge || !suppressed;
+  document.getElementById("subSuppressItem").textContent = suppressed
+    ? "Lift suppression"
+    : "Suppress everywhere";
+}
+
+async function toggleIdentitySuppression() {
+  closeAllMenus();
+  const suppressed = !subDetailSuppressed;
+  const result = await apiRequest(
+    `/api/admin/identities/${encodeURIComponent(subDetailHash)}/suppression`,
+    { method: "PUT", body: { suppressed } },
+  );
+  if (!result.ok) return;
+  setSuppressedState(suppressed);
+  notify(
+    "success",
+    suppressed ? "Subscriber suppressed" : "Suppression lifted",
+    suppressed
+      ? "Consent checks return opted out in every bucket."
+      : "Consent checks return the stored consent per bucket.",
+  );
+}
+
 function identityDeleteKey() {
   if (!subDetailHash) return String(subSelectedHashes.size);
   return subDetailEmail || subDetailHash.slice(0, 12);
@@ -773,6 +801,7 @@ async function loadIdentities(pushState = true) {
   badge.onclick = null;
   badge.ondblclick = null;
   subDetailHash = "";
+  setSuppressedState(false, true);
   document.getElementById("subBackBtn").hidden = true;
   document.getElementById("subIdentityActions").hidden = true;
   document.getElementById("subAddBtn").textContent = "Add identity";
@@ -978,6 +1007,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   subDetailName = null;
   subDetailHash = emailHash;
   subDetailLoaded = false;
+  setSuppressedState(false, true);
   renderDetailSubscriptions();
 
   const result = await apiRequest(
@@ -1002,6 +1032,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   if (subDetailName)
     document.getElementById("subTitle").textContent = subDetailName;
 
+  setSuppressedState(details.suppressed === true);
   subDetailSubscriptions = details.subscriptions;
   subDetailEmail = details.email || null;
   subDetailLoaded = true;

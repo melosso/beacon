@@ -70,6 +70,8 @@ Webhook statuses are `OptedIn`, `OptedOut` and `PendingConfirmation`. API status
 
 Deleting a record in the admin panel sends an erasure notice: a consent change with every permission `OptedOut` ([Data protection](/guide/configuration#data-protection)).
 
+Suppressing or lifting an email ([Suppress everywhere](/guide/api#suppress-everywhere)) sends one consent change per bucket of the subscriber. A suppressed email has every permission `OptedOut`.
+
 ## Bucket changes
 
 Turn on **Send bucket changes** in the webhook settings to receive bucket changes. The body has a fixed format:

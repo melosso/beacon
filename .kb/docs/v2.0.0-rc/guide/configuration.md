@@ -101,6 +101,7 @@ Good to know:
 
 - Anonymisation keeps the email hash and status. An anonymised record stays opted out until the subscriber subscribes again.
 - Beacon sends an erasure notice when you delete a record in the admin panel. Purges and bucket deletion send no erasure notice.
+- Deleting a subscriber keeps a suppression with the email hash only. The subscriber stays opted out in every bucket. Keep `PEPPER` unchanged: a new pepper produces new hashes, and existing suppressions stop matching.
 - Handling an access request? Export the subscriber with Contents set to Full copy.
 
 ## What's next?

@@ -21,6 +21,7 @@ public static class DatabaseMigrator
         MigrateWebhookDeliveryErrors(db);
         MigrateSubmissionForms(db);
         MigrateArchivedBuckets(db);
+        MigrateSuppressions(db);
         MigrateBucketPermissions(db);
         MigrateSystemConfiguration(db);
         MigrateEmailQueue(db);
@@ -139,6 +140,21 @@ public static class DatabaseMigrator
                 CREATE TABLE ArchivedBuckets (
                     Bucket TEXT NOT NULL PRIMARY KEY,
                     ArchivedAt TEXT NOT NULL
+                )
+                """);
+        }
+    }
+
+    private static void MigrateSuppressions(BeaconDbContext db)
+    {
+        if (!TableExists(db, "Suppressions"))
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE Suppressions (
+                    EmailHash TEXT NOT NULL PRIMARY KEY,
+                    Source INTEGER NOT NULL,
+                    ActorId TEXT NULL,
+                    CreatedAt TEXT NOT NULL
                 )
                 """);
         }

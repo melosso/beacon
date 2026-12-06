@@ -578,7 +578,8 @@ public sealed class StateMachineTests : IDisposable
     private Task<IResult> ConfirmAsync(string plain) =>
         ConsentEndpoints.ConfirmSubscription(plain, Ct, new EmailQueueRepository(_db), Consent(),
             _encryptor, new BrandIdentityService(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()),
-            new BucketRepository(_db, new NullBeaconCacheService(), new StubSystemConfigurationService()), _notifications);
+            new BucketRepository(_db, new NullBeaconCacheService(), new StubSystemConfigurationService()), _notifications,
+            new ConsentRepository(_db), new SubmissionFormServiceTests.InMemoryWebhookService(), NullLogger<Program>.Instance);
 
     [Fact]
     public async Task Confirm_Sent_OptsIn()
