@@ -671,5 +671,17 @@ for bucket, offered, answered, blocker in results:
 EOF
 fi
 
+echo "Suppressing and one-click unsubscribing..."
+# The first shared identity checks as opted out in every bucket: Subscribers shows the Suppressed badge.
+curl -s -o /dev/null -w "  suppressions %{http_code}\n" -X POST "http://localhost:5000/api/suppressions" \
+    -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+    -d "{\"items\": [{\"email\": \"${SHARED_EMAILS[0]}\", \"suppressed\": true}, {\"email\": \"complaint@melosso.example\", \"suppressed\": true}], \"notify\": false}"
+# A one-click opt-out adds a One-click entry to Audit.
+ONE_CLICK_TOKEN=$(curl -s -X POST "$API_URL" -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+    -d "[{\"bucket\": \"${BUCKETS[0]}\", \"email\": \"one-click@melosso.example\", \"permissions\": {\"${PERMISSION_KEYS[0]}\": true}, \"skipConfirmationEmail\": true}]" \
+    | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["tokens"][0]["token"])')
+curl -s -o /dev/null -w "  one-click %{http_code}\n" -X POST "http://localhost:5000/u/$ONE_CLICK_TOKEN/one-click" \
+    -d "List-Unsubscribe=One-Click"
+
 echo "--------------------------------------"
 echo "Operation complete."
