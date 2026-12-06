@@ -89,7 +89,7 @@ public sealed class OneClickTests(BeaconApp app) : IClassFixture<BeaconApp>
         using var extra = await _anonymous.PostAsync($"/u/{token}/one-click", new FormUrlEncodedContent([new("List-Unsubscribe", "One-Click"), new("action", "x")]), Ct);
         Assert.Equal(HttpStatusCode.BadRequest, extra.StatusCode);
         using var json = await _anonymous.PostAsJsonAsync($"/u/{token}/one-click", new { }, Ct);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, json.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, json.StatusCode);
 
         var tampered = token[..^4] + (token[^4..] == "AAAA" ? "BBBB" : "AAAA");
         using var bad = await _anonymous.PostAsync($"/u/{tampered}/one-click", OneClick(), Ct);

@@ -1,12 +1,6 @@
-const ts = document.getElementById("ts");
-if (ts)
-  ts.textContent =
-    new Date().toISOString().replace("T", " ").substring(0, 19) + " UTC";
-document
-  .querySelector(".back-link[data-back]")
-  ?.addEventListener("click", (e) => {
-    if (history.length > 1) {
-      e.preventDefault();
-      history.back();
-    }
-  });
+// If the tab has no history: the button is hidden.
+const back = document.querySelector("[data-back]");
+if (back && history.length > 1) {
+  back.hidden = false;
+  back.addEventListener("click", () => history.back());
+}
