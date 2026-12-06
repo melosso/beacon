@@ -314,7 +314,7 @@ function optInRate(b) {
 function renderOverview() {
   paint(
     document.getElementById("overviewHead"),
-    html`<th>
+    html`<th class="col-email">
         ${searchColumn({
           label: "Bucket",
           sortActive: overviewSortBy === "name",
@@ -334,10 +334,10 @@ function renderOverview() {
           onClear: () => searchOverview(""),
         })}
       </th>
-      ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"))}
-      ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"))}
+      ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"), "col-count")}
+      ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"), "col-count")}
       <th>Permissions</th>
-      <th class="col-actions"></th>`,
+      <th class="col-actions col-actions--wide"></th>`,
   );
 
   const body = document.getElementById("overviewBody");
@@ -622,7 +622,7 @@ async function loadBucket(bucket = currentBucket) {
             @change=${(e) => toggleBucketSelectAll(e.target.checked)}
         /></label>
       </th>
-      <th>
+      <th class="col-email">
         ${searchColumn({
           label: "Email",
           sortActive: sortBy === "email",
@@ -643,7 +643,7 @@ async function loadBucket(bucket = currentBucket) {
           onClear: clearSearch,
         })}
       </th>
-      ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"))}
+      ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"), "col-name")}
       ${currentBucketPermissions.map(
         (p) =>
           html`<th>
@@ -653,11 +653,20 @@ async function loadBucket(bucket = currentBucket) {
             >
           </th>`,
       )}
-      ${sortHeader("Last changed", sortBy === "lastchanged", sortDir, () =>
-        toggleSort("lastchanged"),
+      ${sortHeader(
+        "Last changed",
+        sortBy === "lastchanged",
+        sortDir,
+        () => toggleSort("lastchanged"),
+        "col-date",
       )}
       <th class="col-actions"></th>`,
   );
+
+  // Permission columns keep a minimum width: the table scrolls sideways.
+  thead
+    .closest("table")
+    .style.setProperty("--perm-cols", currentBucketPermissions.length);
 
   let url = `/api/admin/buckets/${encodeURIComponent(bucket)}/records?page=${currentPage}&pageSize=${pageSize}&sortBy=${sortBy}&sortDir=${sortDir}`;
   if (searchQuery) {
@@ -711,6 +720,7 @@ async function loadBucket(bucket = currentBucket) {
                 ? html`<button
                     type="button"
                     class="link-btn email-text"
+                    data-tooltip=${r.email}
                     @click=${() => openSubscriber(r.emailHash)}
                   >
                     ${r.email}
@@ -725,7 +735,7 @@ async function loadBucket(bucket = currentBucket) {
           <td>
             ${
               r.name
-                ? html`<span class="name-text">${r.name}</span>`
+                ? html`<span class="name-text" data-tooltip=${r.name}>${r.name}</span>`
                 : html`<span class="muted">—</span>`
             }
           </td>

@@ -1,0 +1,95 @@
+// Fixed table layout: email and name columns keep their width when a page with longer values loads.
+(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = [];
+  const check = (label, ok) => out.push(`${ok ? "ok  " : "FAIL"} ${label}`);
+  const json = (body) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  const row = (i, long) => ({
+    emailHash: String(i).padStart(64, "0"),
+    email: long
+      ? `a.very.long.mailbox.name.${i}@subdomain.example-company.test`
+      : `a${i}@x.test`,
+    name: long ? `Bartholomew Maximilian Featherstonehaugh ${i}` : `Al ${i}`,
+    permissions: { news: true },
+    bucketCount: long ? 12 : 1,
+    lastChanged: "2026-11-27T03:00:01Z",
+    firstSeen: "2026-11-27T03:00:01Z",
+  });
+  const page = (url) =>
+    Number(new URLSearchParams(String(url).split("?")[1]).get("page"));
+  const stub = window.fetch;
+  window.fetch = async (url) => {
+    const path = String(url).split("?")[0];
+    const long = page(url) === 2;
+    if (path === "/api/admin/identities")
+      return json({
+        records: Array.from({ length: 10 }, (_, i) => row(i, long)),
+        total: 40,
+        page: page(url),
+        pageSize: 10,
+      });
+    if (path === "/api/admin/buckets/newsletter/records") {
+      await stub(url);
+      return json({
+        records: Array.from({ length: 10 }, (_, i) => row(i, long)),
+        total: 40,
+        page: page(url),
+      });
+    }
+    return stub(url);
+  };
+  const widths = (headId) =>
+    [...document.getElementById(headId).children].map(
+      (th) => th.getBoundingClientRect().width,
+    );
+  const same = (a, b) =>
+    a.length === b.length && a.every((w, i) => Math.abs(w - b[i]) < 1);
+  const next = (pagerId) =>
+    document
+      .getElementById(pagerId)
+      .querySelector('[aria-label="Next page"]')
+      .click();
+
+  await wait(800);
+  showBucket("newsletter");
+  await wait(300);
+  const bucketShort = widths("bucketTableHead");
+  next("bucketPager");
+  await wait(300);
+  const bucketLong = widths("bucketTableHead");
+  check(
+    `bucket columns stable: ${bucketShort.map(Math.round)} vs ${bucketLong.map(Math.round)}`,
+    same(bucketShort, bucketLong),
+  );
+
+  showView("subscriptions");
+  await wait(300);
+  const subShort = widths("subscriptionsTableHead");
+  next("subPager");
+  await wait(300);
+  const subLong = widths("subscriptionsTableHead");
+  check(
+    `identity columns stable: ${subShort.map(Math.round)} vs ${subLong.map(Math.round)}`,
+    same(subShort, subLong),
+  );
+  const email = document.querySelector("#subscriptionsBody .email-text");
+  check(
+    `email column keeps a readable width: ${Math.round(subLong[1])}px`,
+    subLong[1] >= 180,
+  );
+  check(
+    "long email truncates inside its column",
+    email.scrollWidth > email.clientWidth &&
+      email.dataset.tooltip === email.textContent,
+  );
+
+  const fails = out.filter((l) => l.startsWith("FAIL")).length;
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    `<pre id="guardlog">${out.join("\n")}\nfails=${fails}</pre>`,
+  );
+})();

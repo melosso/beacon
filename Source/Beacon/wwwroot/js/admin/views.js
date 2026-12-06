@@ -225,9 +225,9 @@ function toggleDetailSort(column) {
   renderDetailSubscriptions();
 }
 
-function sortHeader(label, active, dir, onClick) {
+function sortHeader(label, active, dir, onClick, col = "") {
   return html`<th
-    class="sortable ${active ? dir : ""}"
+    class="sortable ${active ? dir : ""} ${col}"
     @click=${onClick}
   >
     ${label} <span class="sort-icon">▲</span>
@@ -355,6 +355,7 @@ function renderDetailSubscriptions() {
       subDetailSortBy === "bucket",
       subDetailSortDir,
       () => toggleDetailSort("bucket"),
+      "col-email",
     )}
       <th>Permissions</th>
       ${sortHeader(
@@ -362,6 +363,7 @@ function renderDetailSubscriptions() {
         subDetailSortBy === "lastchanged",
         subDetailSortDir,
         () => toggleDetailSort("lastchanged"),
+        "col-date",
       )}
       <th class="col-actions"></th>`,
   );
@@ -834,7 +836,7 @@ async function loadIdentities(pushState = true) {
             @change=${(e) => toggleSubSelectAll(e.target.checked)}
         /></label>
       </th>
-      <th>
+      <th class="col-email">
         ${searchColumn({
           label: "Email",
           sortActive: subSortBy === "email",
@@ -855,12 +857,20 @@ async function loadIdentities(pushState = true) {
           onClear: clearSubSearch,
         })}
       </th>
-      ${sortHeader("Name", subSortBy === "name", subSortDir, () => toggleSubSort("name"))}
-      ${sortHeader("Buckets", subSortBy === "buckets", subSortDir, () =>
-        toggleSubSort("buckets"),
+      ${sortHeader("Name", subSortBy === "name", subSortDir, () => toggleSubSort("name"), "col-name")}
+      ${sortHeader(
+        "Buckets",
+        subSortBy === "buckets",
+        subSortDir,
+        () => toggleSubSort("buckets"),
+        "col-count",
       )}
-      ${sortHeader("Updated", subSortBy === "lastchanged", subSortDir, () =>
-        toggleSubSort("lastchanged"),
+      ${sortHeader(
+        "Updated",
+        subSortBy === "lastchanged",
+        subSortDir,
+        () => toggleSubSort("lastchanged"),
+        "col-date",
       )}
       <th class="col-actions"></th>`,
   );
@@ -914,7 +924,7 @@ async function loadIdentities(pushState = true) {
           <td>
             ${
               id.email
-                ? html`<span class="email-text">${id.email}</span>`
+                ? html`<span class="email-text" data-tooltip=${id.email}>${id.email}</span>`
                 : html`<span class="email-hash"
                     >${id.emailHash.substring(0, 16)}…</span
                   >`
@@ -923,7 +933,7 @@ async function loadIdentities(pushState = true) {
           <td>
             ${
               id.name
-                ? html`<span class="name-text">${id.name}</span>`
+                ? html`<span class="name-text" data-tooltip=${id.name}>${id.name}</span>`
                 : html`<span class="muted">—</span>`
             }
           </td>

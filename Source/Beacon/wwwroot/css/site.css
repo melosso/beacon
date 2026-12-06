@@ -2730,6 +2730,49 @@ details.advanced > summary:hover {
   justify-content: flex-end;
   gap: var(--space-2);
 }
+/* Fixed layout: column widths come from the header row, never from the page's content. */
+.table-fixed {
+  table-layout: fixed;
+  min-width: 48rem;
+}
+.table-fixed td {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.table-fixed .col-email {
+  width: 30%;
+}
+.table-fixed .col-name {
+  width: 18%;
+}
+.table-fixed .col-count {
+  width: 7.5rem;
+}
+.table-fixed .col-date {
+  width: 10rem;
+}
+.table-fixed .col-actions {
+  width: 4rem;
+}
+.table-fixed .col-actions--wide {
+  width: 8rem;
+}
+.table-records {
+  min-width: calc(48rem + var(--perm-cols, 0) * 7rem);
+}
+.table-fixed .email-text,
+.table-fixed .name-text,
+.table-fixed .email-hash {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.table-fixed .cell-clip {
+  max-width: none;
+}
 .col-select {
   width: 40px;
   padding-right: var(--space-1);
