@@ -70,8 +70,8 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `API_PORT` | Public API | `5000` |
-| `ADMIN_PORT` | Admin panel and OpenAPI docs | `5001` |
+| `API_PORT` | Public API and OpenAPI docs | `5000` |
+| `ADMIN_PORT` | Admin panel | `5001` |
 
 ## Other settings
 

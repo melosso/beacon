@@ -27,8 +27,8 @@ Beacon listens on all interfaces, on two ports:
 
 | Port | Purpose |
 |---|---|
-| `5000` | Public API and preference pages (`API_PORT`) |
-| `5001` | Admin panel and OpenAPI docs (`ADMIN_PORT`) |
+| `5000` | Public API, preference pages and OpenAPI docs (`API_PORT`) |
+| `5001` | Admin panel (`ADMIN_PORT`) |
 
 Keep port `5001` on a private network with a firewall rule. For HTTPS, put a reverse proxy in front of Beacon: see [Configuration](/guide/configuration#host-based-routing).
 

@@ -70,7 +70,7 @@ Want consent changes in your own system? Use webhooks. Collecting signups on you
 - [Submission forms](/guide/submission-forms)
   Collect signups from your website.
 - [OpenAPI reference](#requests-and-responses)
-  Every endpoint and schema, on the admin port.
+  Every endpoint and schema, on the API port.
 :::
 
 ## Requests and responses
@@ -81,7 +81,7 @@ All endpoints accept and return JSON, with the same authentication.
 |---|---|
 | Authentication | `Authorization: Bearer <api-key>` or `X-Api-Key: <api-key>` |
 | Compatibility | Within a major version, the API only grows: new fields and endpoints, no breaking changes |
-| Reference | OpenAPI reference on the admin port (`ADMIN_PORT`) |
+| Reference | `/openapi` (reference) and `/openapi/v1.json` (document) on the API port (`API_PORT`). No API key required |
 
 Every JSON response starts with `success`. Error responses contain `errors`. Each error has a stable `code` and a `message`. Batch errors include the `index` of the failing item. Server errors include a `traceId` from the server log.
 

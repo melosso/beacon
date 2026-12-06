@@ -55,17 +55,17 @@ Prefer the API? Send the rows to `POST /api/consent/override/batch` and `POST /a
 
 ## Generate a client
 
-The OpenAPI document at `/openapi/v1.json` on the admin port (`ADMIN_PORT`) describes every endpoint. Generate a typed client from it:
+The OpenAPI document at `/openapi/v1.json` on the API port (`API_PORT`) describes every endpoint. Generate a typed client from it:
 
 ::: code-group
 
 ```bash [TypeScript icon:typescript]
-npx openapi-typescript http://localhost:5001/openapi/v1.json -o beacon.d.ts
+npx openapi-typescript http://localhost:5000/openapi/v1.json -o beacon.d.ts
 ```
 
 ```bash [.NET icon:dotnet]
 dotnet tool install --global Microsoft.OpenApi.Kiota
-kiota generate -l CSharp -d http://localhost:5001/openapi/v1.json -o ./Beacon.Client -n Beacon.Client
+kiota generate -l CSharp -d http://localhost:5000/openapi/v1.json -o ./Beacon.Client -n Beacon.Client
 ```
 
 :::
