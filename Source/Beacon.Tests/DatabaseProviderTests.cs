@@ -446,6 +446,38 @@ public abstract class DatabaseProviderTests
     }
 
     [Fact]
+    public async Task Suppressions_AreRestoredOnUpgradeAndRoundTrip()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            var table = db.Model.FindEntityType(typeof(Suppression))!.GetTableName();
+            var sql = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+#pragma warning disable EF1002
+            await db.Database.ExecuteSqlRawAsync($"DROP TABLE {sql.DelimitIdentifier(table!)}", ct);
+#pragma warning restore EF1002
+        }
+
+        var hash = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            var repository = new ConsentRepository(db);
+            Assert.Equal([hash], await repository.SetSuppressedAsync([hash, hash], true, ConsentSource.Erasure, "admin", ct));
+            Assert.Empty(await repository.SetSuppressedAsync([hash], true, ConsentSource.Api, null, ct));
+        }
+
+        await using (var db = CreateDbContext())
+        {
+            var repository = new ConsentRepository(db);
+            Assert.Contains(hash, await repository.GetSuppressedAsync([hash, "other"], ct));
+            Assert.Equal([hash], await repository.SetSuppressedAsync([hash], false, ConsentSource.Admin, null, ct));
+            Assert.Empty(await repository.GetSuppressedAsync([hash], ct));
+        }
+    }
+
+    [Fact]
     public async Task TryMarkUsedAsync_SecondClaim_ReturnsFalse()
     {
         var hash = Guid.NewGuid().ToString("N");
