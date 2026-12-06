@@ -435,10 +435,7 @@ public static class ConsentEndpoints
         [FromServices] Encryptor encryptor,
         [FromServices] BrandIdentityService brandService,
         [FromServices] BucketRepository bucketRepository,
-        [FromServices] AdminNotificationService notifications,
-        [FromServices] IConsentRepository consentRepository,
-        [FromServices] IWebhookService webhookService,
-        ILogger<Program> logger)
+        [FromServices] AdminNotificationService notifications)
     {
         var entry = await emailQueue.GetByConfirmationTokenAsync(token);
         if (entry is null)
@@ -470,12 +467,8 @@ public static class ConsentEndpoints
                 source: ConsentSource.Api);
         }
 
-        // A confirmed double opt-in is fresh, verified consent: it lifts a suppression.
-        var lifted = await consentService.SetSuppressedAsync([email], false, ConsentSource.Url, null, ct);
         await consentService.CommitTransactionAsync();
         await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(entry.Bucket));
-        foreach (var hash in lifted)
-            await AdminEndpoints.NotifySuppressionChangeAsync(hash, consentRepository, webhookService, notifications, encryptor, logger);
 
         return StatusPage("confirmed", lang, brand: brand);
     }

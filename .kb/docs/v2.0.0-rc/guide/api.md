@@ -193,7 +193,7 @@ curl -X POST http://localhost:5000/api/suppressions \
 
 - `suppressed` is required: `true` suppresses, `false` lifts. Up to 1000 items per request, all saved together or not at all.
 - Consent checks return `opted_out` for a suppressed email. Stored consents are kept and return again when you lift the suppression.
-- An override to `opted_in` does not lift a suppression. A confirmed double opt-in does.
+- Only this endpoint and the admin panel lift a suppression. An override to `opted_in` and a confirmed double opt-in do not.
 - Deleting a subscriber in the admin panel suppresses the email hash. Deleted subscribers stay opted out.
 - Webhooks for a suppressed email report every permission as `OptedOut`.
 
