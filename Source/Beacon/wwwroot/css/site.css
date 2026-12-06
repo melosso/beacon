@@ -307,6 +307,82 @@ td {
   margin-bottom: var(--space-1);
 }
 
+/* Sign-in page: brand panel beside a flat form. Error pages keep the centred card. */
+.auth-split {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) 3fr;
+  align-items: stretch;
+  padding: 0;
+}
+.auth-aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  background: hsl(var(--muted) / 0.6);
+  border-right: 1px solid hsl(var(--border));
+}
+.auth-aside .auth-brand {
+  margin: 0;
+}
+.auth-statement {
+  max-width: 34ch;
+}
+.auth-statement p {
+  text-wrap: pretty;
+  color: hsl(var(--muted-foreground));
+}
+.auth-statement .auth-statement-title {
+  margin-bottom: var(--space-2);
+  color: hsl(var(--foreground));
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.auth-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-12) var(--space-6);
+  overflow-y: auto;
+}
+.auth-split .auth-box {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+@media (max-width: 768px) {
+  .auth-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .auth-aside {
+    padding: var(--space-5) var(--space-4);
+    border-right: 0;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+  .auth-statement {
+    display: none;
+  }
+  .auth-pane {
+    justify-content: flex-start;
+    padding: var(--space-8) var(--space-4);
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-box {
+    padding: var(--space-2) 0;
+    border: 0;
+    background: none;
+  }
+}
+
 .auth-box > p {
   text-wrap: pretty;
   color: hsl(var(--muted-foreground));

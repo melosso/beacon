@@ -406,8 +406,8 @@ function _applyAuthFormMode(isPassword) {
     : "API key";
   secret.autocomplete = isPassword ? "current-password" : "off";
   document.getElementById("authOverlayDesc").textContent = isPassword
-    ? "Enter your credentials to sign in."
-    : "Enter your API key to sign in.";
+    ? "Use your admin account."
+    : "Use an admin API key.";
   document.getElementById("authToggleBtn").textContent = isPassword
     ? "Use API key"
     : "Use password";
@@ -424,6 +424,11 @@ function showAuthError(message) {
   const error = document.getElementById("authError");
   error.textContent = message;
   error.hidden = !message;
+  for (const id of ["usernameInput", "apiKeyInput"]) {
+    const input = document.getElementById(id);
+    if (message) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
 }
 
 function toggleAuthMode() {
@@ -523,6 +528,10 @@ function initLoginPage() {
   if (!overlay) return;
   setupAuthOverlay();
   loadSsoProviders();
+  // An edit clears the failed-attempt state.
+  document
+    .getElementById("authForm")
+    .addEventListener("input", () => showAuthError(""));
   if (location.pathname === "/admin/logout") {
     const expired =
       new URLSearchParams(location.search).get("reason") === "expired";
