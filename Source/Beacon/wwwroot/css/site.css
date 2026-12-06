@@ -2730,7 +2730,6 @@ details.advanced > summary:hover {
   justify-content: flex-end;
   gap: var(--space-2);
 }
-/* Fixed layout: column widths come from the header row, never from the page's content. */
 .table-fixed {
   table-layout: fixed;
   min-width: 48rem;
@@ -2749,7 +2748,13 @@ details.advanced > summary:hover {
   width: 7.5rem;
 }
 .table-fixed .col-date {
-  width: 10rem;
+  width: 12rem;
+}
+.cell-date {
+  white-space: nowrap;
+}
+.table-fixed tbody tr:not(:has(.table-empty)) {
+  height: 4rem;
 }
 .table-fixed .col-actions {
   width: 4rem;

@@ -434,7 +434,7 @@ function renderDetailSubscriptions() {
             )}
           </div>
         </td>
-        <td>
+        <td class="cell-date">
           <button
             type="button"
             class="link-btn"
@@ -874,8 +874,6 @@ async function loadIdentities(pushState = true) {
       )}
       <th class="col-actions"></th>`,
   );
-  paint(body, nothing);
-
   let url = `/api/admin/identities?page=${subCurrentPage}&pageSize=${subPageSize}&sortBy=${subSortBy}&sortDir=${subSortDir}`;
   if (subSearchQuery)
     url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=${subSearchType}`;
@@ -939,7 +937,7 @@ async function loadIdentities(pushState = true) {
           </td>
           <td>${id.bucketCount} bucket${id.bucketCount !== 1 ? "s" : ""}</td>
           <td
-            class="col-link"
+            class="col-link cell-date"
             data-tooltip="View audit"
             @click=${stop(() => showAuditForIdentity(id.emailHash))}
           >

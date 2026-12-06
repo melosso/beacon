@@ -264,7 +264,6 @@ public static class AuthEndpoints
             Secure = !env.IsDevelopment(),     // HTTPS-only in production
             SameSite = SameSiteMode.Lax,         // CSRF protection; works same-site (incl. different ports on localhost)
             Path = "/",
-            // Without "Remember me": a browser-session cookie. The token expiry applies in both cases.
             Expires = remember ? expiresAt : null
         });
     }

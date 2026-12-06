@@ -231,19 +231,16 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
     /// <summary>Unix time of the sign-in that started the session; refresh keeps it unchanged.</summary>
     public const string AuthTimeClaim = "beacon:auth_time";
 
-    /// <summary>Marks a session signed in with "Remember me": a persistent cookie and the longer lifetimes.</summary>
     public const string RememberClaim = "beacon:remember";
 
     /// <summary>Absolute session lifetime from sign-in; refresh never extends a session past it.</summary>
     public static readonly TimeSpan MaxSessionLifetime = TimeSpan.FromHours(8);
 
-    /// <summary>Absolute lifetime of a remembered session.</summary>
     public static readonly TimeSpan RememberedSessionLifetime = TimeSpan.FromDays(30);
 
-    /// <summary>Idle time limit of a session: each refresh moves the expiry this far ahead.</summary>
     public static TimeSpan SessionSlide(bool remember) => remember ? TimeSpan.FromDays(1) : TimeSpan.FromHours(1);
 
-    /// <summary>Expiry for a refreshed session, or null when the session has reached its absolute lifetime.</summary>
+    /// <summary>Expiry for a refreshed session, or null when the session has reached <see cref="MaxSessionLifetime"/>.</summary>
     public static DateTimeOffset? RefreshedExpiry(DateTimeOffset authTime, DateTimeOffset now, TimeSpan slide, bool remember = false)
     {
         var cap = authTime + (remember ? RememberedSessionLifetime : MaxSessionLifetime);

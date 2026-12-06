@@ -663,7 +663,6 @@ async function loadBucket(bucket = currentBucket) {
       <th class="col-actions"></th>`,
   );
 
-  // Permission columns keep a minimum width: the table scrolls sideways.
   thead
     .closest("table")
     .style.setProperty("--perm-cols", currentBucketPermissions.length);
@@ -744,7 +743,7 @@ async function loadBucket(bucket = currentBucket) {
               ${consentChip(r.permissions?.[p], r.pendingPermissions?.includes(p))}
             </td>`;
           })}
-          <td>${formatDate(r.lastChanged)}</td>
+          <td class="cell-date">${formatDate(r.lastChanged)}</td>
           <td>
             <div
               class="row-actions${currentBucketArchived ? " is-disabled" : ""}"

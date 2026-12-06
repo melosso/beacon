@@ -530,7 +530,6 @@ function initLoginPage() {
   if (!overlay) return;
   setupAuthOverlay();
   loadSsoProviders();
-  // An edit clears the failed-attempt state.
   document
     .getElementById("authForm")
     .addEventListener("input", () => showAuthError(""));

@@ -1,4 +1,3 @@
-// Fixed table layout: email and name columns keep their width when a page with longer values loads.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = [];
@@ -17,7 +16,7 @@
     permissions: { news: true },
     bucketCount: long ? 12 : 1,
     lastChanged: "2026-11-27T03:00:01Z",
-    firstSeen: "2026-11-27T03:00:01Z",
+    firstSeen: i % 2 ? "2026-10-01T03:00:01Z" : "2026-11-27T03:00:01Z",
   });
   const page = (url) =>
     Number(new URLSearchParams(String(url).split("?")[1]).get("page"));
@@ -76,6 +75,12 @@
     `identity columns stable: ${subShort.map(Math.round)} vs ${subLong.map(Math.round)}`,
     same(subShort, subLong),
   );
+  const heights = new Set(
+    [...document.getElementById("subscriptionsBody").rows].map((r) =>
+      Math.round(r.getBoundingClientRect().height),
+    ),
+  );
+  check(`identity rows share one height: ${[...heights]}`, heights.size === 1);
   const email = document.querySelector("#subscriptionsBody .email-text");
   check(
     `email column keeps a readable width: ${Math.round(subLong[1])}px`,
