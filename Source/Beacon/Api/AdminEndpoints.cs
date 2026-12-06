@@ -449,7 +449,7 @@ public static class AdminEndpoints
         logger.LogInformation("Batch consent override: items={Count}, buckets={Buckets}", items.Count, string.Join(",", buckets.Distinct()));
 
         // One webhook per contact, sent with the committed permission snapshot.
-        foreach (var item in items.DistinctBy(item => (item.Bucket.Trim().ToLowerInvariant(), item.Email.Trim().ToLowerInvariant())))
+        foreach (var item in request.Notify ? items.DistinctBy(item => (item.Bucket.Trim().ToLowerInvariant(), item.Email.Trim().ToLowerInvariant())) : [])
             await TriggerWebhookSafe(webhookService, consentRepository, logger, item.Bucket, item.Email, emailHasher.Hash(item.Email), SerializeCustomFields(item.CustomFields));
         foreach (var bucket in buckets.Distinct())
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(bucket));
@@ -506,7 +506,7 @@ public static class AdminEndpoints
         }
 
         logger.LogInformation("Suppression update: items={Count}, changed={Changed}", items.Count, changed.Count);
-        foreach (var hash in changed)
+        foreach (var hash in request.Notify ? changed : [])
             await NotifySuppressionChangeAsync(hash, repository, webhookService, notifications, encryptor, logger);
         return Results.Ok(new SetSuppressionsResponse(changed.Count));
     }
@@ -3312,11 +3312,15 @@ public sealed class OverrideConsentRequest
 /// <summary>Batch of consent overrides. Items apply in order inside one transaction.</summary>
 public sealed record OverrideConsentBatchRequest(
     [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
-    IReadOnlyList<OverrideConsentRequest> Items);
+    IReadOnlyList<OverrideConsentRequest> Items,
+    [property: System.ComponentModel.Description("If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.")]
+    bool Notify = true);
 
 public sealed record SetSuppressionsRequest(
     [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
-    IReadOnlyList<SuppressionItem> Items);
+    IReadOnlyList<SuppressionItem> Items,
+    [property: System.ComponentModel.Description("If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.")]
+    bool Notify = true);
 
 /// <summary>One email and its suppression state.</summary>
 public sealed record SuppressionItem(

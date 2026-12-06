@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Beacon.Core.Security;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -121,5 +122,32 @@ public sealed class SuppressionTests(BeaconApp app) : IClassFixture<BeaconApp>
 
         using var off = await _client.PutAsJsonAsync($"/api/admin/identities/{Hash(email)}/suppression", new { suppressed = false }, Ct);
         Assert.Equal("opted_in", await CheckAsync(bucket, email));
+    }
+}
+
+[Collection(nameof(BeaconAppCollection))]
+public sealed class ImportNotifyTests(BeaconApp app) : IClassFixture<BeaconApp>
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task BatchWrites_WithNotifyFalse_SendNoWebhooks()
+    {
+        var webhooks = new SubmissionFormServiceTests.InMemoryWebhookService();
+        using var factory = app.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Beacon.Core.Services.IWebhookService>(webhooks)));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", BeaconApp.ApiKey);
+        var bucket = $"b{Guid.NewGuid():N}"[..20];
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var item = new { bucket, email, permission = "newsletter", status = "opted_in" };
+
+        using var quiet = await client.PostAsJsonAsync("/api/consent/override/batch", new { items = new[] { item }, notify = false }, Ct);
+        using var quietSuppress = await client.PostAsJsonAsync("/api/suppressions", new { items = new[] { new { email, suppressed = true } }, notify = false }, Ct);
+        Assert.Equal(HttpStatusCode.OK, quiet.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, quietSuppress.StatusCode);
+        Assert.Empty(webhooks.TriggeredWebhooks);
+
+        using var loud = await client.PostAsJsonAsync("/api/suppressions", new { items = new[] { new { email, suppressed = false } } }, Ct);
+        Assert.Single(webhooks.TriggeredWebhooks);
     }
 }

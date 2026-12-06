@@ -33,6 +33,26 @@ Open the bucket and select **Options** to adjust how the bucket behaves.
 | **Brand identity** | Show your logo, colours and copy on the opt-out page and in emails. See [Brand identities](/guide/brand-identities). |
 | **Archive bucket** | Freeze a bucket you no longer use. Archived buckets accept no consent changes, and their preference links show an archived page. |
 
+## Import subscribers
+
+Moving from another tool? Import its subscribers and opt-outs from a CSV file.
+
+1. Open **Subscribers** and select **Import**.
+2. Choose the bucket, or **Suppression list (every bucket)** for a global opt-out list.
+3. Choose the CSV file and select **Import**.
+
+```csv
+email,name,newsletter,offers
+jane@example.com,Jane Doe,opted_in,opted_out
+john@example.com,,opted_out,opted_out
+```
+
+- The first row names the columns. `email` is required. `name` is optional. Every other column is a permission.
+- Permission values: `opted_in` or `opted_out`. `true`/`false`, `yes`/`no` and `1`/`0` also work. An empty cell leaves the permission unchanged.
+- A suppression list import reads only the `email` column.
+- Beacon saves the file in parts of 1000 consents. If a row fails, the status names the row, and the rows before it are saved. Fix the file and import it again: saved rows do not change twice.
+- **Send webhooks** is off by default. Leave it off when you import from the tool your webhooks update.
+
 ## What's next?
 
 - [Ask for opt-out reasons](/guide/surveys)

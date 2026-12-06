@@ -73,8 +73,8 @@ async function apiRequest(endpoint, options = {}) {
 
     if (!res.ok) {
       const errorMsg = data?.errors?.[0]?.message || data?.error || `Request failed (${res.status})`;
-      notify("error", "Request failed", errorMsg);
-      return { ok: false, status: res.status, data };
+      if (!options.quiet) notify("error", "Request failed", errorMsg);
+      return { ok: false, status: res.status, data, retryAfter: Number(res.headers.get("retry-after")) || 0 };
     }
 
     return { ok: true, status: res.status, data };

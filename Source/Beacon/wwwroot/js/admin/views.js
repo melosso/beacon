@@ -805,6 +805,7 @@ async function loadIdentities(pushState = true) {
   document.getElementById("subBackBtn").hidden = true;
   document.getElementById("subIdentityActions").hidden = true;
   document.getElementById("subAddBtn").textContent = "Add identity";
+  document.getElementById("subImportBtn").hidden = false;
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     false;
 
@@ -998,6 +999,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   document.getElementById("subBackBtn").hidden = false;
   document.getElementById("subIdentityActions").hidden = false;
   document.getElementById("subAddBtn").textContent = "Add subscription";
+  document.getElementById("subImportBtn").hidden = true;
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     true;
 
@@ -1038,4 +1040,148 @@ async function showIdentityDetails(emailHash, pushState = true) {
   subDetailLoaded = true;
   renderDetailSubscriptions();
   if (isModalOpen("newTokenSheet")) prefillTokenFromIdentity();
+}
+
+// CSV IMPORT: rows are sent in chunks to the batch endpoints; the server validates every item.
+const IMPORT_CHUNK = 1000;
+const IMPORT_SUPPRESS = "\u0000suppress";
+let importRows = null;
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === "," || c === ";") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((f) => f.trim())) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim())) rows.push(row);
+  return rows;
+}
+
+function importStatusOf(value) {
+  const v = value.trim().toLowerCase();
+  if (["opted_in", "optedin", "true", "yes", "1", "y"].includes(v)) return "opted_in";
+  if (["opted_out", "optedout", "false", "no", "0", "n"].includes(v)) return "opted_out";
+  return v ? value.trim() : null;
+}
+
+function openImportSheet() {
+  const select = document.getElementById("importTarget");
+  select.replaceChildren(
+    ...buckets.filter((b) => !b.isArchived).map((b) => new Option(formatPermission(b.name), b.name)),
+    new Option("Suppression list (every bucket)", IMPORT_SUPPRESS),
+  );
+  document.getElementById("importFile").value = "";
+  document.getElementById("importNotify").checked = false;
+  importRows = null;
+  previewImport();
+  openModal("importSheet");
+}
+
+function closeImportSheet(force) {
+  closeModal("importSheet", force);
+}
+
+// Returns batch items and the CSV row number of each item.
+function buildImportItems(target) {
+  const [header, ...rows] = importRows;
+  const cols = header.map((h) => h.trim().toLowerCase());
+  const emailCol = cols.indexOf("email");
+  const nameCol = cols.indexOf("name");
+  const items = [], rowOf = [];
+  rows.forEach((row, r) => {
+    const email = (row[emailCol] ?? "").trim();
+    if (target === IMPORT_SUPPRESS) {
+      items.push({ email, suppressed: true });
+      rowOf.push(r + 2);
+      return;
+    }
+    const name = nameCol >= 0 ? (row[nameCol] ?? "").trim() || undefined : undefined;
+    cols.forEach((permission, c) => {
+      if (c === emailCol || c === nameCol) return;
+      const status = importStatusOf(row[c] ?? "");
+      if (!status) return;
+      items.push({ bucket: target, email, permission, status, name });
+      rowOf.push(r + 2);
+    });
+  });
+  return { items, rowOf };
+}
+
+async function previewImport() {
+  const target = document.getElementById("importTarget").value;
+  const file = document.getElementById("importFile").files[0];
+  const status = document.getElementById("importStatus");
+  const button = document.getElementById("importBtn");
+  document.getElementById("importTargetHint").textContent =
+    target === IMPORT_SUPPRESS
+      ? "Every email in the file is opted out of every bucket. Only the email column is read."
+      : "Stored consent in this bucket is set to the value in each permission column.";
+  button.disabled = true;
+  if (!file) { status.textContent = ""; return; }
+  importRows = parseCsv(await file.text());
+  const cols = (importRows[0] ?? []).map((h) => h.trim().toLowerCase());
+  if (!cols.includes("email")) {
+    status.textContent = "The first row has no email column. Add a column named email.";
+    return;
+  }
+  const permissions = cols.filter((c) => c !== "email" && c !== "name");
+  if (target !== IMPORT_SUPPRESS && permissions.length === 0) {
+    status.textContent = "The file has no permission columns. Add one column per permission.";
+    return;
+  }
+  const rows = formatNumber(importRows.length - 1);
+  status.textContent =
+    target === IMPORT_SUPPRESS
+      ? `${rows} rows ready to suppress.`
+      : `${rows} rows ready. Permissions: ${permissions.join(", ")}.`;
+  button.disabled = importRows.length < 2;
+}
+
+async function runImport() {
+  const target = document.getElementById("importTarget").value;
+  const notifyWebhooks = document.getElementById("importNotify").checked;
+  const status = document.getElementById("importStatus");
+  const button = document.getElementById("importBtn");
+  const { items, rowOf } = buildImportItems(target);
+  const endpoint = target === IMPORT_SUPPRESS ? "/api/suppressions" : "/api/consent/override/batch";
+  const rowsTotal = formatNumber(importRows.length - 1);
+  button.disabled = true;
+  for (let start = 0; start < items.length; ) {
+    const result = await apiRequest(endpoint, {
+      method: "POST",
+      body: { items: items.slice(start, start + IMPORT_CHUNK), notify: notifyWebhooks },
+      quiet: true,
+    });
+    if (result.status === 429) {
+      status.textContent = `Rate limit reached. Resuming in ${result.retryAfter || 60} seconds.`;
+      await new Promise((r) => setTimeout(r, (result.retryAfter || 60) * 1000));
+      continue;
+    }
+    if (!result.ok) {
+      const error = result.data?.errors?.[0];
+      const row = error?.index != null ? rowOf[start + error.index] : null;
+      const done = start > 0 ? ` Rows before row ${rowOf[start]} are imported.` : " Nothing is imported.";
+      status.textContent = `${row ? `Row ${row}: ` : ""}${error?.message || "Import failed."}${done} Fix the file and import again: imported rows are not changed twice.`;
+      button.disabled = false;
+      return;
+    }
+    start += IMPORT_CHUNK;
+    status.textContent = `Imported ${formatNumber(rowOf[Math.min(start, items.length) - 1] - 1)} of ${rowsTotal} rows.`;
+  }
+  notify("success", "Import complete", `${rowsTotal} rows imported.`);
+  closeImportSheet(true);
+  loadIdentities(false);
 }

@@ -1111,6 +1111,35 @@ h1 {
   cursor: not-allowed;
 }
 
+.form-group input[type="file"] {
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
+}
+.form-group input[type="file"]::file-selector-button {
+  height: var(--control-h);
+  margin-right: var(--space-3);
+  padding: 0 var(--space-3-5);
+  border: 1px solid hsl(var(--input));
+  border-radius: var(--radius);
+  background: transparent;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+.form-group input[type="file"]::file-selector-button:hover {
+  background: hsl(var(--muted));
+}
+.form-group input[type="file"]:focus-visible {
+  outline: none;
+}
+.form-group input[type="file"]:focus-visible::file-selector-button {
+  border-color: hsl(var(--foreground) / 0.4);
+  box-shadow: var(--ring);
+}
+
 .btn-outline {
   border: 1px solid hsl(var(--input));
   background: transparent;

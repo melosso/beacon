@@ -45,6 +45,13 @@
         </div>
       </span>
       <button
+        class="btn btn-outline"
+        id="subImportBtn"
+        data-click="openImportSheet"
+      >
+        Import
+      </button>
+      <button
         class="btn btn-primary"
         id="subAddBtn"
         data-click="showView new-token"
@@ -233,4 +240,63 @@
       <button type="submit" class="btn btn-destructive" id="identityDeleteBtn" disabled>Delete all data</button>
     </div>
   </form>
+</dialog>
+
+<dialog
+  class="modal-backdrop sheet"
+  id="importSheet"
+  aria-labelledby="importTitle"
+  data-self
+  data-click="closeImportSheet"
+>
+  <div class="modal modal--lg" data-guard>
+    <div class="modal-header">
+      <h3 id="importTitle">Import CSV</h3>
+      <button class="btn btn-icon" data-click="closeImportSheet" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+    <p>
+      Imports subscribers from a CSV file. The first row names the columns:
+      <code>email</code>, optional <code>name</code>, then one column per
+      permission with <code>opted_in</code> or <code>opted_out</code>.
+    </p>
+
+    <div class="form-group">
+      <label for="importTarget">Import into</label>
+      <select id="importTarget" data-change="previewImport"></select>
+      <div class="field-hint" id="importTargetHint"></div>
+    </div>
+
+    <div class="form-group">
+      <label for="importFile"
+        >CSV file <span class="required" data-tooltip="Required field">*</span></label
+      >
+      <input type="file" id="importFile" accept=".csv,text/csv" data-change="previewImport" />
+    </div>
+
+    <div class="form-group">
+      <label class="checkbox-toggle">
+        <div>
+          <div class="checkbox-toggle-label select-none">Send webhooks</div>
+          <div class="checkbox-toggle-desc">
+            Off for an import from the tool your webhooks update. On sends one webhook per subscriber.
+          </div>
+        </div>
+        <input type="checkbox" id="importNotify" />
+        <span class="toggle-track"></span>
+      </label>
+    </div>
+
+    <p class="text-muted" id="importStatus" role="status" aria-live="polite"></p>
+
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="importBtn" data-click="runImport" disabled>
+        Import
+      </button>
+    </div>
+  </div>
 </dialog>

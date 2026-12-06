@@ -197,6 +197,8 @@ curl -X POST http://localhost:5000/api/suppressions \
 - Deleting a subscriber in the admin panel suppresses the email hash. Deleted subscribers stay opted out.
 - Webhooks for a suppressed email report every permission as `OptedOut`.
 
+Both `override/batch` and `suppressions` accept `"notify": false` next to `items`. Beacon then sends no consent webhooks for the request. Use it to import from the system your webhooks update.
+
 ### Buckets and records
 
 A record is one contact in a bucket. A consent is the status of one permission for one record.

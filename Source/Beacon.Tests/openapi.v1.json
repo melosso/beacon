@@ -3859,6 +3859,11 @@
             "items": {
               "$ref": "#/components/schemas/OverrideConsentRequest"
             }
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.",
+            "default": true
           }
         }
       },
@@ -3974,6 +3979,11 @@
             "items": {
               "$ref": "#/components/schemas/SuppressionItem"
             }
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.",
+            "default": true
           }
         }
       },
