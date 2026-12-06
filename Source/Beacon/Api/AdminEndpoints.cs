@@ -1193,7 +1193,15 @@ public static class AdminEndpoints
             DateTime.UtcNow);
 
         var erased = await repository.GetByEmailAsync(normalizedBucket, emailHash);
-        var deleted = await repository.DeleteRecordAsync(normalizedBucket, emailHash, context.User.Identity?.Name);
+        int deleted;
+        using (await repository.BeginTransactionAsync())
+        {
+            deleted = await repository.DeleteRecordAsync(normalizedBucket, emailHash, context.User.Identity?.Name);
+            // An email without records checks as opted in: the last deleted record leaves a suppression.
+            if (deleted > 0 && await repository.GetIdentityDetailsAsync(emailHash) is null)
+                await repository.SetSuppressedAsync([emailHash], true, ConsentSource.Erasure, context.User.Identity?.Name);
+            await repository.CommitTransactionAsync();
+        }
         await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(normalizedBucket));
         await SendErasureNoticeAsync(webhookService, configService.Get(), encryptor, logger, normalizedBucket, emailHash, erased);
 

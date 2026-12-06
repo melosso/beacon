@@ -56,6 +56,26 @@ public sealed class SuppressionTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
+    public async Task DeleteRecord_SuppressesEmailAfterLastRecord()
+    {
+        var first = Bucket();
+        var second = Bucket();
+        var email = Email();
+        await OptInAsync(first, email);
+        await OptInAsync(second, email);
+
+        using var partial = await _client.DeleteAsync($"/api/admin/buckets/{first}/records/{Hash(email)}", Ct);
+        Assert.Equal(HttpStatusCode.OK, partial.StatusCode);
+        Assert.Equal("opted_in", await CheckAsync(first, email));
+        Assert.Equal("opted_in", await CheckAsync(second, email));
+
+        using var last = await _client.DeleteAsync($"/api/admin/buckets/{second}/records/{Hash(email)}", Ct);
+        Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+        Assert.Equal("opted_out", await CheckAsync(second, email));
+        Assert.Equal("opted_out", await CheckAsync(Bucket(), email));
+    }
+
+    [Fact]
     public async Task Suppress_OptsOutEveryBucketUntilLifted()
     {
         var bucket = Bucket();
