@@ -46,7 +46,8 @@ public sealed class DatabaseOptimizer(IServiceScopeFactory scopeFactory, ILogger
             var sw = Stopwatch.StartNew();
             if (vacuum)
             {
-                await db.Database.ExecuteSqlRawAsync("VACUUM;", ct);
+                // VACUUM writes a full database copy to temp storage. temp_store=MEMORY stores that copy in RAM.
+                await db.Database.ExecuteSqlRawAsync("PRAGMA temp_store=FILE; VACUUM;", ct);
                 // VACUUM in WAL mode copies every page to the WAL file: truncate it.
                 await db.Database.ExecuteSqlRawAsync("PRAGMA wal_checkpoint(TRUNCATE);", ct);
             }

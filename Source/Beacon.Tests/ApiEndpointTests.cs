@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Beacon.Tests;
@@ -117,6 +119,15 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         using var anonymous = app.Client(authenticated: false);
         using var response = await anonymous.PostAsJsonAsync(path, new { items = Array.Empty<object>() }, Ct);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SqliteConnections_UseMemoryTempStore()
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>();
+        // 2 = MEMORY.
+        Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT temp_store AS Value FROM pragma_temp_store").SingleAsync(Ct));
     }
 
     [Fact]

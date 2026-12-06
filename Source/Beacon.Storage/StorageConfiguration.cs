@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Beacon.Storage;
@@ -15,7 +17,7 @@ public static class StorageConfiguration
             switch (provider.ToLowerInvariant())
             {
                 case "sqlite":
-                    options.UseSqlite(connectionString);
+                    options.UseSqlite(connectionString).AddInterceptors(SqliteTempStoreInterceptor.Instance);
                     break;
                 case "sqlserver":
                     options.UseSqlServer(connectionString);
@@ -51,5 +53,25 @@ public static class StorageConfiguration
         services.AddHostedService<ConsentAuditBackfillService>();
 
         return services;
+    }
+
+    // EF Core creates a savepoint per SaveChanges in a transaction. SQLite writes savepoint journals over 64 KiB to temp files.
+    private sealed class SqliteTempStoreInterceptor : DbConnectionInterceptor
+    {
+        public static readonly SqliteTempStoreInterceptor Instance = new();
+
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA temp_store=MEMORY;";
+            command.ExecuteNonQuery();
+        }
+
+        public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA temp_store=MEMORY;";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 }
