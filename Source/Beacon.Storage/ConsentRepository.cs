@@ -54,7 +54,14 @@ public sealed class ConsentRepository : IConsentRepository
             if (existing is null)
                 _context.ConsentRecords.Add(record);
             else
+            {
                 ApplyUpdate(existing, record);
+                if (_context.Entry(existing).State == EntityState.Unchanged)
+                {
+                    _context.Entry(existing).State = EntityState.Detached;
+                    return (false, null);
+                }
+            }
 
             var audit = oldStatus != record.Status ? BuildAuditEntry(record, oldStatus, actorId, issuedBy) : null;
             if (audit is not null)
@@ -90,11 +97,15 @@ public sealed class ConsentRepository : IConsentRepository
 
     private static void ApplyUpdate(ConsentRecord target, ConsentRecord src)
     {
-        target.Status = src.Status;
-        target.Source = src.Source;
-        target.ChangedAt = src.ChangedAt;
-        target.TokenHash = src.TokenHash;
-        target.ExpiresAt = src.ExpiresAt;
+        // ChangedAt is the time of the last status change; a pending renewal restarts the confirmation window.
+        if (target.Status != src.Status || src.Status == ConsentStatus.PendingConfirmation)
+        {
+            target.Status = src.Status;
+            target.Source = src.Source;
+            target.ChangedAt = src.ChangedAt;
+            target.TokenHash = src.TokenHash;
+            target.ExpiresAt = src.ExpiresAt;
+        }
         target.EncryptedEmail ??= src.EncryptedEmail;
         target.EncryptedName ??= src.EncryptedName;
         if (src.CustomFields is not null)
