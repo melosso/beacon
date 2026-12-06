@@ -2742,7 +2742,7 @@ details.advanced > summary:hover {
   width: 30%;
 }
 .table-fixed .col-name {
-  width: 18%;
+  width: auto;
 }
 .table-fixed .col-count {
   width: 7.5rem;
@@ -2763,22 +2763,22 @@ details.advanced > summary:hover {
   width: 8rem;
 }
 .table-records {
-  min-width: calc(50rem + var(--perm-cols, 0) * 7.5rem);
+  --email-w: clamp(18rem, 18vw, 28rem);
+  --name-w: clamp(11rem, 11vw, 16rem);
+  min-width: calc(
+    21rem + var(--email-w) + var(--name-w) + var(--perm-cols, 0) * 9rem
+  );
 }
 .table-records .col-email {
-  width: 18rem;
+  width: var(--email-w);
 }
 .table-records .col-name {
-  width: 11rem;
+  width: var(--name-w);
 }
 .table-records .col-actions {
-  width: auto;
-}
-.table-records .col-perm-summary {
-  width: 16rem;
+  width: 4rem;
 }
 .table-records .col-perm {
-  width: 7.5rem;
   white-space: normal;
   line-height: var(--leading-tight);
 }
