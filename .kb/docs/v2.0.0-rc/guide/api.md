@@ -146,6 +146,29 @@ Each API key has its own permissions (admin panel, API keys). A request without 
 
 Double opt-in on for the bucket? Beacon sends a confirmation email and `doubleOptIn` is `true`. Opted-in permissions return `opted_out` until the recipient confirms.
 
+Each token in the response includes ready-to-use values for your mail:
+
+| Field | Use |
+|---|---|
+| `url` | Preference page link for the mail footer |
+| `listUnsubscribe` | Value of the `List-Unsubscribe` header |
+| `listUnsubscribePost` | Value of the `List-Unsubscribe-Post` header: `List-Unsubscribe=One-Click` |
+
+### One-click unsubscribe
+
+Gmail and Yahoo require one-click unsubscribe (RFC 8058) for bulk mail. Add both headers to every mail and sign them with DKIM:
+
+```text
+List-Unsubscribe: <https://beacon.example.com/u/{token}/one-click>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+```
+
+- The mailbox provider sends `POST /u/{token}/one-click` with the body `List-Unsubscribe=One-Click`. Beacon opts out every permission in the link and returns 200.
+- The request needs no cookie or API key. The signed token proves which email and bucket it covers.
+- Expired links still work. A single-use link stays usable for the preference page.
+- `GET /u/{token}/one-click` redirects to the preference page and changes nothing. Link scanners cannot unsubscribe anyone.
+- The audit log shows the source `One-click`.
+
 ### Override consent
 
 Set a status directly with an override request, `opted_in` or `opted_out`:

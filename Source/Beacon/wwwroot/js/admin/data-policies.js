@@ -298,7 +298,7 @@ function auditChange(e) {
 
 function renderAuditRow(e) {
   const sourceLabel =
-    { Url: "User", Api: "API", Admin: "Administrator", AdminLink: "Admin via link", Erasure: "Erasure" }[e.source] || e.source;
+    { Url: "User", Api: "API", Admin: "Administrator", AdminLink: "Admin via link", Erasure: "Erasure", OneClick: "One-click" }[e.source] || e.source;
   return html`
     <tr>
       <td>${formatDate(e.changedAt)}</td>

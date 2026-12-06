@@ -46,6 +46,23 @@ public static class ConsentEndpoints
             .Produces<string>(StatusCodes.Status409Conflict, "text/html")
             .Produces<string>(StatusCodes.Status410Gone, "text/html");
 
+        // RFC 8058: mailbox providers POST without cookies. The signed token is the credential and the route can only opt out.
+        routes.MapPost("/u/{token}/one-click", ProcessOneClick)
+            .WithName("ProcessOneClickUnsubscribe")
+            .WithSummary("One-click unsubscribe")
+            .WithTags(PermissionControlTag)
+            .WithDescription("Opts the link's email out of every permission in the link. Mailbox providers send it from the `List-Unsubscribe` header with the body `List-Unsubscribe=One-Click`. Expired links are accepted. `/api/tokens/generate` returns the header values.")
+            .DisableAntiforgery()
+            .Accepts<OneClickForm>("application/x-www-form-urlencoded", "multipart/form-data")
+            .Produces(StatusCodes.Status200OK)
+            .Produces<string>(StatusCodes.Status400BadRequest, "text/plain")
+            .Produces<string>(StatusCodes.Status404NotFound, "text/html")
+            .Produces<string>(StatusCodes.Status500InternalServerError, "text/plain");
+
+        // A GET never changes consent: link scanners prefetch URLs.
+        routes.MapGet("/u/{token}/one-click", (string token) => Results.Redirect($"/u/{Uri.EscapeDataString(token)}", permanent: false, preserveMethod: false))
+            .ExcludeFromDescription();
+
         var api = routes.MapGroup("/api");
         // QUERY (RFC 9110 extension, OpenAPI 3.2) is a safe, idempotent read with a body; POST serves clients without QUERY support.
         foreach (var (method, operationId) in new[] { (HttpMethods.Post, "CheckConsent"), (HttpMethods.Query, "QueryConsent") })
@@ -326,6 +343,47 @@ public static class ConsentEndpoints
         {
             return Results.Text("Update failed. Try again later.", "text/plain; charset=utf-8", statusCode: StatusCodes.Status500InternalServerError);
         }
+    }
+
+    private static async Task<IResult> ProcessOneClick(
+        string token,
+        HttpContext context,
+        CancellationToken ct,
+        [FromServices] TokenValidator validator,
+        [FromServices] ConsentService consentService,
+        [FromServices] IConsentRepository consentRepository,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] EmailHasher emailHasher,
+        [FromServices] AdminNotificationService notifications,
+        ILogger<Program> logger)
+    {
+        if (!context.Request.HasFormContentType)
+            return Results.Text("Body must be List-Unsubscribe=One-Click.", "text/plain; charset=utf-8", statusCode: StatusCodes.Status400BadRequest);
+        var form = await context.Request.ReadFormAsync(ct);
+        if (form.Count != 1 || form["List-Unsubscribe"].ToString() != "One-Click")
+            return Results.Text("Body must be List-Unsubscribe=One-Click.", "text/plain; charset=utf-8", statusCode: StatusCodes.Status400BadRequest);
+
+        // Expiry is ignored: an opt-out from an old mail must still work, and the route cannot opt in.
+        var result = validator.Validate(token);
+        if (result is not { Payload: { } payload } || !(result.IsValid || result.IsExpired))
+            return StatusPage("invalid", "en");
+
+        var permissions = payload.Permissions.Where(InputValidator.IsPermissionAllowed).ToArray();
+        try
+        {
+            using var transaction = await consentService.BeginTransactionAsync();
+            await consentService.ProcessOptOutAsync(payload.Bucket, payload.Email, permissions, token, ConsentSource.OneClick, issuedBy: payload.Issuer);
+            await consentService.CommitTransactionAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "One-click unsubscribe failed for bucket {Bucket}", payload.Bucket);
+            return Results.Text("Unsubscribe failed. Try again later.", "text/plain; charset=utf-8", statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        await TriggerWebhookSafe(webhookService, consentRepository, emailHasher, payload.Bucket, payload.Email, null);
+        await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(payload.Bucket));
+        return Results.Ok();
     }
 
     private static async Task TriggerWebhookSafe(
@@ -1109,6 +1167,14 @@ public sealed class PreferenceUpdateForm
 
     /// <summary>Reason id. Used with <c>action=feedback</c>.</summary>
     public Guid? Reason { get; set; }
+}
+
+/// <summary>RFC 8058 one-click body.</summary>
+public sealed class OneClickForm
+{
+    [System.Text.Json.Serialization.JsonPropertyName("List-Unsubscribe")]
+    [System.ComponentModel.Description("Always `One-Click`.")]
+    public string ListUnsubscribe { get; set; } = "One-Click";
 }
 
 public sealed class CheckConsentRequest

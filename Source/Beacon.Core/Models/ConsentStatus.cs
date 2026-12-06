@@ -13,7 +13,8 @@ public enum ConsentSource
     Api = 1,
     Admin = 2,
     Erasure = 3,
-    AdminLink = 4
+    AdminLink = 4,
+    OneClick = 5
 }
 
 /// <summary>API wire values for <see cref="ConsentStatus"/>: <c>opted_in</c> and <c>opted_out</c>.</summary>

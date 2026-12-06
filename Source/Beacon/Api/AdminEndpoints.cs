@@ -710,6 +710,9 @@ public static class AdminEndpoints
         [FromServices] Beacon.Storage.EmailDispatchTrigger emailDispatchTrigger,
         ILogger<Program> logger)
     {
+        var linkBase = !string.IsNullOrEmpty(instanceOptions.PublicUrl)
+            ? instanceOptions.PublicUrl.TrimEnd('/')
+            : $"{context.Request.Scheme}://{context.Request.Host}";
         if (requests is not { Count: > 0 })
             return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one object is required.");
         if (requests.Count > MaxBatchItems)
@@ -848,7 +851,14 @@ public static class AdminEndpoints
                     doubleOptInActive,
                     DateTime.UtcNow);
 
-                responses.Add(new GenerateTokenResponse { Token = token, DoubleOptIn = doubleOptInActive });
+                var url = $"{linkBase}/u/{token}";
+                responses.Add(new GenerateTokenResponse
+                {
+                    Token = token,
+                    DoubleOptIn = doubleOptInActive,
+                    Url = url,
+                    ListUnsubscribe = $"<{url}/one-click>"
+                });
             }
 
             return Results.Ok(new GenerateTokensResponse(responses));
@@ -3400,6 +3410,12 @@ public sealed class GenerateTokenResponse
 {
     public string Token { get; set; } = string.Empty;
     public bool DoubleOptIn { get; set; }
+    [System.ComponentModel.Description("Preference page URL for the mail footer.")]
+    public string Url { get; set; } = string.Empty;
+    [System.ComponentModel.Description("Value of the `List-Unsubscribe` mail header.")]
+    public string ListUnsubscribe { get; set; } = string.Empty;
+    [System.ComponentModel.Description("Value of the `List-Unsubscribe-Post` mail header.")]
+    public string ListUnsubscribePost => "List-Unsubscribe=One-Click";
 }
 
 public sealed class CheckEmailRequest

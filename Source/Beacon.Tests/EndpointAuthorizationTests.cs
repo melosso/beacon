@@ -103,6 +103,8 @@ public class EndpointAuthorizationTests
         ["POST /api/submission/{id:guid}/subscribe"] = "anonymous",
         ["POST /api/tokens/generate"] = "TokensWrite",
         ["POST /u/{token}"] = "none",
+        ["POST /u/{token}/one-click"] = "none",
+        ["GET /u/{token}/one-click"] = "none",
         ["QUERY /api/consent/check"] = "ConsentRead",
         ["QUERY /api/consent/check/batch"] = "ConsentRead",
         ["PUT /api/admin/brand-identities/{id:int}"] = "Admin",
