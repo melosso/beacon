@@ -556,6 +556,8 @@ public static class AdminEndpoints
             foreach (var bucket in details.Subscriptions.Select(s => s.Bucket).Distinct())
             {
                 var records = await repository.GetByEmailAsync(bucket, hash);
+                if (records.Count == 0)
+                    continue;
                 await webhookService.TriggerWebhookAsync(bucket, new WebhookTriggerData
                 {
                     Bucket = bucket,
