@@ -188,7 +188,7 @@ function showBucketFiltered(bucket, email) {
 
 // SUBSCRIPTIONS
 let subCurrentPage = 1;
-let subPageSize = 10;
+let subPageSize = savedPageSize();
 let subTotalRecords = 0;
 const _subSortPrefs = JSON.parse(
   localStorage.getItem("beacon_sub_sort_prefs") || "{}",

@@ -17,6 +17,7 @@
     );
   const check = (label, ok) => out.push(`${ok ? "ok  " : "FAIL"} ${label}`);
   await wait(800);
+  pageSize = 10;
   showBucket("newsletter");
   await wait(300);
   check(

@@ -791,7 +791,7 @@ async function loadBucket(bucket = currentBucket) {
               : permissionSummary(record)
           }
           <td class="cell-date">${formatDate(r.lastChanged)}</td>
-          <td>
+          <td class="col-actions">
             <div
               class="row-actions${currentBucketArchived ? " is-disabled" : ""}"
             >

@@ -23,6 +23,8 @@ const FAKE = {
   "/api/admin/buckets": [{ name: "newsletter", displayName: "Newsletter", recordCount: 3, isArchived: false }],
   "/api/admin/identities": { records: [], total: 0, page: 1, pageSize: 25 },
   "/api/admin/auth/me": { role: "admin", username: "admin" },
+  "/api/admin/webhooks/buckets": [],
+  "/api/admin/brand-identities": [],
   "/api/admin/submissions": [{ id: "f1", name: "Main", bucket: "newsletter", permission: "news", allowedOrigins: ["https://a.test"], submissionCount: 0, isEnabled: true }],
   "/api/admin/data-policies/tasks": [
     { id: "t1", reference: "WF-00000001", taskType: "RetentionPurge", status: "PendingApproval", triggeredBy: "Manual", scheduledAt: "2026-11-28T11:08:00Z", recordsAffected: 0, pendingRecords: 2 },

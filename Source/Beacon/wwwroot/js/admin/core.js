@@ -15,7 +15,7 @@ let auditFilterBucket = null,
 let _auditClickTimer = null;
 let currentBucketArchived = false;
 let currentPage = 1;
-let pageSize = 10;
+let pageSize = savedPageSize();
 let totalRecords = 0;
 const _sortPrefs = JSON.parse(
   localStorage.getItem("beacon_sort_prefs") || "{}",
@@ -209,7 +209,7 @@ function restoreViewFromUrl() {
     sortBy = params.get("sort") || sortBy;
     sortDir = params.get("dir") || sortDir;
     currentPage = parseInt(params.get("page")) || 1;
-    pageSize = parseInt(params.get("size")) || 10;
+    pageSize = parseInt(params.get("size")) || savedPageSize();
     searchQuery = params.get("q") || "";
     searchType = params.get("qtype") || "email";
     showBucket(bucket, false);
@@ -238,7 +238,7 @@ function restoreViewFromUrl() {
     subSortBy = params.get("sort") || subSortBy;
     subSortDir = params.get("dir") || subSortDir;
     subCurrentPage = parseInt(params.get("page")) || 1;
-    subPageSize = parseInt(params.get("size")) || 10;
+    subPageSize = parseInt(params.get("size")) || savedPageSize();
     const identity = params.get("identity");
     if (identity) {
       showView("subscriptions", false, true);

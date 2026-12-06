@@ -68,6 +68,14 @@
     same(bucketShort, bucketLong),
   );
 
+  window.__perms = Array.from({ length: 8 }, (_, i) => `perm_${i}`);
+  showBucket("newsletter");
+  await wait(300);
+  const eight = widths("bucketTableHead");
+  check(
+    `email width equal for 2 and 8 permissions: ${Math.round(bucketShort[1])} vs ${Math.round(eight[1])}`,
+    Math.abs(bucketShort[1] - eight[1]) < 1,
+  );
   window.__perms = Array.from({ length: 35 }, (_, i) => `perm_${i}`);
   showBucket("newsletter");
   await wait(300);

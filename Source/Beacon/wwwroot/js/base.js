@@ -28,6 +28,13 @@ const PAGER_ICONS = {
   last: "m13 17 5-5-5-5M6 17l5-5-5-5",
 };
 
+const PAGE_SIZES = [10, 25, 50, 100];
+
+function savedPageSize() {
+  const n = Number(localStorage.getItem("beacon_page_size"));
+  return PAGE_SIZES.includes(n) ? n : 25;
+}
+
 function renderPager(el, o) {
   if (!el) return;
   const pages = Math.max(1, Math.ceil(o.total / o.pageSize));
@@ -52,8 +59,14 @@ function renderPager(el, o) {
       <div class="pagination-controls">
         <label class="page-size-selector">
           <span class="pager-word">Rows</span>
-          <select class="page-size-input" aria-label="Rows per page" @change=${(e) => o.onPageSize(Number(e.target.value))}>
-            ${(o.sizes || [10, 25, 50, 100]).map((n) => html`<option value=${n} ?selected=${n === o.pageSize}>${n}</option>`)}
+          <select class="page-size-input" aria-label="Rows per page" @change=${(
+            e,
+          ) => {
+            const n = Number(e.target.value);
+            if (!o.sizes) localStorage.setItem("beacon_page_size", n);
+            o.onPageSize(n);
+          }}>
+            ${(o.sizes || PAGE_SIZES).map((n) => html`<option value=${n} ?selected=${n === o.pageSize}>${n}</option>`)}
           </select>
         </label>
         ${btn("first", "First page", 1, page <= 1)}

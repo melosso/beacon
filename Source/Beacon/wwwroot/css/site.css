@@ -2771,6 +2771,12 @@ details.advanced > summary:hover {
 .table-records .col-name {
   width: 11rem;
 }
+.table-records .col-actions {
+  width: auto;
+}
+.table-records .col-perm-summary {
+  width: 16rem;
+}
 .table-records .col-perm {
   width: 7.5rem;
   white-space: normal;
@@ -2818,6 +2824,9 @@ details.advanced > summary:hover {
 }
 .table-fixed .cell-clip {
   max-width: none;
+}
+.table-fixed td .status-badge {
+  margin-block: 0;
 }
 .col-select {
   width: 40px;
