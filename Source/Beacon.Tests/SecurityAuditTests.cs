@@ -126,6 +126,41 @@ public class SecurityAuditTests : IDisposable
     }
 
     [Fact]
+    public void RefreshedExpiry_CapsRememberedSessionAtSevenDays()
+    {
+        var signIn = DateTimeOffset.UtcNow;
+        var cap = signIn + JwtAuthHandler.RememberedSessionLifetime;
+
+        Assert.Equal(signIn.AddDays(2), JwtAuthHandler.RefreshedExpiry(signIn, signIn.AddDays(1), JwtAuthHandler.SessionSlide(true), remember: true));
+        Assert.Equal(cap, JwtAuthHandler.RefreshedExpiry(signIn, cap.AddHours(-1), JwtAuthHandler.SessionSlide(true), remember: true));
+        Assert.Null(JwtAuthHandler.RefreshedExpiry(signIn, cap, JwtAuthHandler.SessionSlide(true), remember: true));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Login_SetsPersistentCookieOnlyWhenRemembered(bool remember, bool persistent)
+    {
+        var context = new DefaultHttpContext();
+        await AuthEndpoints.Login(
+            new AuthEndpoints.LoginRequest(ApiKey: "admin-key", Remember: remember),
+            context,
+            new FakeWebHostEnvironment(),
+            new StaticOptionsMonitor<ApiKeyAuthOptions>(new ApiKeyAuthOptions { AdminApiKey = "admin-key" }),
+            new StaticOptionsMonitor<JwtAuthOptions>(new JwtAuthOptions { SigningKey = SigningKey }),
+            new LoginLockout(),
+            new StubSystemConfigurationService(new SystemConfig()),
+            new UserRepository(_db));
+
+        var cookie = context.Response.Headers.SetCookie.ToString();
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(persistent, cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase));
+        var token = cookie[(cookie.IndexOf('=') + 1)..cookie.IndexOf(';')];
+        Assert.True(JwtAuthHandler.TryValidateToken(SigningKey, token, out _, out _, out var expiresAt));
+        Assert.InRange(expiresAt!.Value - DateTimeOffset.UtcNow, JwtAuthHandler.SessionSlide(remember) - TimeSpan.FromMinutes(1), JwtAuthHandler.SessionSlide(remember));
+    }
+
+    [Fact]
     public async Task Jwt_ExistingUser_GetsRoleFromDatabase()
     {
         var (hash, salt) = PasswordHasher.HashPassword("seeded-password-12!");

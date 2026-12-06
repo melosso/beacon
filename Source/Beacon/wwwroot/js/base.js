@@ -404,6 +404,7 @@ function _applyAuthFormMode(isPassword) {
   document.getElementById("apiKeyLabel").textContent = isPassword
     ? "Password"
     : "API key";
+  secret.placeholder = isPassword ? "Your password" : "Admin API key";
   secret.autocomplete = isPassword ? "current-password" : "off";
   document.getElementById("authOverlayDesc").textContent = isPassword
     ? "Use your admin account."
@@ -446,6 +447,7 @@ async function authenticate() {
   const body = username.disabled
     ? { apiKey: secret.value.trim() }
     : { username: username.value.trim(), password: secret.value };
+  body.remember = document.getElementById("rememberInput").checked;
 
   showAuthError("");
   btn.classList.add("is-loading");

@@ -83,6 +83,21 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 | `DEMO_MODE` | Block non-admin users from changing their own password or API key. Not editable in the admin panel | `false` |
 | `ALLOW_PRIVATE_NETWORK` | Allow sign-in providers and object storage on private, loopback or link-local addresses. Off: Beacon refuses to contact a provider or storage endpoint that resolves to such an address | `false` |
 
+## Admin sessions
+
+An admin session is a signed cookie. Sign out, or close the browser, to end it.
+
+| Sign-in | Cookie | Idle time limit | Maximum length |
+|---|---|---|---|
+| Default | Deleted when the browser closes | 1 hour | 8 hours |
+| **Remember me** on | Kept on this device | 1 day | 7 days |
+
+Good to know:
+
+- The cookie name contains a hash of `SIGNING_KEY`. Two Beacon instances on one host name keep separate sessions.
+- Outside Development, the cookie is `Secure` and uses the `__Host-` prefix. Serve the admin panel over HTTPS.
+- A new `SIGNING_KEY` ends every session.
+
 ## Data protection
 
 Manage data protection in the admin panel (Settings, Data policies and Connectors). Beacon stores these values in the database.
@@ -115,6 +130,7 @@ Beacon runs as one instance by default. To run several instances behind a load b
 | Share the `.core` volume between instances | It contains the encryption keys and the keys for preference page forms |
 | Leave **Enable caching** off (Settings) | Each instance caches separately: an opt-out on one instance is not visible on another until the cache expires |
 | Run `migrate` once before you start the new version | Schema changes apply once. See [Command line](/guide/cli) |
+| Use the same `SIGNING_KEY` on every instance | Admin sessions are signed with it |
 | Use sticky sessions for the admin port | Live updates in the admin panel come from the instance you are connected to |
 | Divide `RateLimitPerMinute` by the instance count | Each instance counts requests separately |
 | Skip duplicates with `webhook-id` in your webhook receiver | At startup, each instance sends pending deliveries again |

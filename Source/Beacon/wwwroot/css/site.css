@@ -2346,6 +2346,16 @@ textarea.input,
 .toggle-row p {
   margin: var(--space-0-5) 0 0;
 }
+.auth-remember {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  user-select: none;
+}
 
 .toggle-panel {
   padding-top: var(--space-3);

@@ -222,10 +222,12 @@
           <span class="auth-brand-name">Beacon</span>
         </div>
         <div class="auth-statement">
-          <p class="auth-statement-title">Consent and opt&#8209;out management.</p>
+          <p class="auth-statement-title">
+            Consent and opt&#8209;out management.
+          </p>
           <p>
-            Signed opt-out links, suppression across buckets and an audit log
-            for every change.
+            One record of who may receive your email, kept apart from every CRM,
+            ERP and mailing platform.
           </p>
         </div>
       </aside>
@@ -239,6 +241,7 @@
               type="text"
               id="usernameInput"
               autocomplete="username"
+              placeholder="admin"
               required
             />
           </div>
@@ -248,9 +251,17 @@
               type="password"
               id="apiKeyInput"
               autocomplete="current-password"
+              placeholder="Your password"
               required
             />
           </div>
+          <label class="auth-remember" for="rememberInput">
+            <span class="switch">
+              <input type="checkbox" role="switch" id="rememberInput" />
+              <span class="slider"></span>
+            </span>
+            Remember me for 7 days
+          </label>
           <p class="auth-error" id="authError" role="alert" hidden></p>
           <button
             type="submit"
