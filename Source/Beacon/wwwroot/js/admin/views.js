@@ -1050,6 +1050,14 @@ async function showIdentityDetails(emailHash, pushState = true) {
 
 // CSV IMPORT: rows are sent in chunks to the batch endpoints; the server validates every item.
 const IMPORT_CHUNK = 1000;
+
+// Chunks end on a row boundary: each request is saved whole, and a CSV row is never split.
+function importChunkEnd(rowOf, start) {
+  let end = Math.min(start + IMPORT_CHUNK, rowOf.length);
+  while (end < rowOf.length && end > start + 1 && rowOf[end] === rowOf[end - 1])
+    end--;
+  return end;
+}
 const IMPORT_SUPPRESS = "\u0000suppress";
 let importRows = null;
 
@@ -1190,10 +1198,11 @@ async function runImport() {
   const rowsTotal = formatNumber(importRows.length - 1);
   button.disabled = true;
   for (let start = 0; start < items.length;) {
+    const end = importChunkEnd(rowOf, start);
     const result = await apiRequest(endpoint, {
       method: "POST",
       body: {
-        items: items.slice(start, start + IMPORT_CHUNK),
+        items: items.slice(start, end),
         notify: notifyWebhooks,
       },
       quiet: true,
@@ -1214,8 +1223,8 @@ async function runImport() {
       button.disabled = false;
       return;
     }
-    start += IMPORT_CHUNK;
-    status.textContent = `Imported ${formatNumber(rowOf[Math.min(start, items.length) - 1] - 1)} of ${rowsTotal} rows.`;
+    start = end;
+    status.textContent = `Imported ${formatNumber(rowOf[end - 1] - 1)} of ${rowsTotal} rows.`;
   }
   notify("success", "Import complete", `${rowsTotal} rows imported.`);
   closeImportSheet(true);

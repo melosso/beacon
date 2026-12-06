@@ -42,10 +42,16 @@
       window.__requests.filter((u) => u === "/api/consent/override/batch")
         .length === 1 && !document.getElementById("importSheet").open;
 
-    const ok = parsed && targets && built && suppress && sent;
+    // 400 rows of 3 items: the first chunk ends after row 333 (999 items).
+    const rows3 = Array.from({ length: 1200 }, (_, i) => 2 + Math.floor(i / 3));
+    const chunked =
+      importChunkEnd(rows3, 0) === 999 &&
+      importChunkEnd(rows3, 999) === 1200 &&
+      importChunkEnd([2, 3], 0) === 2;
+    const ok = parsed && targets && built && suppress && sent && chunked;
     const pre = document.createElement("pre");
     pre.id = "guardlog";
-    pre.textContent = `fails=${ok ? 0 : 1}\nparsed=${parsed} targets=${targets} built=${built} suppress=${suppress} sent=${sent}`;
+    pre.textContent = `fails=${ok ? 0 : 1}\nparsed=${parsed} targets=${targets} built=${built} suppress=${suppress} sent=${sent} chunked=${chunked}`;
     document.body.append(pre);
   } catch (e) {
     const p = document.createElement("pre");
