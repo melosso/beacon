@@ -530,7 +530,16 @@ public static class AdminEndpoints
             return Results.BadRequest(new { error = "Suppressed is required: true or false." });
 
         var hash = emailHash.ToLowerInvariant();
-        var changed = await repository.SetSuppressedAsync([hash], suppressed, ConsentSource.Admin, context.User.Identity?.Name);
+        IReadOnlyList<string> changed;
+        try
+        {
+            changed = await repository.SetSuppressedAsync([hash], suppressed, ConsentSource.Admin, context.User.Identity?.Name);
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            // A concurrent request stored the same suppression and sends its webhook.
+            return Results.Ok(new { suppressed });
+        }
         if (changed.Count > 0)
         {
             logger.LogInformation("Identity suppression: id={EmailId}, suppressed={Suppressed}", hash[..Math.Min(12, hash.Length)], suppressed);

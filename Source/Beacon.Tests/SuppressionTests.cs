@@ -151,3 +151,24 @@ public sealed class ImportNotifyTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Single(webhooks.TriggeredWebhooks);
     }
 }
+
+public sealed class IdentitySuppressionConflictTests
+{
+    public class ConflictingRepository : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) =>
+            throw new Microsoft.EntityFrameworkCore.DbUpdateException("conflict", new InvalidOperationException("UNIQUE constraint failed: Suppressions.EmailHash"));
+    }
+
+    [Fact]
+    public async Task SetIdentitySuppression_ReturnsOkForConcurrentDuplicate()
+    {
+        var repository = System.Reflection.DispatchProxy.Create<Beacon.Core.Services.IConsentRepository, ConflictingRepository>();
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+
+        var result = await Beacon.Api.AdminEndpoints.SetIdentitySuppression(new string('a', 64), context, new(true), repository,
+            new SubmissionFormServiceTests.InMemoryWebhookService(), null!, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<Program>.Instance);
+
+        Assert.Equal(200, Assert.IsAssignableFrom<Microsoft.AspNetCore.Http.IStatusCodeHttpResult>(result).StatusCode);
+    }
+}
