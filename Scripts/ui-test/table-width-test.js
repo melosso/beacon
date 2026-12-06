@@ -24,6 +24,8 @@
   window.fetch = async (url) => {
     const path = String(url).split("?")[0];
     const long = page(url) === 2;
+    if (path === "/api/admin/buckets/newsletter")
+      return json({ name: "newsletter", permissions: window.__perms });
     if (path === "/api/admin/identities")
       return json({
         records: Array.from({ length: 10 }, (_, i) => row(i, long)),
@@ -53,6 +55,7 @@
       .querySelector('[aria-label="Next page"]')
       .click();
 
+  window.__perms = ["news", "offers"];
   await wait(800);
   showBucket("newsletter");
   await wait(300);
@@ -64,6 +67,21 @@
     `bucket columns stable: ${bucketShort.map(Math.round)} vs ${bucketLong.map(Math.round)}`,
     same(bucketShort, bucketLong),
   );
+
+  window.__perms = Array.from({ length: 35 }, (_, i) => `perm_${i}`);
+  showBucket("newsletter");
+  await wait(300);
+  const wide = widths("bucketTableHead");
+  const summary = document.querySelector(
+    "#bucketBody td .link-btn:not(.email-text)",
+  );
+  check(
+    `35 permissions: ${wide.length} columns, email ${Math.round(wide[1])}px, summary "${summary?.textContent.trim()}"`,
+    wide.length === 6 &&
+      Math.abs(wide[1] - 288) < 1 &&
+      /^\d+ of 35 opted in$/.test(summary?.textContent.trim() ?? ""),
+  );
+  window.__perms = ["news", "offers"];
 
   showView("subscriptions");
   await wait(300);

@@ -307,6 +307,30 @@ async function loadOverview(refresh = false) {
 }
 
 // Share of a bucket's consent records (one per email and permission) that are opted in
+function permissionSummary(record) {
+  const total = currentBucketPermissions.length;
+  const optedIn = currentBucketPermissions.filter(
+    (p) => record.permissions[p] !== false,
+  ).length;
+  const pending = record.pendingPermissions?.length ?? 0;
+  return html`<td>
+    <button
+      type="button"
+      class="link-btn"
+      ?disabled=${currentBucketArchived}
+      @click=${() => openEditPermissions(record)}
+    >
+      ${formatNumber(optedIn)} of ${formatNumber(total)} opted in</button
+    >${
+      pending
+        ? html` <span class="status-chip pending"
+            >${formatNumber(pending)} pending</span
+          >`
+        : nothing
+    }
+  </td>`;
+}
+
 function optInRate(b) {
   return b.totalConsents ? b.optedInConsents / b.totalConsents : -1;
 }
@@ -540,6 +564,9 @@ function renderOverview() {
 }
 
 let currentBucketPermissions = [];
+const PERMISSION_GRID_MAX = 8;
+const permissionGrid = () =>
+  currentBucketPermissions.length <= PERMISSION_GRID_MAX;
 
 async function copyBucketName() {
   if (!currentBucket) return;
@@ -644,15 +671,26 @@ async function loadBucket(bucket = currentBucket) {
         })}
       </th>
       ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"), "col-name")}
-      ${currentBucketPermissions.map(
-        (p) =>
-          html`<th>
-            <span
-              class="select-none cursor-pointer"
-              @click=${() => copyTextNow(p)} data-tooltip=${p}>${formatPermission(p)}</span
-            >
-          </th>`,
-      )}
+      ${
+        permissionGrid()
+          ? currentBucketPermissions.map(
+              (p) =>
+                html`<th class="col-perm">
+                  <span
+                    class="perm-head select-none cursor-pointer"
+                    @click=${() => copyTextNow(p)}
+                    data-tooltip=${`${formatPermission(p)} (${p})`}
+                    >${formatPermission(p)}</span
+                  >
+                </th>`,
+            )
+          : html`<th class="col-perm-summary">
+              Permissions
+              <span class="cell-sub-inline"
+                >${formatNumber(currentBucketPermissions.length)}</span
+              >
+            </th>`
+      }
       ${sortHeader(
         "Last changed",
         sortBy === "lastchanged",
@@ -665,7 +703,10 @@ async function loadBucket(bucket = currentBucket) {
 
   thead
     .closest("table")
-    .style.setProperty("--perm-cols", currentBucketPermissions.length);
+    .style.setProperty(
+      "--perm-cols",
+      permissionGrid() ? currentBucketPermissions.length : 2,
+    );
 
   let url = `/api/admin/buckets/${encodeURIComponent(bucket)}/records?page=${currentPage}&pageSize=${pageSize}&sortBy=${sortBy}&sortDir=${sortDir}`;
   if (searchQuery) {
@@ -684,7 +725,7 @@ async function loadBucket(bucket = currentBucket) {
     paint(
       body,
       html`<tr>
-        <td class="table-empty" colspan=${currentBucketPermissions.length + 5}
+        <td class="table-empty" colspan=${(permissionGrid() ? currentBucketPermissions.length : 1) + 5}
         >
           ${noResultsMsg}
         </td>
@@ -699,6 +740,7 @@ async function loadBucket(bucket = currentBucket) {
           name: r.name,
           emailHash: r.emailHash,
           permissions: r.permissions || {},
+          pendingPermissions: r.pendingPermissions || [],
           customFields: r.customFields || {},
         };
         return html` <tr>
@@ -713,7 +755,7 @@ async function loadBucket(bucket = currentBucket) {
                   toggleBucketSelect(r.emailHash, e.target.checked)}
             /></label>
           </td>
-          <td>
+          <td class="col-email">
             ${
               r.email
                 ? html`<button
@@ -738,11 +780,16 @@ async function loadBucket(bucket = currentBucket) {
                 : html`<span class="muted">—</span>`
             }
           </td>
-          ${currentBucketPermissions.map((p) => {
-            return html`<td>
-              ${consentChip(r.permissions?.[p], r.pendingPermissions?.includes(p))}
-            </td>`;
-          })}
+          ${
+            permissionGrid()
+              ? currentBucketPermissions.map(
+                  (p) =>
+                    html`<td>
+                      ${consentChip(r.permissions?.[p], r.pendingPermissions?.includes(p))}
+                    </td>`,
+                )
+              : permissionSummary(record)
+          }
           <td class="cell-date">${formatDate(r.lastChanged)}</td>
           <td>
             <div

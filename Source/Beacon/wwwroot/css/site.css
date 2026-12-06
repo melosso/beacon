@@ -2763,7 +2763,48 @@ details.advanced > summary:hover {
   width: 8rem;
 }
 .table-records {
-  min-width: calc(48rem + var(--perm-cols, 0) * 7rem);
+  min-width: calc(50rem + var(--perm-cols, 0) * 7.5rem);
+}
+.table-records .col-email {
+  width: 18rem;
+}
+.table-records .col-name {
+  width: 11rem;
+}
+.table-records .col-perm {
+  width: 7.5rem;
+  white-space: normal;
+  line-height: var(--leading-tight);
+}
+.perm-head {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.cell-sub-inline {
+  margin-left: var(--space-1);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.table-records :is(th, td):is(.col-select, .col-email) {
+  position: sticky;
+  z-index: 1;
+  background: hsl(var(--background));
+}
+.table-records .col-select {
+  left: 0;
+}
+.table-records .col-email {
+  left: 40px;
+  box-shadow: inset -1px 0 0 hsl(var(--border));
+}
+.table-records tbody tr:hover :is(.col-select, .col-email) {
+  background:
+    linear-gradient(hsl(var(--muted) / 0.4), hsl(var(--muted) / 0.4)),
+    hsl(var(--background));
 }
 .table-fixed .email-text,
 .table-fixed .name-text,
