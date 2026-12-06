@@ -220,7 +220,7 @@ Settings are read from `.env`, `docker-compose.yml`, or `appsettings.json`. Chec
 
 ## License
 
-Beacon is free for open source projects and personal use under the **EUPL 1.2** license. See [LICENSE](LICENSE).
+Beacon is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted. Distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
 
 ## Contributing
 
