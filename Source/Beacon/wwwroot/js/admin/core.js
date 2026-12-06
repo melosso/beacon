@@ -72,9 +72,17 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     if (!res.ok) {
-      const errorMsg = data?.errors?.[0]?.message || data?.error || `Request failed (${res.status})`;
+      const errorMsg =
+        data?.errors?.[0]?.message ||
+        data?.error ||
+        `Request failed (${res.status})`;
       if (!options.quiet) notify("error", "Request failed", errorMsg);
-      return { ok: false, status: res.status, data, retryAfter: Number(res.headers.get("retry-after")) || 0 };
+      return {
+        ok: false,
+        status: res.status,
+        data,
+        retryAfter: Number(res.headers.get("retry-after")) || 0,
+      };
     }
 
     return { ok: true, status: res.status, data };
@@ -314,10 +322,18 @@ function attachBucketPicker(input, opts = {}) {
   const render = () => {
     const q = input.value.trim().toLowerCase();
     const matches = [...buckets]
-      .filter((b) => b.name.includes(q) || formatPermission(b.name).toLowerCase().includes(q))
+      .filter(
+        (b) =>
+          b.name.includes(q) ||
+          formatPermission(b.name).toLowerCase().includes(q),
+      )
       .sort((a, b) => Number(!!a.isArchived) - Number(!!b.isArchived));
-    options = [...(opts.allLabel && !q ? [{ all: true }] : []), ...matches.slice(0, 50)];
-    if (!options.length || (matches.length === 1 && matches[0].name === q)) return close();
+    options = [
+      ...(opts.allLabel && !q ? [{ all: true }] : []),
+      ...matches.slice(0, 50),
+    ];
+    if (!options.length || (matches.length === 1 && matches[0].name === q))
+      return close();
     paint(
       list,
       html`${options.map(
@@ -349,7 +365,8 @@ function attachBucketPicker(input, opts = {}) {
         </div>`,
       )}`,
     );
-    if (active >= 0) input.setAttribute("aria-activedescendant", `${list.id}-${active}`);
+    if (active >= 0)
+      input.setAttribute("aria-activedescendant", `${list.id}-${active}`);
     if (!list.matches(":popover-open")) list.showPopover();
     positionDropdown(input, list);
     list.classList.add("open");
@@ -370,7 +387,11 @@ function attachBucketPicker(input, opts = {}) {
       active = (active + step + options.length) % options.length;
       render();
       list.children[active]?.scrollIntoView({ block: "nearest" });
-    } else if (e.key === "Enter" && active >= 0 && list.classList.contains("open")) {
+    } else if (
+      e.key === "Enter" &&
+      active >= 0 &&
+      list.classList.contains("open")
+    ) {
       e.preventDefault();
       choose(options[active]);
     } else if (e.key === "Escape" && list.classList.contains("open")) {
@@ -379,4 +400,3 @@ function attachBucketPicker(input, opts = {}) {
     }
   });
 }
-

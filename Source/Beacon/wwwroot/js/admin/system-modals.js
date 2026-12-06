@@ -336,7 +336,11 @@ function validateEmailConfig(provider, fields) {
   }
   if (provider === "smtp") {
     if (!fields.emailSmtpHost?.trim()) return "SMTP host is required.";
-    if (!Number.isInteger(fields.emailSmtpPort) || fields.emailSmtpPort < 1 || fields.emailSmtpPort > 65535)
+    if (
+      !Number.isInteger(fields.emailSmtpPort) ||
+      fields.emailSmtpPort < 1 ||
+      fields.emailSmtpPort > 65535
+    )
       return "Enter an SMTP port from 1 to 65535.";
     if (!fields.emailSmtpUsername?.trim()) return "SMTP username is required.";
     if (!fields.emailSmtpPassword?.trim()) return "SMTP password is required.";

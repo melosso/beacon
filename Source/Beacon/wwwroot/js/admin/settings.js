@@ -134,16 +134,21 @@ function applyInstanceConstraints() {
 }
 
 function updateDoubleOptInAvailability() {
-  const instanceDisabled = typeof DISABLE_EMAIL_NOTIFICATIONS !== "undefined" &&
+  const instanceDisabled =
+    typeof DISABLE_EMAIL_NOTIFICATIONS !== "undefined" &&
     DISABLE_EMAIL_NOTIFICATIONS;
   const provider = appSettings.emailProvider;
-  const blocked = instanceDisabled || !appSettings.emailNotifications ||
+  const blocked =
+    instanceDisabled ||
+    !appSettings.emailNotifications ||
     (provider !== "smtp" && provider !== "resend") ||
     Boolean(validateEmailConfig(provider, appSettings));
 
   const toggle = document.getElementById("setting-enableDoubleOptIn");
   toggle.disabled = blocked;
-  toggle.closest(".settings-item-card")?.classList.toggle("is-disabled", blocked);
+  toggle
+    .closest(".settings-item-card")
+    ?.classList.toggle("is-disabled", blocked);
   document.getElementById("setting-doubleOptInHelp").textContent = blocked
     ? "Requires configured email notifications."
     : "Ask subscribers to confirm by email.";
@@ -211,8 +216,10 @@ async function loadServerSettings() {
     document.getElementById("setting-enableDoubleOptIn").checked =
       appSettings.enableDoubleOptIn;
     updateDoubleOptInAvailability();
-    appSettings.enableUnsubscribeSurveys = res.data.enableUnsubscribeSurveys ?? false;
-    document.getElementById("setting-enableUnsubscribeSurveys").checked = appSettings.enableUnsubscribeSurveys;
+    appSettings.enableUnsubscribeSurveys =
+      res.data.enableUnsubscribeSurveys ?? false;
+    document.getElementById("setting-enableUnsubscribeSurveys").checked =
+      appSettings.enableUnsubscribeSurveys;
     appSettings.enableUtmTracking = res.data.enableUtmTracking ?? false;
     const utmToggle = document.getElementById("setting-enableUtmTracking");
     if (utmToggle) utmToggle.checked = appSettings.enableUtmTracking;
@@ -220,7 +227,8 @@ async function loadServerSettings() {
     appSettings.emailQueueCron = res.data.emailQueueCron ?? "*/5 * * * *";
     const cronEl = document.getElementById("setting-emailQueueCron");
     if (cronEl) cronEl.value = appSettings.emailQueueCron;
-    appSettings.emailQueueRetentionDays = res.data.emailQueueRetentionDays ?? 90;
+    appSettings.emailQueueRetentionDays =
+      res.data.emailQueueRetentionDays ?? 90;
     appSettings.requireUserSignIn = res.data.requireUserSignIn ?? false;
     document.getElementById("setting-requireUserSignIn").checked =
       appSettings.requireUserSignIn;
@@ -366,7 +374,9 @@ async function loadWebhooksOverview() {
         </thead>
         <tbody>
           ${hooks.map(
-            (h) => html`<tr class="cursor-pointer" @click=${() => openBucketWebhook(h.bucket)}>
+            (
+              h,
+            ) => html`<tr class="cursor-pointer" @click=${() => openBucketWebhook(h.bucket)}>
               <td><strong>${h.bucket}</strong><span class="cell-sub">${
                 h.lastTriggeredAt
                   ? html`${formatNumber(h.triggerCount)} sent · last ${formatRelativeTime(h.lastTriggeredAt)}`

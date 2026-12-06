@@ -1,6 +1,7 @@
 // Tooltip engine: the only tooltip implementation (rules in DESIGN.md, Tooltips).
 (() => {
-  const { computePosition, autoUpdate, offset, flip, shift } = window.FloatingUIDOM;
+  const { computePosition, autoUpdate, offset, flip, shift } =
+    window.FloatingUIDOM;
   const SHOW_DELAY = 400;
   const WARM_MS = 300;
 
@@ -48,7 +49,10 @@
     if (!tip.isConnected) document.body.append(tip);
     tip.showPopover();
     el.setAttribute("aria-describedby", tip.id);
-    textObserver.observe(el, { attributes: true, attributeFilter: ["data-tooltip"] });
+    textObserver.observe(el, {
+      attributes: true,
+      attributeFilter: ["data-tooltip"],
+    });
     stopAutoUpdate = autoUpdate(el, tip, position);
   }
 
@@ -58,7 +62,8 @@
     if (!trigger) return;
     stopAutoUpdate?.();
     textObserver.disconnect();
-    if (trigger.getAttribute("aria-describedby") === tip.id) trigger.removeAttribute("aria-describedby");
+    if (trigger.getAttribute("aria-describedby") === tip.id)
+      trigger.removeAttribute("aria-describedby");
     trigger = null;
     if (tip.matches(":popover-open")) tip.hidePopover();
     hiddenAt = Date.now();

@@ -1,27 +1,50 @@
-(async () => { try {
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  await wait(800);
-  const rows = parseCsv('email,name,news,offers\r\n"a@x.test","Doe, Jane",yes,opted_out\n\nb@x.test,,0,\n');
-  const parsed = rows.length === 3 && rows[1][1] === "Doe, Jane" && rows[2][3] === "";
+(async () => {
+  try {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await wait(800);
+    const rows = parseCsv(
+      'email,name,news,offers\r\n"a@x.test","Doe, Jane",yes,opted_out\n\nb@x.test,,0,\n',
+    );
+    const parsed =
+      rows.length === 3 && rows[1][1] === "Doe, Jane" && rows[2][3] === "";
 
-  showView("subscriptions", false, true);
-  openImportSheet();
-  const options = [...document.getElementById("importTarget").options].map((o) => o.value);
-  const targets = options[0] === "newsletter" && options.at(-1) === IMPORT_SUPPRESS;
+    showView("subscriptions", false, true);
+    openImportSheet();
+    const options = [...document.getElementById("importTarget").options].map(
+      (o) => o.value,
+    );
+    const targets =
+      options[0] === "newsletter" && options.at(-1) === IMPORT_SUPPRESS;
 
-  importRows = rows;
-  const { items, rowOf } = buildImportItems("newsletter");
-  const built = items.length === 3 && items[0].status === "opted_in" && items[1].status === "opted_out"
-    && items[0].name === "Doe, Jane" && items[2].permission === "news" && rowOf.join() === "2,2,3";
-  const suppress = buildImportItems(IMPORT_SUPPRESS).items.map((i) => i.email).join() === "a@x.test,b@x.test";
+    importRows = rows;
+    const { items, rowOf } = buildImportItems("newsletter");
+    const built =
+      items.length === 3 &&
+      items[0].status === "opted_in" &&
+      items[1].status === "opted_out" &&
+      items[0].name === "Doe, Jane" &&
+      items[2].permission === "news" &&
+      rowOf.join() === "2,2,3";
+    const suppress =
+      buildImportItems(IMPORT_SUPPRESS)
+        .items.map((i) => i.email)
+        .join() === "a@x.test,b@x.test";
 
-  window.__requests = [];
-  await runImport();
-  const sent = window.__requests.filter((u) => u === "/api/consent/override/batch").length === 1
-    && !document.getElementById("importSheet").open;
+    window.__requests = [];
+    await runImport();
+    const sent =
+      window.__requests.filter((u) => u === "/api/consent/override/batch")
+        .length === 1 && !document.getElementById("importSheet").open;
 
-  const ok = parsed && targets && built && suppress && sent;
-  const pre = document.createElement("pre"); pre.id = "guardlog";
-  pre.textContent = `fails=${ok ? 0 : 1}\nparsed=${parsed} targets=${targets} built=${built} suppress=${suppress} sent=${sent}`;
-  document.body.append(pre);
-} catch (e) { const p = document.createElement("pre"); p.id = "guardlog"; p.textContent = "fails=1 error=" + e + " " + e.stack; document.body.append(p); } })();
+    const ok = parsed && targets && built && suppress && sent;
+    const pre = document.createElement("pre");
+    pre.id = "guardlog";
+    pre.textContent = `fails=${ok ? 0 : 1}\nparsed=${parsed} targets=${targets} built=${built} suppress=${suppress} sent=${sent}`;
+    document.body.append(pre);
+  } catch (e) {
+    const p = document.createElement("pre");
+    p.id = "guardlog";
+    p.textContent = "fails=1 error=" + e + " " + e.stack;
+    document.body.append(p);
+  }
+})();

@@ -25,7 +25,8 @@ function newTokenForBucket(bucket = currentBucket) {
 }
 
 function prefillTokenFromIdentity() {
-  if (currentView !== "subscriptions" || !subDetailHash || !subDetailEmail) return;
+  if (currentView !== "subscriptions" || !subDetailHash || !subDetailEmail)
+    return;
   const email = document.getElementById("tokenEmail");
   const name = document.getElementById("tokenName");
   if (!email.value) email.value = subDetailEmail;

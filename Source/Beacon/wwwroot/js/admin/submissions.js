@@ -181,7 +181,8 @@ function toggleRedirectFields() {
   ];
   ids.forEach((id) => {
     const el = document.getElementById(id);
-    const wrapper = el.closest(".form-group") || el.closest(".settings-item-card");
+    const wrapper =
+      el.closest(".form-group") || el.closest(".settings-item-card");
     wrapper?.classList.toggle("is-disabled", disabled);
   });
 }
@@ -486,7 +487,9 @@ function renderNlOrigins() {
   );
 }
 
-attachBucketPicker(document.getElementById("nlBucket"), { onSelect: checkNlBucketArchived });
+attachBucketPicker(document.getElementById("nlBucket"), {
+  onSelect: checkNlBucketArchived,
+});
 
 function checkNlBucketArchived() {
   const bucket = document.getElementById("nlBucket").value.trim().toLowerCase();
@@ -945,7 +948,8 @@ function showPreview(id, mode) {
             msg.className = "preview-message text-success";
             form.reset();
           } else {
-            msg.textContent = data.errors?.[0]?.message || "Submission failed. Retry.";
+            msg.textContent =
+              data.errors?.[0]?.message || "Submission failed. Retry.";
             msg.className = "preview-message text-danger";
           }
         } catch {

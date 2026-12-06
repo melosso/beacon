@@ -88,7 +88,10 @@ async function loadAudit() {
 
   auditTotalRecords = res.data.total;
   const msg =
-    auditFilterBucket || auditFilterIdentity || auditFilterEmail || auditFilterKind
+    auditFilterBucket ||
+    auditFilterIdentity ||
+    auditFilterEmail ||
+    auditFilterKind
       ? "No audit entries match the filter."
       : "No audit entries.";
   paint(
@@ -188,11 +191,13 @@ function closeColumnSearch(prefix) {
   document.getElementById(`${prefix}SearchTrigger`)?.classList.remove("active");
 }
 
-const toggleAuditIdentityPopover = (e) => toggleColumnSearch(e, "auditIdentity");
+const toggleAuditIdentityPopover = (e) =>
+  toggleColumnSearch(e, "auditIdentity");
 const toggleAuditBucketPopover = (e) => toggleColumnSearch(e, "auditBucket");
 
 function applyAuditActorFilter() {
-  auditFilterActor = document.getElementById("auditActorInput")?.value.trim() || null;
+  auditFilterActor =
+    document.getElementById("auditActorInput")?.value.trim() || null;
   auditCurrentPage = 1;
   closeColumnSearch("auditActor");
   loadAudit();
@@ -293,12 +298,20 @@ function auditChange(e) {
   return html`${auditStatusChip(e.oldStatus)} <svg class="audit-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M5 12h14M12 5l7 7-7 7"/></svg> ${auditStatusChip(e.newStatus)}${
     e.survey && !e.survey.submittedAt
       ? html`<span class="cell-sub" data-tooltip=${`Survey shown ${formatDate(e.survey.offeredAt)}`}>Survey not answered</span>`
-      : nothing}`;
+      : nothing
+  }`;
 }
 
 function renderAuditRow(e) {
   const sourceLabel =
-    { Url: "User", Api: "API", Admin: "Administrator", AdminLink: "Admin via link", Erasure: "Erasure", OneClick: "One-click" }[e.source] || e.source;
+    {
+      Url: "User",
+      Api: "API",
+      Admin: "Administrator",
+      AdminLink: "Admin via link",
+      Erasure: "Erasure",
+      OneClick: "One-click",
+    }[e.source] || e.source;
   return html`
     <tr>
       <td>${formatDate(e.changedAt)}</td>
@@ -441,7 +454,9 @@ function syncWorkflowRunButton() {
   const none = noWorkflowPolicies();
   if (!btn) return;
   btn.disabled = none;
-  btn.dataset.tooltip = none ? "Enable a policy to run" : "Run data policies immediately";
+  btn.dataset.tooltip = none
+    ? "Enable a policy to run"
+    : "Run data policies immediately";
 }
 
 async function loadWorkflowPage() {
@@ -460,7 +475,9 @@ async function loadWorkflowTasks() {
   const res = await apiRequest("/api/admin/data-policies/tasks?limit=200");
   if (!res.ok || !res.data) return;
   _workflowAllTasks = res.data;
-  const pending = _workflowAllTasks.filter((t) => t.status === "PendingApproval").length;
+  const pending = _workflowAllTasks.filter(
+    (t) => t.status === "PendingApproval",
+  ).length;
   const count = document.getElementById("navWorkflowCount");
   count.textContent = pending > 99 ? "99+" : pending;
   count.dataset.tooltip = `${pending} awaiting approval`;
@@ -598,7 +615,9 @@ function renderSettingsRunHistory(tasks) {
       : html`${tasks.map((t) => {
           const started = t.startedAt ? parseServerDate(t.startedAt) : null;
           const durationMs =
-            started && t.completedAt ? parseServerDate(t.completedAt) - started : null;
+            started && t.completedAt
+              ? parseServerDate(t.completedAt) - started
+              : null;
           const duration =
             durationMs === null
               ? "—"
@@ -627,8 +646,10 @@ function workflowRef(t) {
 
 // Drill-down: the records a pending task changes on approval.
 const _workflowEffects = {
-  RetentionPurge: "Approval removes personal data from these opted-out records.",
-  PendingConfirmationPurge: "Approval opts out these unconfirmed records and removes their personal data.",
+  RetentionPurge:
+    "Approval removes personal data from these opted-out records.",
+  PendingConfirmationPurge:
+    "Approval opts out these unconfirmed records and removes their personal data.",
 };
 let _workflowRecordsTaskId = null;
 

@@ -69,7 +69,8 @@ function openBucketExportModal() {
 
   document.getElementById("exportIncludeTracking").checked = false;
   document.getElementById("exportIncludeUtm").checked = false;
-  document.getElementById("exportUtmRow").hidden = !appSettings.enableUtmTracking;
+  document.getElementById("exportUtmRow").hidden =
+    !appSettings.enableUtmTracking;
   document.getElementById("exportExpiryDays").value = "30";
   document.getElementById("exportUtmCampaign").value = "";
   document.getElementById("exportUtmSource").value = "";
@@ -150,7 +151,11 @@ async function downloadExport(endpoint, body, fallbackName) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      notify("error", "Export failed", err.errors?.[0]?.message || err.error || `HTTP ${res.status}`);
+      notify(
+        "error",
+        "Export failed",
+        err.errors?.[0]?.message || err.error || `HTTP ${res.status}`,
+      );
       return false;
     }
     const filename =
@@ -165,7 +170,11 @@ async function downloadExport(endpoint, body, fallbackName) {
     setTimeout(() => URL.revokeObjectURL(url), 0);
     const total = res.headers.get("X-Total-Count");
     if (total !== null)
-      notify("success", "Export ready", `${formatNumber(Number(total))} row(s) exported.`);
+      notify(
+        "success",
+        "Export ready",
+        `${formatNumber(Number(total))} row(s) exported.`,
+      );
     return true;
   } catch {
     notify(
@@ -379,11 +388,7 @@ function renderOverview() {
           }<span class="cell-sub">${b.name}</span>
         </td>
         <td>
-          ${
-            b.totalRecords != null
-              ? formatNumber(b.totalRecords)
-              : "N/A"
-          }
+          ${b.totalRecords != null ? formatNumber(b.totalRecords) : "N/A"}
         </td>
         <td
           data-tooltip=${
@@ -557,7 +562,8 @@ async function loadBucketFeatureBadges(bucket) {
   if (currentBucket !== bucket) return;
   if (wh.ok) webhookBuckets = new Set(wh.data || []);
   webhookBadge.hidden = !webhookBuckets.has(bucket);
-  surveyBadge.hidden = !opts.ok || !opts.data || opts.data.surveyBlocker != null;
+  surveyBadge.hidden =
+    !opts.ok || !opts.data || opts.data.surveyBlocker != null;
 }
 
 // BUCKET RECORDS
@@ -737,9 +743,11 @@ async function loadBucket(bucket = currentBucket) {
                   class="btn-icon btn-icon--sm"
                   aria-label="Actions"
                   ?disabled=${currentBucketArchived}
-                  @click=${(e) => toggleRowMenu(e, idx)} data-tooltip=${currentBucketArchived
+                  @click=${(e) => toggleRowMenu(e, idx)} data-tooltip=${
+                    currentBucketArchived
                       ? "Actions disabled (archived)"
-                      : "Actions"}>${KEBAB_ICON}</button>
+                      : "Actions"
+                  }>${KEBAB_ICON}</button>
               <div class="dropdown-menu" id="rowMenu-${idx}">
                 <button
                   class="dropdown-item"
@@ -885,7 +893,9 @@ document.addEventListener("click", (e) => {
 });
 
 // BUCKET FIELD (token sheet)
-attachBucketPicker(document.getElementById("tokenBucket"), { onSelect: selectBucket });
+attachBucketPicker(document.getElementById("tokenBucket"), {
+  onSelect: selectBucket,
+});
 
 async function selectBucket(name) {
   document.getElementById("tokenBucket").value = name;
@@ -938,7 +948,8 @@ document.addEventListener("click", function (e) {
   const wrapper = e.target.closest(".autocomplete-wrapper");
   for (const field of Object.values(CRON_FIELDS)) {
     const dropdown = document.getElementById(field.dropdown);
-    if (dropdown && !wrapper?.contains(dropdown)) dropdown.classList.remove("open");
+    if (dropdown && !wrapper?.contains(dropdown))
+      dropdown.classList.remove("open");
   }
 });
 

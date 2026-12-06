@@ -4,7 +4,13 @@
     <div>
       <h1 class="select-none" id="subTitle">Subscribers</h1>
       <span class="status-badge select-none" id="subBadge" hidden></span>
-      <span class="status-badge archived select-none" id="subSuppressedBadge" data-tooltip="Opted out of every bucket. Stored consents are kept. Consent checks return opted out until the suppression is lifted." hidden>Suppressed</span>
+      <span
+        class="status-badge archived select-none"
+        id="subSuppressedBadge"
+        data-tooltip="Opted out of every bucket. Stored consents are kept. Consent checks return opted out until the suppression is lifted."
+        hidden
+        >Suppressed</span
+      >
     </div>
     <div class="bucket-actions">
       <button
@@ -26,13 +32,26 @@
           Manage
         </button>
         <div class="dropdown-menu" id="subIdentityMenu" role="menu">
-          <button class="dropdown-item" role="menuitem" data-click="openIdentityNameModal">
+          <button
+            class="dropdown-item"
+            role="menuitem"
+            data-click="openIdentityNameModal"
+          >
             Edit name
           </button>
-          <button class="dropdown-item" role="menuitem" data-click="openSubExportModal">
+          <button
+            class="dropdown-item"
+            role="menuitem"
+            data-click="openSubExportModal"
+          >
             Export data
           </button>
-          <button class="dropdown-item" role="menuitem" id="subSuppressItem" data-click="toggleIdentitySuppression">
+          <button
+            class="dropdown-item"
+            role="menuitem"
+            id="subSuppressItem"
+            data-click="toggleIdentitySuppression"
+          >
             Suppress everywhere
           </button>
           <button
@@ -71,10 +90,7 @@
     >
       Export
     </button>
-    <button
-      class="btn btn-outline btn-sm"
-      data-click="openIdentityDeleteModal"
-    >
+    <button class="btn btn-outline btn-sm" data-click="openIdentityDeleteModal">
       Delete
     </button>
     <button
@@ -148,7 +164,12 @@
     <div class="form-group">
       <label for="subExportBucket">Bucket</label>
       <div class="autocomplete-wrapper">
-        <input type="text" id="subExportBucket" placeholder="All buckets" data-change="updateSubExportCount" />
+        <input
+          type="text"
+          id="subExportBucket"
+          placeholder="All buckets"
+          data-change="updateSubExportCount"
+        />
       </div>
     </div>
     <div class="form-group">
@@ -158,7 +179,9 @@
         <option value="full">Full record</option>
       </select>
       <p class="field-hint select-none">
-        Summary has one row per subscriber. Full record has one row per permission, with consent text and custom fields. Use it for access requests.
+        Summary has one row per subscriber. Full record has one row per
+        permission, with consent text and custom fields. Use it for access
+        requests.
       </p>
     </div>
     <div class="form-group">
@@ -195,17 +218,46 @@
   <form class="modal modal--sm" data-submit="saveIdentityName">
     <div class="modal-header">
       <h3 id="identityNameTitle">Edit name</h3>
-      <button type="button" class="btn btn-icon" data-click="closeIdentityNameModal" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      <button
+        type="button"
+        class="btn btn-icon"
+        data-click="closeIdentityNameModal"
+        aria-label="Close"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       </button>
     </div>
     <p>The name is updated in every bucket this subscriber is in.</p>
     <div class="form-group">
       <label for="identityNameInput">Full name</label>
-      <input type="text" id="identityNameInput" maxlength="250" autocomplete="off" />
+      <input
+        type="text"
+        id="identityNameInput"
+        maxlength="250"
+        autocomplete="off"
+      />
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-outline" data-click="closeIdentityNameModal">Cancel</button>
+      <button
+        type="button"
+        class="btn btn-outline"
+        data-click="closeIdentityNameModal"
+      >
+        Cancel
+      </button>
       <button type="submit" class="btn btn-primary">Save name</button>
     </div>
   </form>
@@ -221,13 +273,33 @@
   <form class="modal modal--sm" data-submit="deleteIdentity">
     <div class="modal-header">
       <h3 id="identityDeleteTitle">Delete all data?</h3>
-      <button type="button" class="btn btn-icon" data-click="closeIdentityDeleteModal" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      <button
+        type="button"
+        class="btn btn-icon"
+        data-click="closeIdentityDeleteModal"
+        aria-label="Close"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       </button>
     </div>
     <p id="identityDeleteDesc"></p>
     <div class="form-group">
-      <label for="identityDeleteInput" id="identityDeleteLabel">Type the email address to confirm.</label>
+      <label for="identityDeleteInput" id="identityDeleteLabel"
+        >Type the email address to confirm.</label
+      >
       <input
         type="text"
         id="identityDeleteInput"
@@ -236,8 +308,21 @@
       />
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-outline" data-click="closeIdentityDeleteModal">Cancel</button>
-      <button type="submit" class="btn btn-destructive" id="identityDeleteBtn" disabled>Delete all data</button>
+      <button
+        type="button"
+        class="btn btn-outline"
+        data-click="closeIdentityDeleteModal"
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="btn btn-destructive"
+        id="identityDeleteBtn"
+        disabled
+      >
+        Delete all data
+      </button>
     </div>
   </form>
 </dialog>
@@ -252,8 +337,22 @@
   <div class="modal modal--lg" data-guard>
     <div class="modal-header">
       <h3 id="importTitle">Import CSV</h3>
-      <button class="btn btn-icon" data-click="closeImportSheet" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <button
+        class="btn btn-icon"
+        data-click="closeImportSheet"
+        aria-label="Close"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
           <line x1="18" y1="6" x2="6" y2="18" />
           <line x1="6" y1="6" x2="18" y2="18" />
         </svg>
@@ -273,9 +372,15 @@
 
     <div class="form-group">
       <label for="importFile"
-        >CSV file <span class="required" data-tooltip="Required field">*</span></label
+        >CSV file
+        <span class="required" data-tooltip="Required field">*</span></label
       >
-      <input type="file" id="importFile" accept=".csv,text/csv" data-change="previewImport" />
+      <input
+        type="file"
+        id="importFile"
+        accept=".csv,text/csv"
+        data-change="previewImport"
+      />
     </div>
 
     <div class="form-group">
@@ -283,7 +388,8 @@
         <div>
           <div class="checkbox-toggle-label select-none">Send webhooks</div>
           <div class="checkbox-toggle-desc">
-            Off for an import from the tool your webhooks update. On sends one webhook per subscriber.
+            Off for an import from the tool your webhooks update. On sends one
+            webhook per subscriber.
           </div>
         </div>
         <input type="checkbox" id="importNotify" />
@@ -291,10 +397,20 @@
       </label>
     </div>
 
-    <p class="text-muted" id="importStatus" role="status" aria-live="polite"></p>
+    <p
+      class="text-muted"
+      id="importStatus"
+      role="status"
+      aria-live="polite"
+    ></p>
 
     <div class="modal-actions">
-      <button class="btn btn-primary" id="importBtn" data-click="runImport" disabled>
+      <button
+        class="btn btn-primary"
+        id="importBtn"
+        data-click="runImport"
+        disabled
+      >
         Import
       </button>
     </div>

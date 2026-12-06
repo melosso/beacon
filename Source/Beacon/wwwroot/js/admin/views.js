@@ -617,9 +617,13 @@ function subExportHashes() {
 
 function openSubExportModal() {
   closeAllMenus();
-  if (subDetailHash) document.getElementById("subExportContents").value = "full";
+  if (subDetailHash)
+    document.getElementById("subExportContents").value = "full";
   const bucketInput = document.getElementById("subExportBucket");
-  attachBucketPicker(bucketInput, { allLabel: "All buckets", onSelect: updateSubExportCount });
+  attachBucketPicker(bucketInput, {
+    allLabel: "All buckets",
+    onSelect: updateSubExportCount,
+  });
   bucketInput.value = "";
   updateSubExportCount();
   openModal("subExportModal");
@@ -670,7 +674,8 @@ let subDetailSuppressed = false;
 
 function setSuppressedState(suppressed, hideBadge = false) {
   subDetailSuppressed = suppressed;
-  document.getElementById("subSuppressedBadge").hidden = hideBadge || !suppressed;
+  document.getElementById("subSuppressedBadge").hidden =
+    hideBadge || !suppressed;
   document.getElementById("subSuppressItem").textContent = suppressed
     ? "Lift suppression"
     : "Suppress everywhere";
@@ -756,7 +761,11 @@ async function confirmSubExport() {
   const full = document.getElementById("subExportContents").value === "full";
   const bucket = document.getElementById("subExportBucket").value.trim();
   if (bucket && !buckets.some((b) => b.name === bucket)) {
-    notify("warning", "Bucket not found", "Pick a bucket from the list or leave the field empty for all buckets.");
+    notify(
+      "warning",
+      "Bucket not found",
+      "Pick a bucket from the list or leave the field empty for all buckets.",
+    );
     return;
   }
   const btn = document.getElementById("subExportConfirmBtn");
@@ -1024,10 +1033,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   // Now that we have the email, update the badge label and wire copy target
   if (details.email) {
     badge.dataset.email = details.email;
-    paint(
-      badge,
-      html`<span class="text-inherit">${details.email}</span>`,
-    );
+    paint(badge, html`<span class="text-inherit">${details.email}</span>`);
   }
 
   subDetailName = details.name || null;
@@ -1049,18 +1055,25 @@ let importRows = null;
 
 function parseCsv(text) {
   const rows = [];
-  let row = [], field = "", quoted = false;
+  let row = [],
+    field = "",
+    quoted = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-      else if (c === '"') quoted = false;
+      if (c === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"') quoted = true;
-    else if (c === "," || c === ";") { row.push(field); field = ""; }
-    else if (c === "\n" || c === "\r") {
+    else if (c === "," || c === ";") {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field); field = "";
+      row.push(field);
+      field = "";
       if (row.some((f) => f.trim())) rows.push(row);
       row = [];
     } else field += c;
@@ -1072,15 +1085,19 @@ function parseCsv(text) {
 
 function importStatusOf(value) {
   const v = value.trim().toLowerCase();
-  if (["opted_in", "optedin", "true", "yes", "1", "y"].includes(v)) return "opted_in";
-  if (["opted_out", "optedout", "false", "no", "0", "n"].includes(v)) return "opted_out";
+  if (["opted_in", "optedin", "true", "yes", "1", "y"].includes(v))
+    return "opted_in";
+  if (["opted_out", "optedout", "false", "no", "0", "n"].includes(v))
+    return "opted_out";
   return v ? value.trim() : null;
 }
 
 function openImportSheet() {
   const select = document.getElementById("importTarget");
   select.replaceChildren(
-    ...buckets.filter((b) => !b.isArchived).map((b) => new Option(formatPermission(b.name), b.name)),
+    ...buckets
+      .filter((b) => !b.isArchived)
+      .map((b) => new Option(formatPermission(b.name), b.name)),
     new Option("Suppression list (every bucket)", IMPORT_SUPPRESS),
   );
   document.getElementById("importFile").value = "";
@@ -1100,7 +1117,8 @@ function buildImportItems(target) {
   const cols = header.map((h) => h.trim().toLowerCase());
   const emailCol = cols.indexOf("email");
   const nameCol = cols.indexOf("name");
-  const items = [], rowOf = [];
+  const items = [],
+    rowOf = [];
   rows.forEach((row, r) => {
     const email = (row[emailCol] ?? "").trim();
     if (target === IMPORT_SUPPRESS) {
@@ -1108,7 +1126,8 @@ function buildImportItems(target) {
       rowOf.push(r + 2);
       return;
     }
-    const name = nameCol >= 0 ? (row[nameCol] ?? "").trim() || undefined : undefined;
+    const name =
+      nameCol >= 0 ? (row[nameCol] ?? "").trim() || undefined : undefined;
     cols.forEach((permission, c) => {
       if (c === emailCol || c === nameCol) return;
       const status = importStatusOf(row[c] ?? "");
@@ -1130,16 +1149,21 @@ async function previewImport() {
       ? "Every email in the file is opted out of every bucket. Only the email column is read."
       : "Stored consent in this bucket is set to the value in each permission column.";
   button.disabled = true;
-  if (!file) { status.textContent = ""; return; }
+  if (!file) {
+    status.textContent = "";
+    return;
+  }
   importRows = parseCsv(await file.text());
   const cols = (importRows[0] ?? []).map((h) => h.trim().toLowerCase());
   if (!cols.includes("email")) {
-    status.textContent = "The first row has no email column. Add a column named email.";
+    status.textContent =
+      "The first row has no email column. Add a column named email.";
     return;
   }
   const permissions = cols.filter((c) => c !== "email" && c !== "name");
   if (target !== IMPORT_SUPPRESS && permissions.length === 0) {
-    status.textContent = "The file has no permission columns. Add one column per permission.";
+    status.textContent =
+      "The file has no permission columns. Add one column per permission.";
     return;
   }
   const rows = formatNumber(importRows.length - 1);
@@ -1156,13 +1180,19 @@ async function runImport() {
   const status = document.getElementById("importStatus");
   const button = document.getElementById("importBtn");
   const { items, rowOf } = buildImportItems(target);
-  const endpoint = target === IMPORT_SUPPRESS ? "/api/suppressions" : "/api/consent/override/batch";
+  const endpoint =
+    target === IMPORT_SUPPRESS
+      ? "/api/suppressions"
+      : "/api/consent/override/batch";
   const rowsTotal = formatNumber(importRows.length - 1);
   button.disabled = true;
-  for (let start = 0; start < items.length; ) {
+  for (let start = 0; start < items.length;) {
     const result = await apiRequest(endpoint, {
       method: "POST",
-      body: { items: items.slice(start, start + IMPORT_CHUNK), notify: notifyWebhooks },
+      body: {
+        items: items.slice(start, start + IMPORT_CHUNK),
+        notify: notifyWebhooks,
+      },
       quiet: true,
     });
     if (result.status === 429) {
@@ -1173,7 +1203,10 @@ async function runImport() {
     if (!result.ok) {
       const error = result.data?.errors?.[0];
       const row = error?.index != null ? rowOf[start + error.index] : null;
-      const done = start > 0 ? ` Rows before row ${rowOf[start]} are imported.` : " Nothing is imported.";
+      const done =
+        start > 0
+          ? ` Rows before row ${rowOf[start]} are imported.`
+          : " Nothing is imported.";
       status.textContent = `${row ? `Row ${row}: ` : ""}${error?.message || "Import failed."}${done} Fix the file and import again: imported rows are not changed twice.`;
       button.disabled = false;
       return;

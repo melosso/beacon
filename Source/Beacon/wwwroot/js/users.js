@@ -34,7 +34,9 @@ async function loadOidcProviders() {
         <thead><tr><th>Provider</th><th>Issuer</th><th>Status</th></tr></thead>
         <tbody>
           ${_oidcProviders.map(
-            (p) => html`<tr class="cursor-pointer" @click=${() => openOidcProviderSheet(p.id)}>
+            (
+              p,
+            ) => html`<tr class="cursor-pointer" @click=${() => openOidcProviderSheet(p.id)}>
               <td><strong>${p.name}</strong><span class="cell-sub">${p.slug}</span></td>
               <td class="text-sm break-all">${p.authority}</td>
               <td><span class="status-chip ${p.isEnabled ? "opted-in" : "pending"}">${p.isEnabled ? "Enabled" : "Disabled"}</span></td>
@@ -54,10 +56,14 @@ function updateOidcRedirectUri() {
 }
 
 function openOidcProviderSheet(id) {
-  const p = typeof id === "string" ? _oidcProviders.find((x) => x.id === id) : null;
+  const p =
+    typeof id === "string" ? _oidcProviders.find((x) => x.id === id) : null;
   _editingOidcId = p ? p.id : null;
-  const set = (field, value) => (document.getElementById(field).value = value ?? "");
-  document.getElementById("oidcProviderTitle").textContent = p ? "Edit provider" : "Add provider";
+  const set = (field, value) =>
+    (document.getElementById(field).value = value ?? "");
+  document.getElementById("oidcProviderTitle").textContent = p
+    ? "Edit provider"
+    : "Add provider";
   set("oidcName", p?.name);
   set("oidcSlug", p?.slug);
   set("oidcAuthority", p?.authority);
@@ -174,7 +180,9 @@ function formatRelativeTime(isoString) {
 function rowMenu(menuId, items) {
   return html`
     <div class="row-actions">
-      <button class="btn-icon btn-icon--sm" aria-label="Actions" @click=${(e) => {
+      <button class="btn-icon btn-icon--sm" aria-label="Actions" @click=${(
+        e,
+      ) => {
         e.stopPropagation();
         toggleMenu(menuId, e.currentTarget);
       }}>${KEBAB_ICON}</button>
@@ -472,7 +480,9 @@ async function createUser() {
     _newUserApiKey = result.data.apiKey;
     document.getElementById("newUserApiKeyOutput").textContent = _newUserApiKey;
     document.getElementById("newUserApiKeySection").hidden = false;
-    document.getElementById("newUserApiKeySection").setAttribute("data-uncopied", "");
+    document
+      .getElementById("newUserApiKeySection")
+      .setAttribute("data-uncopied", "");
     guardReset("addUserModal");
     document.querySelector(
       "#addUserModal .modal-actions .btn-outline",
@@ -489,7 +499,9 @@ async function createUser() {
 
 function copyNewUserApiKey() {
   if (!_newUserApiKey) return;
-  document.getElementById("newUserApiKeySection").removeAttribute("data-uncopied");
+  document
+    .getElementById("newUserApiKeySection")
+    .removeAttribute("data-uncopied");
   clipboardWrite(_newUserApiKey).then(() =>
     notify("success", "API key copied"),
   );

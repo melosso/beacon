@@ -54,8 +54,9 @@
   --control-h: 2.25rem;
   --sidebar-width: 260px;
   --app-font: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular",
-    "Cascadia Code", "Consolas", monospace;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Code",
+    "Consolas", monospace;
 }
 
 :root[data-theme="dark"] {
@@ -1950,7 +1951,12 @@ dialog.modal-backdrop.sheet > .modal {
 }
 
 .input,
-:where(.form-group, .search-popover) :where(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+:where(.form-group, .search-popover)
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    select,
+    textarea
+  ) {
   width: 100%;
   min-width: 0;
   height: var(--control-h);
@@ -4025,64 +4031,180 @@ input.appearance-select {
   user-select: none;
 }
 
-.flex { display: flex; }
-.block { display: block; }
-.grid { display: grid; }
-.flex-col { flex-direction: column; }
-.flex-wrap { flex-wrap: wrap; }
-.items-center { align-items: center; }
-.items-start { align-items: flex-start; }
-.items-stretch { align-items: stretch; }
-.justify-between { justify-content: space-between; }
-.justify-end { justify-content: flex-end; }
-.grow { flex: 1 1 0%; min-width: 0; }
-.shrink-0 { flex-shrink: 0; }
-.relative { position: relative; }
-.grid-2 { grid-template-columns: 1fr 1fr; }
-.grid-3 { grid-template-columns: repeat(3, 1fr); }
-.grid-2-narrow { grid-template-columns: 1fr 6.25rem; }
-.gap-1 { gap: var(--space-1); }
-.gap-1-5 { gap: var(--space-1-5); }
-.gap-2 { gap: var(--space-2); }
-.gap-3 { gap: var(--space-3); }
-.w-full { width: 100%; }
-.h-full { height: 100%; }
-.min-w-0 { min-width: 0; }
-.m-0 { margin: 0; }
-.mt-0-5 { margin-top: var(--space-0-5); }
-.mt-2 { margin-top: var(--space-2); }
-.mt-3 { margin-top: var(--space-3); }
-.mt-6 { margin-top: var(--space-6); }
-.mb-0 { margin-bottom: 0; }
-.mb-2 { margin-bottom: var(--space-2); }
-.mb-3 { margin-bottom: var(--space-3); }
-.mb-4 { margin-bottom: var(--space-4); }
-.mb-5 { margin-bottom: var(--space-5); }
-.mb-6 { margin-bottom: var(--space-6); }
-.ml-auto { margin-left: auto; }
-.mr-auto { margin-right: auto; }
-.overflow-hidden { overflow: hidden; }
-.overflow-x-auto { overflow-x: auto; }
-.text-xs { font-size: var(--text-xs); }
-.text-sm { font-size: var(--text-sm); }
-.font-normal { font-weight: 400; }
-.font-medium { font-weight: 500; }
-.mono { font-family: var(--font-mono); }
-.nowrap { white-space: nowrap; }
-.pre-wrap { white-space: pre-wrap; }
+.flex {
+  display: flex;
+}
+.block {
+  display: block;
+}
+.grid {
+  display: grid;
+}
+.flex-col {
+  flex-direction: column;
+}
+.flex-wrap {
+  flex-wrap: wrap;
+}
+.items-center {
+  align-items: center;
+}
+.items-start {
+  align-items: flex-start;
+}
+.items-stretch {
+  align-items: stretch;
+}
+.justify-between {
+  justify-content: space-between;
+}
+.justify-end {
+  justify-content: flex-end;
+}
+.grow {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+.shrink-0 {
+  flex-shrink: 0;
+}
+.relative {
+  position: relative;
+}
+.grid-2 {
+  grid-template-columns: 1fr 1fr;
+}
+.grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.grid-2-narrow {
+  grid-template-columns: 1fr 6.25rem;
+}
+.gap-1 {
+  gap: var(--space-1);
+}
+.gap-1-5 {
+  gap: var(--space-1-5);
+}
+.gap-2 {
+  gap: var(--space-2);
+}
+.gap-3 {
+  gap: var(--space-3);
+}
+.w-full {
+  width: 100%;
+}
+.h-full {
+  height: 100%;
+}
+.min-w-0 {
+  min-width: 0;
+}
+.m-0 {
+  margin: 0;
+}
+.mt-0-5 {
+  margin-top: var(--space-0-5);
+}
+.mt-2 {
+  margin-top: var(--space-2);
+}
+.mt-3 {
+  margin-top: var(--space-3);
+}
+.mt-6 {
+  margin-top: var(--space-6);
+}
+.mb-0 {
+  margin-bottom: 0;
+}
+.mb-2 {
+  margin-bottom: var(--space-2);
+}
+.mb-3 {
+  margin-bottom: var(--space-3);
+}
+.mb-4 {
+  margin-bottom: var(--space-4);
+}
+.mb-5 {
+  margin-bottom: var(--space-5);
+}
+.mb-6 {
+  margin-bottom: var(--space-6);
+}
+.ml-auto {
+  margin-left: auto;
+}
+.mr-auto {
+  margin-right: auto;
+}
+.overflow-hidden {
+  overflow: hidden;
+}
+.overflow-x-auto {
+  overflow-x: auto;
+}
+.text-xs {
+  font-size: var(--text-xs);
+}
+.text-sm {
+  font-size: var(--text-sm);
+}
+.font-normal {
+  font-weight: 400;
+}
+.font-medium {
+  font-weight: 500;
+}
+.mono {
+  font-family: var(--font-mono);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.pre-wrap {
+  white-space: pre-wrap;
+}
 .muted,
-.text-muted { color: hsl(var(--muted-foreground)); }
-.text-fg { color: hsl(var(--foreground)); }
-.text-inherit { color: inherit; }
-.text-danger { color: hsl(var(--destructive)); }
-.text-success { color: hsl(var(--success)); }
-.text-warning { color: hsl(var(--warning)); }
-.cursor-pointer { cursor: pointer; }
-.cursor-default { cursor: default; }
-.align-middle { vertical-align: middle; }
-.icon-inline { vertical-align: -0.125em; margin-right: var(--space-1); }
-.select-none { user-select: none; }
-.blend-hard-light { mix-blend-mode: hard-light; }
+.text-muted {
+  color: hsl(var(--muted-foreground));
+}
+.text-fg {
+  color: hsl(var(--foreground));
+}
+.text-inherit {
+  color: inherit;
+}
+.text-danger {
+  color: hsl(var(--destructive));
+}
+.text-success {
+  color: hsl(var(--success));
+}
+.text-warning {
+  color: hsl(var(--warning));
+}
+.cursor-pointer {
+  cursor: pointer;
+}
+.cursor-default {
+  cursor: default;
+}
+.align-middle {
+  vertical-align: middle;
+}
+.icon-inline {
+  vertical-align: -0.125em;
+  margin-right: var(--space-1);
+}
+.select-none {
+  user-select: none;
+}
+.blend-hard-light {
+  mix-blend-mode: hard-light;
+}
 
 /* Layout depends on the view width. At 1040px or less the wizard section nav is above the form and the preview stays beside it. */
 @container view (max-width: 760px) {
@@ -4206,7 +4328,6 @@ input.appearance-select {
     max-height: none;
   }
 
-
   .settings-layout {
     overflow: visible;
   }
@@ -4287,7 +4408,8 @@ input.appearance-select {
   .btn-square,
   .appearance-select,
   .input,
-  :where(.form-group) :where(input:not([type="checkbox"], [type="radio"]), select) {
+  :where(.form-group)
+    :where(input:not([type="checkbox"], [type="radio"]), select) {
     min-height: 44px;
   }
   .btn-icon,

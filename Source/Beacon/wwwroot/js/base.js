@@ -163,7 +163,9 @@ function guardSnapshot(scope) {
     "[data-guard] :is(input, select, textarea):not([data-instant], [type=file])",
   );
   return JSON.stringify([
-    [...controls].map((c) => (c.type === "checkbox" || c.type === "radio" ? c.checked : c.value)),
+    [...controls].map((c) =>
+      c.type === "checkbox" || c.type === "radio" ? c.checked : c.value,
+    ),
     _guardExtras.get(scope.id)?.() ?? null,
   ]);
 }
@@ -189,7 +191,9 @@ function confirmDiscard(scope, proceed) {
   if (!isDirty(el)) return proceed();
   openConfirmModal(
     "Discard changes?",
-    el.matches("dialog") ? "Edits in this panel are not saved." : "Edits on this page are not saved.",
+    el.matches("dialog")
+      ? "Edits in this panel are not saved."
+      : "Edits on this page are not saved.",
     "Discard",
     () => {
       guardReset(el);
@@ -210,7 +214,10 @@ for (const type of ["focusin", "pointerdown"]) {
       if (!e.target.closest?.("[data-guard]")) return;
       const scope = e.target.closest("dialog, .view");
       if (scope && !_guardBaselines.has(scope))
-        _guardBaselines.set(scope, { snapshot: guardSnapshot(scope), url: location.href });
+        _guardBaselines.set(scope, {
+          snapshot: guardSnapshot(scope),
+          url: location.href,
+        });
     },
     true,
   );
@@ -483,9 +490,11 @@ async function logout() {
 }
 
 const SSO_ERRORS = {
-  failed: "Sign-in failed. Retry, or ask an admin to check the provider settings.",
+  failed:
+    "Sign-in failed. Retry, or ask an admin to check the provider settings.",
   denied: "Sign-in was cancelled at the provider.",
-  no_account: "No account matches this sign-in. Ask an admin to add your email address as a user.",
+  no_account:
+    "No account matches this sign-in. Ask an admin to add your email address as a user.",
   inactive: "This account is disabled. Ask an admin to enable it.",
 };
 
