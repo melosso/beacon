@@ -1,3 +1,4 @@
+using Beacon.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Storage;
@@ -7,10 +8,13 @@ public static class DatabaseMigrator
     public static void Initialize(BeaconDbContext db)
     {
         db.Database.EnsureCreated();
+        // A fresh database has the table: only an upgrade creates it and backfills.
+        var backfillSuppressions = !SuppressionsTableExists(db);
 
         if (!db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ?? true)
         {
             SchemaReconciler.Apply(db);
+            if (backfillSuppressions) BackfillSuppressions(db);
             return;
         }
 
@@ -31,6 +35,37 @@ public static class DatabaseMigrator
         MigrateConsentAuditEntries(db);
         MigrateApiKeys(db);
         MigrateBrandIdentities(db);
+        if (backfillSuppressions) BackfillSuppressions(db);
+    }
+
+    private static bool SuppressionsTableExists(BeaconDbContext db)
+    {
+        try
+        {
+            _ = db.Suppressions.AsNoTracking().Any();
+            return true;
+        }
+        catch (System.Data.Common.DbException)
+        {
+            return false;
+        }
+    }
+
+    // Erasure before suppressions existed left an Erasure audit entry and no records: those emails checked as opted in.
+    private static void BackfillSuppressions(BeaconDbContext db)
+    {
+        var erased = db.ConsentAuditEntries.AsNoTracking()
+            .Where(e => e.Source == ConsentSource.Erasure)
+            .Select(e => e.EmailHash)
+            .Distinct()
+            .Where(hash => !db.ConsentRecords.Any(r => r.EmailHash == hash))
+            .ToList();
+        if (erased.Count == 0)
+            return;
+        var now = DateTime.UtcNow;
+        db.Suppressions.AddRange(erased.Select(hash => new Suppression { EmailHash = hash, Source = ConsentSource.Erasure, ActorId = "upgrade", CreatedAt = now }));
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
     }
 
     private static HashSet<string> GetColumns(BeaconDbContext db, string table)

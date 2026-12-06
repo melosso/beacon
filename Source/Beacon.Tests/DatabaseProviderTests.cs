@@ -478,6 +478,47 @@ public abstract class DatabaseProviderTests
     }
 
     [Fact]
+    public async Task Upgrade_SuppressesEmailsErasedBeforeSuppressionsExisted()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var erased = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        var kept = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        ConsentAuditEntry Erasure(string hash) => new()
+        {
+            Id = Guid.NewGuid(), Bucket = "b", EmailHash = hash, Permission = "news",
+            OldStatus = ConsentStatus.OptedIn, NewStatus = ConsentStatus.OptedOut, Source = ConsentSource.Erasure, ChangedAt = DateTime.UtcNow
+        };
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            db.ConsentAuditEntries.AddRange(Erasure(erased), Erasure(kept));
+            db.ConsentRecords.Add(MakeRecord("b2", kept, "news", ConsentStatus.OptedIn));
+            await db.SaveChangesAsync(ct);
+            var table = db.Model.FindEntityType(typeof(Suppression))!.GetTableName();
+            var sql = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+#pragma warning disable EF1002
+            await db.Database.ExecuteSqlRawAsync($"DROP TABLE {sql.DelimitIdentifier(table!)}", ct);
+#pragma warning restore EF1002
+        }
+
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            var suppressed = await new ConsentRepository(db).GetSuppressedAsync([erased, kept], ct);
+            Assert.Contains(erased, suppressed);
+            Assert.DoesNotContain(kept, suppressed);
+            await new ConsentRepository(db).SetSuppressedAsync([erased], false, ConsentSource.Admin, null, ct);
+        }
+
+        // The backfill runs once: a lifted suppression stays lifted.
+        await using (var db = CreateDbContext())
+        {
+            DatabaseMigrator.Initialize(db);
+            Assert.Empty(await new ConsentRepository(db).GetSuppressedAsync([erased], ct));
+        }
+    }
+
+    [Fact]
     public async Task TryMarkUsedAsync_SecondClaim_ReturnsFalse()
     {
         var hash = Guid.NewGuid().ToString("N");
