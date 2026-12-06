@@ -90,7 +90,7 @@ An admin session is a signed cookie. Sign out, or close the browser, to end it.
 | Sign-in | Cookie | Idle time limit | Maximum length |
 |---|---|---|---|
 | Default | Deleted when the browser closes | 1 hour | 8 hours |
-| **Remember me** on | Kept on this device | 1 day | 7 days |
+| **Remember me** on | Kept on this device | 1 day | 30 days |
 
 Good to know:
 

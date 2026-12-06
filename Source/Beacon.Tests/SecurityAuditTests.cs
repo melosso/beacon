@@ -126,7 +126,7 @@ public class SecurityAuditTests : IDisposable
     }
 
     [Fact]
-    public void RefreshedExpiry_CapsRememberedSessionAtSevenDays()
+    public void RefreshedExpiry_CapsRememberedSessionAtThirtyDays()
     {
         var signIn = DateTimeOffset.UtcNow;
         var cap = signIn + JwtAuthHandler.RememberedSessionLifetime;

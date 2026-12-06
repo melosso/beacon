@@ -238,7 +238,7 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
     public static readonly TimeSpan MaxSessionLifetime = TimeSpan.FromHours(8);
 
     /// <summary>Absolute lifetime of a remembered session.</summary>
-    public static readonly TimeSpan RememberedSessionLifetime = TimeSpan.FromDays(7);
+    public static readonly TimeSpan RememberedSessionLifetime = TimeSpan.FromDays(30);
 
     /// <summary>Idle time limit of a session: each refresh moves the expiry this far ahead.</summary>
     public static TimeSpan SessionSlide(bool remember) => remember ? TimeSpan.FromDays(1) : TimeSpan.FromHours(1);
