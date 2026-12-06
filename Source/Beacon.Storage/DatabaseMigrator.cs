@@ -8,7 +8,7 @@ public static class DatabaseMigrator
     public static void Initialize(BeaconDbContext db)
     {
         db.Database.EnsureCreated();
-        // A fresh database has the table: only an upgrade creates it and backfills.
+        // The backfill runs if the upgrade creates the Suppressions table.
         var backfillSuppressions = !SuppressionsTableExists(db);
 
         if (!db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ?? true)
@@ -51,7 +51,7 @@ public static class DatabaseMigrator
         }
     }
 
-    // Erasure before suppressions existed left an Erasure audit entry and no records: those emails checked as opted in.
+    // Erased hashes with no records get a suppression row.
     private static void BackfillSuppressions(BeaconDbContext db)
     {
         var erased = db.ConsentAuditEntries.AsNoTracking()

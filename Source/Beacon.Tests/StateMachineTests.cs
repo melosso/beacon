@@ -603,9 +603,11 @@ public sealed class StateMachineTests : IDisposable
         await Consent().SetSuppressedAsync([Email], true, ConsentSource.Erasure, "admin", Ct);
         await SeedEntryAsync("tk", EmailQueueStatus.Sent);
 
-        await ConfirmAsync("tk");
+        var result = await ConfirmAsync("tk");
 
         Assert.Equal(ConsentStatus.OptedOut, await Consent().CheckAsync(Bucket, Email, Permission));
+        var page = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult>(result).ResponseContent;
+        Assert.Contains("Unsubscribed", page);
     }
 
     [Fact]

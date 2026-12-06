@@ -355,6 +355,7 @@ public static class ConsentEndpoints
         [FromServices] IWebhookService webhookService,
         [FromServices] EmailHasher emailHasher,
         [FromServices] AdminNotificationService notifications,
+        [FromServices] BucketRepository bucketRepository,
         ILogger<Program> logger)
     {
         if (!context.Request.HasFormContentType)
@@ -367,6 +368,10 @@ public static class ConsentEndpoints
         var result = validator.Validate(token);
         if (result is not { Payload: { } payload } || !(result.IsValid || result.IsExpired))
             return StatusPage("invalid", "en");
+
+        // Archived buckets accept no consent writes. Mailbox providers require a 2xx response.
+        if (await bucketRepository.IsArchivedAsync(payload.Bucket.Trim().ToLowerInvariant()))
+            return Results.Ok();
 
         var permissions = payload.Permissions.Where(InputValidator.IsPermissionAllowed).ToArray();
         try
@@ -470,6 +475,9 @@ public static class ConsentEndpoints
         await consentService.CommitTransactionAsync();
         await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(entry.Bucket));
 
+        // Suppressed emails check as opted out: the confirmed page is not shown.
+        if (await consentService.IsSuppressedAsync(email))
+            return StatusPage("unsubscribed", lang, brand: brand);
         return StatusPage("confirmed", lang, brand: brand);
     }
 

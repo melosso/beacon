@@ -78,6 +78,21 @@ public sealed class OneClickTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
+    public async Task OneClick_LeavesArchivedBucketUnchanged()
+    {
+        var bucket = Bucket();
+        var email = Email();
+        var token = (await GenerateAsync(bucket, email)).GetProperty("token").GetString();
+        using var archive = await _client.PostAsync($"/api/admin/buckets/{bucket}/archive", null, Ct);
+        Assert.True(archive.IsSuccessStatusCode);
+
+        using var response = await _anonymous.PostAsync($"/u/{token}/one-click", OneClick(), Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("opted_in", await CheckAsync(bucket, email));
+    }
+
+    [Fact]
     public async Task OneClick_RejectsWrongBodyTamperedTokenAndGet()
     {
         var bucket = Bucket();
