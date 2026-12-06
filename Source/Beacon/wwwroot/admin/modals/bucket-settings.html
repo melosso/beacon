@@ -55,7 +55,8 @@
             type="button"
             class="btn-reveal"
             data-click="toggleReveal emailResendApiKey $el"
-            aria-label="Show or hide API key"
+            aria-label="Show API key"
+            aria-pressed="false"
           >
             <svg
               width="14"
@@ -66,6 +67,7 @@
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
+              aria-hidden="true"
             >
               <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
               <circle cx="12" cy="12" r="3" />
@@ -121,7 +123,8 @@
               type="button"
               class="btn-reveal"
               data-click="toggleReveal emailSmtpPassword $el"
-              aria-label="Show/hide password"
+              aria-label="Show password"
+              aria-pressed="false"
             >
               <svg
                 width="14"
@@ -132,6 +135,7 @@
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
+                aria-hidden="true"
               >
                 <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                 <circle cx="12" cy="12" r="3" />

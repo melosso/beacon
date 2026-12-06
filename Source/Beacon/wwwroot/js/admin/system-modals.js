@@ -439,6 +439,7 @@ function toggleReveal(inputId, btn) {
   const isHidden = input.type === "password";
   input.type = isHidden ? "text" : "password";
   btn.classList.toggle("active", isHidden);
+  btn.setAttribute("aria-pressed", String(isHidden));
 }
 
 function openObjectStorageModal() {
