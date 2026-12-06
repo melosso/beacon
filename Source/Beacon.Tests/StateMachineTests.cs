@@ -76,6 +76,52 @@ public sealed class StateMachineTests : IDisposable
         Assert.Equal(ConsentStatus.OptedOut, await consent.CheckAsync(Bucket, Email, Permission));
     }
 
+    [Theory]
+    [InlineData(ConsentStatus.OptedOut)]
+    [InlineData(ConsentStatus.OptedIn)]
+    public async Task Override_SameStatus_KeepsChangedAtAndSource(ConsentStatus status)
+    {
+        var consent = Consent();
+        await consent.OverrideAsync(Bucket, Email, Permission, status, source: ConsentSource.Url);
+        _db.ChangeTracker.Clear();
+        var changedAt = DateTime.UtcNow.AddDays(-40);
+        await _db.ConsentRecords.ExecuteUpdateAsync(s => s.SetProperty(r => r.ChangedAt, changedAt), Ct);
+
+        await consent.OverrideAsync(Bucket, Email, Permission, status, source: ConsentSource.Api);
+
+        _db.ChangeTracker.Clear();
+        var record = await _db.ConsentRecords.AsNoTracking().SingleAsync(Ct);
+        Assert.Equal(changedAt, record.ChangedAt, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(ConsentSource.Url, record.Source);
+        Assert.Equal(1, await _db.ConsentAuditEntries.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Override_PendingRenewal_RestartsChangedAt()
+    {
+        var consent = Consent();
+        await consent.OverrideAsync(Bucket, Email, Permission, ConsentStatus.PendingConfirmation);
+        _db.ChangeTracker.Clear();
+        var changedAt = DateTime.UtcNow.AddDays(-40);
+        await _db.ConsentRecords.ExecuteUpdateAsync(s => s.SetProperty(r => r.ChangedAt, changedAt), Ct);
+
+        await consent.OverrideAsync(Bucket, Email, Permission, ConsentStatus.PendingConfirmation);
+
+        _db.ChangeTracker.Clear();
+        Assert.True((await _db.ConsentRecords.AsNoTracking().SingleAsync(Ct)).ChangedAt > DateTime.UtcNow.AddMinutes(-1));
+    }
+
+    [Fact]
+    public async Task Override_SameStatus_FillsMissingName()
+    {
+        var consent = Consent();
+        await consent.OverrideAsync(Bucket, Email, Permission, ConsentStatus.OptedIn);
+        await consent.OverrideAsync(Bucket, Email, Permission, ConsentStatus.OptedIn, name: "Ada");
+
+        _db.ChangeTracker.Clear();
+        Assert.NotNull((await _db.ConsentRecords.AsNoTracking().SingleAsync(Ct)).EncryptedName);
+    }
+
     [Fact]
     public async Task PendingWrite_DoesNotDowngradeOptIn()
     {
