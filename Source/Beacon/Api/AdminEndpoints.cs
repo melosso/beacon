@@ -19,12 +19,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Beacon.Api;
 
 internal sealed record ObjectStorageTestRequest(
-    string Provider,
-    string Endpoint,
-    string Bucket,
-    string Region,
-    string AccessKey,
-    string SecretKey);
+    string? Provider,
+    string? Endpoint,
+    string? Bucket,
+    string? Region,
+    string? AccessKey,
+    string? SecretKey);
 
 public static class AdminEndpoints
 {
@@ -2299,26 +2299,37 @@ public static class AdminEndpoints
     private static async Task<IResult> TestObjectStorageConnection(
         [FromBody] ObjectStorageTestRequest request,
         [FromServices] Beacon.Security.OutboundNetwork network,
+        [FromServices] ISystemConfigurationService configService,
+        [FromServices] Encryptor encryptor,
         CancellationToken ct)
     {
+        static IResult Fail(string message) => Results.Ok(new { success = false, message, latencyMs = 0 });
+
+        // The form contains the masked saved keys: test with the stored keys.
+        var saved = configService.Get();
+        request = request with
+        {
+            AccessKey = Unmask(request.AccessKey, saved.ObjectStorageAccessKey, encryptor),
+            SecretKey = Unmask(request.SecretKey, saved.ObjectStorageSecretKey, encryptor)
+        };
+        if (ObjectStorageTestProblem(request) is { } problem)
+            return Fail(problem);
+
         // A custom endpoint is an arbitrary URL; without this the probe is an internal port scanner
         // whose results are read back through the error message.
         if (!network.AllowPrivateNetwork && !string.IsNullOrWhiteSpace(request.Endpoint) &&
             await Beacon.Security.SsrfGuard.ResolveAndValidateAsync(request.Endpoint, ct) is null)
         {
-            return Results.Ok(new
-            {
-                success = false,
-                message = "Endpoint must be an http(s) URL that resolves to a public address. Set ALLOW_PRIVATE_NETWORK=true to allow storage on your own network.",
-                latencyMs = 0
-            });
+            return Fail("Endpoint must be an http(s) URL that resolves to a public address. Set ALLOW_PRIVATE_NETWORK=true to allow storage on your own network.");
         }
 
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ObjectStorageTestTimeout);
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             using var client = BuildTestS3Client(request, network.AllowPrivateNetwork);
-            await client.GetBucketLocationAsync(request.Bucket, ct);
+            await client.GetBucketLocationAsync(request.Bucket!.Trim(), timeout.Token);
             sw.Stop();
 
             return Results.Ok(new
@@ -2328,16 +2339,64 @@ public static class AdminEndpoints
                 latencyMs = (int)sw.ElapsedMilliseconds
             });
         }
-        catch (Amazon.S3.AmazonS3Exception ex)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Results.Ok(new { success = false, message = $"S3 error: {ex.ErrorCode}", latencyMs = 0 });
+            return Fail($"Endpoint did not respond within {ObjectStorageTestTimeout.TotalSeconds:0} seconds. Check the endpoint URL and region.");
+        }
+        catch (Exception ex) when (DescribeObjectStorageError(ex) is { } message)
+        {
+            return Fail(message);
         }
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Object storage connection test failed");
-            return Results.Ok(new { success = false, message = "Connection failed. See server logs.", latencyMs = 0 });
+            return Fail("Connection failed. See server logs.");
         }
     }
+
+    private static readonly TimeSpan ObjectStorageTestTimeout = TimeSpan.FromSeconds(10);
+
+    internal static string? Unmask(string? submitted, string stored, Encryptor encryptor)
+    {
+        if (string.IsNullOrEmpty(submitted)) return submitted;
+        var plain = encryptor.Decrypt(stored);
+        return submitted == MaskSecret(plain) ? plain : submitted;
+    }
+
+    /// <summary>Names the fields the connection test needs and the request lacks, or null.</summary>
+    internal static string? ObjectStorageTestProblem(ObjectStorageTestRequest request)
+    {
+        if (request.Provider is not ("s3" or "r2" or "minio"))
+            return "Select a provider: AWS S3, Cloudflare R2 or MinIO.";
+        string[] missing =
+        [
+            .. request.Provider is not "s3" && string.IsNullOrWhiteSpace(request.Endpoint) ? ["endpoint URL"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(request.Bucket) ? ["bucket name"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(request.AccessKey) ? ["access key ID"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(request.SecretKey) ? ["secret access key"] : Array.Empty<string>(),
+        ];
+        return missing switch
+        {
+            [] => null,
+            [var one] => $"Enter the {one}.",
+            _ => $"Enter the {string.Join(", ", missing[..^1])} and {missing[^1]}."
+        };
+    }
+
+    /// <summary>Plain message for a known storage failure, or null.</summary>
+    internal static string? DescribeObjectStorageError(Exception ex) => ex switch
+    {
+        Amazon.S3.AmazonS3Exception { ErrorCode: "NoSuchBucket" } => "Bucket not found. Check the bucket name.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "InvalidAccessKeyId" } => "Access key ID not recognised. Check the access key ID.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "SignatureDoesNotMatch" } => "Secret access key does not match the access key ID.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "AccessDenied" } => "Access denied. Give the key read access to this bucket.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "AuthorizationHeaderMalformed" or "PermanentRedirect" or "IllegalLocationConstraintException" }
+            => "Region does not match the bucket. Check the region.",
+        Amazon.S3.AmazonS3Exception s3 => $"Storage returned {s3.ErrorCode ?? ((int)s3.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture)}.",
+        UriFormatException => "Endpoint URL is not valid. Enter an http(s) URL.",
+        HttpRequestException or { InnerException: HttpRequestException } => "Endpoint unreachable. Check the endpoint URL.",
+        _ => null
+    };
 
     private static Amazon.S3.AmazonS3Client BuildTestS3Client(ObjectStorageTestRequest req, bool allowPrivateNetwork) =>
         S3ObjectStorageService.CreateClient(
