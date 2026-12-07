@@ -29,7 +29,7 @@ Run this in the Beacon folder to create a `.env` file with fresh keys:
 if (Test-Path .env) { throw ".env already exists" }
 function New-Key { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
 $adminKey = New-Key
-"SIGNING_KEY=$(New-Key)", "ENCRYPTION_KEY=$(New-Key)", "PEPPER=$(New-Key)", "ADMIN_API_KEY=$adminKey" | Set-Content .env
+"SIGNING_KEY=$(New-Key)", "ENCRYPTION_KEY=$(New-Key)", "PEPPER=$(New-Key)", "ADMIN_API_KEY=$adminKey", "PUBLIC_URL=http://localhost:5000" | Set-Content .env
 Write-Host "Your API key is: $adminKey"
 ```
 

@@ -157,8 +157,6 @@ jobs:
                 - beacon_data:/app/data
                 - beacon_core:/app/.core
               env_file: .env
-              environment:
-                - PUBLIC_URL=http://localhost:5000
               restart: unless-stopped
 
           volumes:
