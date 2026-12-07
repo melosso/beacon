@@ -2737,6 +2737,7 @@ details.advanced > summary:hover {
 .table-fixed td {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  line-height: var(--leading-tight);
 }
 .table-fixed .col-email {
   width: 30%;
@@ -2761,6 +2762,52 @@ details.advanced > summary:hover {
 }
 .table-fixed .col-actions--wide {
   width: 8rem;
+}
+.table-fixed .col-actions--buttons {
+  width: 12rem;
+}
+/* Row actions stay reachable at the right edge of a scrolled table. */
+.table-fixed .col-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: hsl(var(--background));
+}
+.table-fixed .col-actions:has(.dropdown-menu.open) {
+  z-index: 2;
+}
+.table-fixed th.col-actions {
+  box-shadow: inset 0 -1px 0 hsl(var(--border));
+}
+.scroll-area {
+  container-type: scroll-state;
+}
+@container scroll-state(scrollable: right) {
+  .table-fixed td.col-actions {
+    box-shadow: inset 1px 0 0 hsl(var(--border));
+  }
+  .table-fixed th.col-actions {
+    box-shadow:
+      inset 1px 0 0 hsl(var(--border)),
+      inset 0 -1px 0 hsl(var(--border));
+  }
+}
+.table-fixed tbody tr:hover .col-actions {
+  background:
+    linear-gradient(hsl(var(--muted) / 0.4), hsl(var(--muted) / 0.4)),
+    hsl(var(--background));
+}
+.table-forms {
+  min-width: 56rem;
+}
+.table-workflow {
+  min-width: 74rem;
+}
+.table-audit {
+  min-width: 94rem;
+}
+.table-audit .col-email {
+  width: 18rem;
 }
 .table-records {
   --email-w: clamp(18rem, 18vw, 28rem);
@@ -4613,6 +4660,9 @@ input.appearance-select {
     min-height: 44px;
     display: flex;
     align-items: center;
+  }
+  .table-fixed .col-actions {
+    padding-inline: var(--space-2);
   }
 }
 

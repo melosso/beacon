@@ -38,7 +38,7 @@ async function loadDataPoliciesSection() {
 const _locallyActionedIds = new Set();
 let _workflowAllTasks = [];
 let _workflowPage = 1;
-let _workflowPageSize = 25;
+let _workflowPageSize = savedPageSize();
 let _workflowArchivedVisible = false;
 
 // Audit
@@ -109,9 +109,9 @@ function renderAuditHeader() {
   paint(
     thead,
     html`
-    <th>Timestamp</th>
+    <th class="col-date">Timestamp</th>
     <th>Type</th>
-    <th>${searchColumn({
+    <th class="col-email">${searchColumn({
       label: "Email or ID",
       title: "Filter by identity",
       actionLabel: "Filter",
@@ -147,7 +147,7 @@ function renderAuditHeader() {
       onClear: clearAuditBucketFilter,
     })}</th>
     <th>Permission</th>
-    <th>Change</th>
+    <th class="col-date">Change</th>
     <th>Source</th>
     <th>${searchColumn({
       label: "Actor",
@@ -165,7 +165,7 @@ function renderAuditHeader() {
       onSearch: applyAuditActorFilter,
       onClear: clearAuditActorFilter,
     })}</th>
-    <th></th>`,
+    <th class="col-actions col-actions--wide"></th>`,
   );
 }
 
@@ -314,7 +314,7 @@ function renderAuditRow(e) {
     }[e.source] || e.source;
   return html`
     <tr>
-      <td>${formatDate(e.changedAt)}</td>
+      <td class="cell-date">${formatDate(e.changedAt)}</td>
       <td class="nowrap">${e.kind === "Feedback" ? "Feedback" : "Consent change"}</td>
       <td>
         <span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
@@ -331,7 +331,7 @@ function renderAuditRow(e) {
       <td class="nowrap">${auditChange(e)}</td>
       <td>${sourceLabel}${e.issuedBy && e.source !== "AdminLink" ? html`<span class="cell-sub">Link from ${e.issuedBy}</span>` : nothing}</td>
       <td>${e.actorId ? html`<span class=${/^WF-[0-9A-F]{8}$/.test(e.actorId) ? "mono nowrap" : ""}>${e.actorId}</span>` : html`<span class="muted">—</span>`}</td>
-      <td><div class="row-actions">
+      <td class="col-actions"><div class="row-actions">
         ${
           e.email
             ? html`<button class="btn-icon btn-icon--sm" aria-label="Open subscriber" @click=${() => openSubscriber(e.emailHash)} data-tooltip="Open subscriber">
@@ -554,7 +554,7 @@ function renderWorkflowTable() {
           <td>${workflowRef(t)}</td>
           <td>${_workflowTypeLabels[t.taskType] || t.taskType}</td>
           <td>${t.triggeredBy}</td>
-          <td>${t.scheduledAt ? parseServerDate(t.scheduledAt).toLocaleString(UI_LOCALE, SHORT_DATE) : "—"}</td>
+          <td class="cell-date">${t.scheduledAt ? parseServerDate(t.scheduledAt).toLocaleString(UI_LOCALE, SHORT_DATE) : "—"}</td>
           <td>${
             t.status === "Completed" || t.status === "Failed"
               ? t.recordsAffected
@@ -581,7 +581,6 @@ function renderWorkflowTable() {
     page: _workflowPage,
     pageSize: _workflowPageSize,
     total,
-    sizes: [10, 25, 50],
     onPage: (n) => {
       _workflowPage = n;
       renderWorkflowTable();

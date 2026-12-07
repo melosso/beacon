@@ -118,6 +118,43 @@
       email.dataset.tooltip === email.textContent,
   );
 
+  for (const [view, bodyId] of [
+    ["submissions", "submissionBody"],
+    ["workflow", "workflowTbody"],
+    ["audit", "auditBody"],
+  ]) {
+    showView(view);
+    await wait(400);
+    const body = document.getElementById(bodyId);
+    const table = body.closest("table");
+    const area = table.closest(".scroll-area");
+    area.scrollLeft = area.scrollWidth;
+    const rows = [...body.rows];
+    const clipped = [...body.querySelectorAll("td")].filter(
+      (td) => td.scrollWidth > td.clientWidth + 1,
+    ).length;
+    const action = rows[0].lastElementChild.getBoundingClientRect();
+    check(
+      `${view}: fixed layout, rows ${rows.map((r) => Math.round(r.getBoundingClientRect().height))}px, ${clipped} clipped cells, actions at the right edge`,
+      table.classList.contains("table-fixed") &&
+        rows.every(
+          (r) => Math.round(r.getBoundingClientRect().height) === 64,
+        ) &&
+        clipped === 0 &&
+        Math.abs(action.right - area.getBoundingClientRect().right) < 1,
+    );
+  }
+  const sizeSelect = document.querySelector(
+    "#workflowPaginationBar .page-size-input",
+  );
+  sizeSelect.value = "50";
+  sizeSelect.dispatchEvent(new Event("change"));
+  check(
+    `workflow page size is saved: ${localStorage.getItem("beacon_page_size")}`,
+    localStorage.getItem("beacon_page_size") === "50",
+  );
+  localStorage.removeItem("beacon_page_size");
+
   const fails = out.filter((l) => l.startsWith("FAIL")).length;
   document.body.insertAdjacentHTML(
     "beforeend",

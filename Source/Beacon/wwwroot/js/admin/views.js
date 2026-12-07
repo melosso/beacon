@@ -442,7 +442,7 @@ function renderDetailSubscriptions() {
             @click=${() => showAuditForBucketAndIdentity(s.bucket, subDetailHash)}
           >${formatDate(s.lastChanged)}</button>
         </td>
-        <td>
+        <td class="col-actions">
           <div class="row-actions">
             <button
                 class="btn-icon btn-icon--sm"
@@ -947,7 +947,7 @@ async function loadIdentities(pushState = true) {
                 : nothing
             }
           </td>
-          <td>
+          <td class="col-actions">
             <div class="row-actions">
               <button
                   class="btn-icon btn-icon--sm"
