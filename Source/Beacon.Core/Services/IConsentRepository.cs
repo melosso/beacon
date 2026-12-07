@@ -21,7 +21,10 @@ public interface IConsentRepository
     Task<IReadOnlyList<EmailPermissions>> GetAllBucketRecordsAsync(string bucket, CancellationToken ct = default);
     /// <summary>One page of bucket records ordered by email hash. <paramref name="after"/> is the <see cref="BucketRecordsPage.Next"/> of the previous page.</summary>
     Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default);
+    /// <summary>Deletes the bucket's records and queued emails. Audit entries are kept.</summary>
     Task<int> DeleteBucketAsync(string bucket);
+    /// <summary>Writes a <see cref="AuditKind.Configuration"/> entry for a bucket change.</summary>
+    Task AddConfigurationAuditAsync(string bucket, string action, string? permission, string? actorId, CancellationToken ct = default);
     Task<int> DeletePermissionAsync(string bucket, string permission);
     Task<int> DeleteRecordAsync(string bucket, string emailHash, string? actorId = null);
     Task<int> UpdateNameAsync(string emailHash, string? encryptedName);
@@ -35,6 +38,12 @@ public interface IConsentRepository
     Task<IReadOnlyList<ConsentRecord>> GetByEmailHashesAsync(IReadOnlyList<string> emailHashes, CancellationToken ct = default);
     Task<IDisposable> BeginTransactionAsync();
     Task CommitTransactionAsync();
+
+    // Suppression
+    /// <summary>Subset of <paramref name="emailHashes"/> with a suppression row.</summary>
+    Task<IReadOnlySet<string>> GetSuppressedAsync(IReadOnlyCollection<string> emailHashes, CancellationToken ct = default);
+    /// <summary>Inserts or deletes the suppression row of each hash. Returns the hashes whose state changed.</summary>
+    Task<IReadOnlyList<string>> SetSuppressedAsync(IReadOnlyCollection<string> emailHashes, bool suppressed, ConsentSource source, string? actorId, CancellationToken ct = default);
 
     // Erasure
     Task DeleteAuditEntriesByEmailHashAsync(string emailHash, string bucket, CancellationToken ct = default);

@@ -20,8 +20,16 @@ async function loadAccount() {
 }
 
 const SSO_LINK_RESULTS = {
-  linked: ["success", "Provider linked", "You can now sign in with this provider."],
-  not_linked: ["error", "Link failed", "This sign-in already belongs to another account, or the account is disabled."],
+  linked: [
+    "success",
+    "Provider linked",
+    "You can now sign in with this provider.",
+  ],
+  not_linked: [
+    "error",
+    "Link failed",
+    "This sign-in already belongs to another account, or the account is disabled.",
+  ],
 };
 
 let _ssoPasswordAction = null;
@@ -47,7 +55,8 @@ async function loadAccountSso() {
     data.linked
       ? html`<button class="btn btn-outline" @click=${() => askSsoPassword(`Unlink ${data.linked} from your account.`, unlinkSso)}>Unlink</button>`
       : html`${data.providers.map(
-          (p) => html`<button class="btn btn-outline" @click=${() => askSsoPassword(`Link ${p.name} to your account. You sign in at ${p.name} next.`, (pw) => linkSso(p.slug, pw))}>Link ${p.name}</button>`,
+          (p) =>
+            html`<button class="btn btn-outline" @click=${() => askSsoPassword(`Link ${p.name} to your account. You sign in at ${p.name} next.`, (pw) => linkSso(p.slug, pw))}>Link ${p.name}</button>`,
         )}`,
   );
 }
@@ -78,10 +87,13 @@ async function confirmSsoPassword() {
 }
 
 async function linkSso(slug, currentPassword) {
-  const result = await apiRequest(`/api/admin/oidc/link/${encodeURIComponent(slug)}`, {
-    method: "POST",
-    body: { currentPassword },
-  });
+  const result = await apiRequest(
+    `/api/admin/oidc/link/${encodeURIComponent(slug)}`,
+    {
+      method: "POST",
+      body: { currentPassword },
+    },
+  );
   if (result.ok) window.location.href = result.data.authorizeUrl;
 }
 

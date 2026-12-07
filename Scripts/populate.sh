@@ -88,15 +88,20 @@ MIN_EMAILS_PER_BUCKET=${MIN_EMAILS:-5}
 MAX_EMAILS_PER_BUCKET=${MAX_EMAILS:-300}
 
 DOMAINS=(
-  "unternehmen.eu"
+  "unternehmen.at"
   "firma.de"
   "societe.fr"
   "azienda.it"
   "empresa.es"
+  "empresa.pt"
   "organisatie.nl"
   "bedrijf.be"
   "korporacja.pl"
+  "spolecnost.cz"
   "foretag.se"
+  "virksomhed.dk"
+  "yritys.fi"
+  "company.ie"
 )
 
 # Permission Universe (10 total)
@@ -140,38 +145,63 @@ BUCKETS=(
 # EXTRA_BUCKETS=n appends n generated buckets, e.g. to test long bucket lists.
 for i in $(seq 1 "${EXTRA_BUCKETS:-0}"); do BUCKETS+=("regional_newsletter_$(printf '%03d' "$i")"); done
 
-# Name pools keyed by TLD
-get_first_names() {
-    case "$1" in
-        de|eu) echo "Hans Anna Lukas Emma Felix Laura Max Lena Thomas Julia" ;;
-        fr)    echo "Jean Marie Pierre Sophie Thomas Emma Nicolas Julie Julien Claire" ;;
-        it)    echo "Marco Giulia Luca Francesca Andrea Chiara Giovanni Elena Alessandro Sofia" ;;
-        es)    echo "Carlos Laura Miguel Ana David Maria Jose Luis Antonio Sara" ;;
-        nl|be) echo "Jan Sophie Lars Emma Thomas Sanne Pieter Anne Stefan Roos" ;;
-        pl)    echo "Piotr Anna Krzysztof Katarzyna Tomasz Magdalena Marek Agnieszka Pawel Joanna" ;;
-        se)    echo "Erik Anna Lars Emma Johan Sara Per Kristina Anders Maria" ;;
-        *)     echo "Alex Jordan Morgan Casey Taylor Riley Cameron Quinn Avery Blake" ;;
-    esac
+# Name pools keyed by top-level domain. Names contain no spaces.
+declare -A FIRST_NAMES=(
+  [de]="Hans Anna Lukas Emma Felix Laura Maximilian Lena Thomas Julia Jonas Hannah Leon Mia Paul Lea Elias Clara Finn Marie Niklas Johanna Tobias Katharina Moritz Charlotte Sebastian Greta Matthias Ida Florian Frieda Stefan Annika Jan Leonie Dominik Paula Henrik Svenja"
+  [at]="Florian Katharina Stefan Magdalena Lukas Theresa Johannes Valentina Matthias Viktoria Andreas Elisabeth Georg Sophia Bernhard Anna Alexander Lisa Christoph Barbara Markus Verena Philipp Hannah Martin Carina Wolfgang Lena David Johanna Gregor Marlene Raphael Leonie Severin Isabella Clemens Selina Ferdinand Rosa"
+  [fr]="Jean Marie Pierre Sophie Thomas Camille Nicolas Julie Julien Claire Antoine Manon Hugo Chloé Louis Léa Mathieu Inès Romain Élodie Baptiste Margaux Guillaume Pauline Théo Océane Maxime Anaïs Adrien Juliette Clément Mathilde Étienne Lucie Arnaud Céline Benoît Amélie Rémi Héloïse"
+  [it]="Marco Giulia Luca Francesca Andrea Chiara Giovanni Elena Alessandro Sofia Matteo Martina Lorenzo Alice Davide Valentina Simone Federica Riccardo Beatrice Stefano Ilaria Paolo Silvia Gabriele Aurora Tommaso Noemi Fabio Camilla Emanuele Elisa Nicola Serena Pietro Arianna Daniele Ludovica Filippo Bianca"
+  [es]="Carlos Lucía Miguel Ana David María Javier Laura Pablo Carmen Alejandro Marta Sergio Paula Daniel Elena Jorge Sara Álvaro Cristina Diego Irene Adrián Nuria Raúl Alba Iván Rocío Rubén Pilar Óscar Inés Mario Beatriz Hugo Claudia Gonzalo Noelia Víctor Ainhoa"
+  [pt]="João Maria Pedro Ana Tiago Beatriz Miguel Inês Rui Catarina Diogo Mariana Gonçalo Rita Bruno Joana André Sofia Ricardo Leonor Nuno Carolina Duarte Margarida Vasco Teresa Filipe Matilde Henrique Raquel Rodrigo Patrícia Sérgio Luísa Afonso Marta Hugo Daniela Simão Cláudia"
+  [nl]="Jan Sophie Lars Emma Thijs Sanne Pieter Anne Bram Roos Daan Lotte Sem Fleur Ruben Eva Jesse Iris Stijn Noor Luuk Lisa Joris Femke Wouter Maaike Koen Esther Niels Merel Gijs Floor Bas Ilse Teun Marloes Joost Annelies Jeroen Hanneke"
+  [be]="Wout Lien Arne Elien Pieter Hanne Jens Ine Stijn Fien Tom Lore Kobe Margot Senne Laure Robbe Silke Lucas Charlotte Maxime Amélie Arnaud Manon Simon Elise Bart Katrien Dries Sofie Brecht Nele Gilles Eline Thibault Jolien Jonas Febe Michiel Annelore"
+  [pl]="Piotr Anna Krzysztof Katarzyna Tomasz Magdalena Marek Agnieszka Paweł Joanna Michał Aleksandra Jakub Natalia Łukasz Zofia Mateusz Weronika Kamil Julia Bartosz Karolina Wojciech Monika Grzegorz Ewa Szymon Dorota Adrian Małgorzata Dawid Justyna Rafał Paulina Kacper Marta Maciej Alicja Damian Beata"
+  [cz]="Jakub Tereza Jan Eliška Tomáš Anna Martin Kateřina Petr Lucie Lukáš Veronika David Barbora Ondřej Klára Michal Adéla Vojtěch Markéta Filip Zuzana Matěj Simona Jiří Hana Pavel Lenka Marek Šárka Josef Monika Radek Petra Vít Michaela Daniel Kristýna Štěpán Alžběta"
+  [se]="Erik Anna Lars Emma Johan Sara Per Kristina Anders Maria Oskar Elsa Axel Ebba Gustav Wilma Viktor Alva Filip Saga Hugo Linnea Isak Maja Ludvig Agnes Emil Freja Albin Klara Nils Tove Henrik Signe Olof Astrid Mattias Ingrid Sven Matilda"
+  [dk]="Mads Freja Rasmus Ida Mikkel Sofie Frederik Emma Kasper Clara Søren Laura Anders Mathilde Christian Karoline Jonas Signe Magnus Line Oliver Astrid Emil Nanna Morten Julie Jesper Mette Thomas Camilla Nikolaj Louise Asger Maja Bjørn Rikke Troels Sanne Esben Josefine"
+  [fi]="Mikko Aino Juha Emilia Antti Helmi Matti Sofia Ville Venla Jussi Aada Pekka Ella Teemu Eveliina Lauri Iida Sami Saara Eero Lotta Tuomas Anni Olli Noora Janne Katja Heikki Kaisa Aleksi Milla Joonas Elina Onni Linnea Väinö Kerttu Eetu Pihla"
+  [ie]="Seán Aoife Conor Niamh Ciarán Saoirse Darragh Siobhán Oisín Róisín Cian Caoimhe Eoin Orla Liam Aisling Pádraig Sinéad Fionn Clodagh Cathal Gráinne Ronan Méabh Declan Ciara Colm Deirdre Donal Éabha Tadhg Nuala Brendan Fiadh Diarmuid Mairéad Rory Síle Fergal Bríd"
+)
+declare -A LAST_NAMES=(
+  [de]="Müller Schmidt Weber Fischer Becker Wagner Meyer Schulz Hoffmann Koch Richter Klein Wolf Schröder Neumann Schwarz Zimmermann Braun Krüger Hofmann Hartmann Lange Schmitt Werner Krause Meier Lehmann Köhler Herrmann König Walter Mayer Huber Kaiser Fuchs Peters Lang Scholz Möller Weiß"
+  [at]="Gruber Huber Bauer Wagner Pichler Steiner Moser Mayer Hofer Leitner Berger Fuchs Eder Fischer Schmid Winkler Weber Schwarz Maier Schneider Reiter Mayr Schmidt Wimmer Egger Brunner Lang Baumgartner Auer Binder Lechner Wolf Wallner Aigner Ebner Koller Lehner Haas Schuster Holzer"
+  [fr]="Dupont Martin Bernard Moreau Simon Laurent Lefebvre Leroy Roux Michel Garnier Faure Rousseau Blanc Guérin Muller Henry Roussel Nicolas Perrin Morin Mathieu Clément Gauthier Dumont Lopez Fontaine Chevalier Robin Masson Sanchez Boyer Denis Lemaire Duval Joly Gautier Roger Roche Rivière"
+  [it]="Rossi Ferrari Esposito Romano Colombo Ricci Marino Greco Bruno Conti Gallo Costa Giordano Mancini Rizzo Lombardi Moretti Barbieri Fontana Santoro Mariani Rinaldi Caruso Ferrara Galli Martini Leone Longo Gentile Martinelli Vitale Lombardo Serra Coppola DeLuca DAngelo Marchetti Parisi Villa Cattaneo"
+  [es]="García Martínez López Sánchez Pérez González Rodríguez Fernández Díaz Torres Ruiz Hernández Jiménez Moreno Muñoz Álvarez Romero Navarro Domínguez Gil Vázquez Serrano Ramos Blanco Molina Morales Ortega Delgado Castro Ortiz Rubio Marín Sanz Iglesias Medina Garrido Cortés Castillo Santos Lozano"
+  [pt]="Silva Santos Ferreira Pereira Oliveira Costa Rodrigues Martins Jesus Sousa Fernandes Gonçalves Gomes Lopes Marques Alves Almeida Ribeiro Pinto Carvalho Teixeira Moreira Correia Mendes Nunes Soares Vieira Monteiro Cardoso Rocha Raposo Neves Coelho Cruz Cunha Pires Ramos Reis Simões Antunes"
+  [nl]="Bakker Janssen Visser Smit Meijer Mulder Dekker Brouwer Dijkstra Vermeulen Hendriks Bos Kok Jacobs Willems Koster Prins Huisman Peeters Kuipers Postma Veenstra Hoekstra Scholten Wolters Vos Kramer Timmermans Groen Gerritsen Bosman Kuiper Verhoeven Molenaar Blom Hermans Schouten Maas Boersma Wijnen"
+  [be]="Peeters Janssens Maes Jacobs Mertens Willems Claes Goossens Wouters DeSmet Dubois Lambert Dupont Martens Vermeulen Pauwels Hermans Aerts Michiels Desmet Coppens Verbeke Lemmens Leroy Cools Segers Smets Renard Hendrickx Lenaerts Baert Claeys Verhaegen Vandenberghe Wuyts Declercq Moens Lauwers Simons Stevens"
+  [pl]="Kowalski Nowak Wiśniewski Wójcik Kowalczyk Kamiński Lewandowski Zieliński Szymański Woźniak Dąbrowski Kozłowski Jankowski Mazur Kwiatkowski Krawczyk Piotrowski Grabowski Nowakowski Pawłowski Michalski Nowicki Adamczyk Dudek Zając Wieczorek Jabłoński Król Majewski Olszewski Jaworski Wróbel Malinowski Pawlak Witkowski Walczak Stępień Górski Rutkowski Michalak"
+  [cz]="Novák Svoboda Novotný Dvořák Černý Procházka Kučera Veselý Horák Němec Marek Pospíšil Hájek Jelínek Král Růžička Beneš Fiala Sedláček Doležal Zeman Kolář Navrátil Čermák Vaněk Urban Blažek Kříž Kovář Bartoš Vlček Polák Musil Kopecký Šimek Konečný Malý Holub Štěpánek Kadlec"
+  [se]="Andersson Johansson Karlsson Nilsson Eriksson Larsson Olsson Persson Svensson Gustafsson Pettersson Jonsson Jansson Hansson Bengtsson Jönsson Lindberg Jakobsson Magnusson Lindström Lindqvist Lindgren Berglund Axelsson Lundberg Bergström Lundgren Mattsson Berg Fredriksson Sandberg Henriksson Forsberg Sjöberg Wallin Engström Eklund Danielsson Lundin Håkansson"
+  [dk]="Nielsen Jensen Hansen Pedersen Andersen Christensen Larsen Sørensen Rasmussen Jørgensen Petersen Madsen Kristensen Olsen Thomsen Christiansen Poulsen Johansen Møller Mortensen Knudsen Jakobsen Mikkelsen Olesen Frederiksen Laursen Henriksen Lund Schmidt Eriksen Holm Kristiansen Clausen Simonsen Svendsen Andreasen Iversen Jeppesen Mogensen Vestergaard"
+  [fi]="Korhonen Virtanen Mäkinen Nieminen Mäkelä Hämäläinen Laine Heikkinen Koskinen Järvinen Lehtonen Lehtinen Saarinen Salminen Heinonen Niemi Heikkilä Kinnunen Salonen Turunen Salo Laitinen Tuominen Rantanen Karjalainen Jokinen Mattila Savolainen Lahtinen Ahonen Leinonen Hiltunen Lindholm Kettunen Väisänen Pitkänen Miettinen Rautio Aaltonen Peltonen"
+  [ie]="Murphy Kelly OSullivan Walsh Smith OBrien Byrne Ryan OConnor ONeill OReilly Doyle McCarthy Gallagher ODoherty Kennedy Lynch Murray Quinn Moore McLoughlin OCarroll Connolly Daly OConnell Wilson Dunne Brennan Burke Collins Campbell Clarke Johnston Hughes OFarrell Fitzgerald Brown Martin Maguire Nolan"
+)
+
+declare -A USED_NAMES=()
+# Fixed names in the submission form examples.
+for fixed in "Jan de Vries" "Sophie Bakker" "Hans Muller" "Anna Schmidt" "Lukas Weber" "Jean Dupont" "Marie Curie"; do USED_NAMES[$fixed]=1; done
+
+# Sets NAME to an unused name from the pool of the domain's country. A busy pool falls back to a double surname.
+pick_name() {
+    local tld="${1##*.}" first last tries=0
+    local -a firsts lasts
+    read -ra firsts <<< "${FIRST_NAMES[$tld]}"
+    read -ra lasts <<< "${LAST_NAMES[$tld]}"
+    while :; do
+        first=${firsts[RANDOM % ${#firsts[@]}]}
+        last=${lasts[RANDOM % ${#lasts[@]}]}
+        (( tries++ >= 50 )) && last+="-${lasts[RANDOM % ${#lasts[@]}]}"
+        NAME="$first $last"
+        [[ -z "${USED_NAMES[$NAME]:-}" ]] && break
+    done
+    USED_NAMES[$NAME]=1
 }
 
-get_last_names() {
-    case "$1" in
-        de|eu) echo "Muller Schmidt Weber Fischer Becker Wagner Meyer Schulz Hoffmann Koch" ;;
-        fr)    echo "Dupont Martin Bernard Moreau Simon Laurent Lefebvre Leroy Roux Michel" ;;
-        it)    echo "Rossi Ferrari Esposito Romano Colombo Ricci Marino Greco Bruno Conti" ;;
-        es)    echo "Garcia Martinez Lopez Sanchez Perez Gonzalez Rodriguez Fernandez Diaz Torres" ;;
-        nl|be) echo "Vries Bakker Janssen Visser Smit Meijer Boer Mulder Peters Dekker" ;;
-        pl)    echo "Kowalski Nowak Wisniewski Wojcik Kowalczyk Kaminski Lewandowski Zielinski Szymanski Wozniak" ;;
-        se)    echo "Andersson Johansson Karlsson Nilsson Eriksson Larsson Olsson Persson Svensson Gustafsson" ;;
-        *)     echo "Smith Johnson Williams Brown Jones Garcia Miller Davis Wilson Moore" ;;
-    esac
-}
-
-generate_name() {
-    local tld="${1##*.}"
-    read -ra firsts <<< "$(get_first_names "$tld")"
-    read -ra lasts  <<< "$(get_last_names  "$tld")"
-    echo "${firsts[$RANDOM % ${#firsts[@]}]} ${lasts[$RANDOM % ${#lasts[@]}]}"
+# ASCII mailbox from a name, e.g. "Łukasz Wójcik" becomes "lukasz.wojcik".
+mailbox_of() {
+    iconv -f UTF-8 -t ASCII//TRANSLIT <<< "${1,,}" | tr ' ' '.' | tr -cd 'a-z.-'
 }
 
 # Functions
@@ -214,9 +244,9 @@ SHARED_EMAILS=()
 SHARED_NAMES=()
 for (( n=0; n<SHARED_COUNT; n++ )); do
     DOMAIN=${DOMAINS[$RANDOM % ${#DOMAINS[@]}]}
-    NAME=$(generate_name "$DOMAIN")
+    pick_name "$DOMAIN"
     SHARED_NAMES+=("$NAME")
-    SHARED_EMAILS+=("$(tr ' ' '.' <<< "${NAME,,}")$(( n + 10 ))@${DOMAIN}")
+    SHARED_EMAILS+=("$(mailbox_of "$NAME")$(( n + 10 ))@${DOMAIN}")
 done
 
 # Processing
@@ -245,7 +275,7 @@ for BUCKET_NAME in "${BUCKETS[@]}"; do
             USER_ID=$(LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom | head -c 8)
             DOMAIN=${DOMAINS[$RANDOM % ${#DOMAINS[@]}]}
             EMAIL="${USER_ID}@${DOMAIN}"
-            NAME=$(generate_name "$DOMAIN")
+            pick_name "$DOMAIN"
         fi
 
         PERMISSIONS_JSON=$(generate_email_permissions "${BUCKET_PERMISSIONS[@]}")
@@ -372,8 +402,8 @@ fi
 # Subscribe 3 emails to newsletter_de
 if [[ -n "$DE_FORM_ID" ]]; then
     echo "Subscribing 3 emails to newsletter_de..."
-    declare -A DE_NAMES=(["hans.mueller@firma.de"]="Hans Muller" ["anna.schmidt@firma.de"]="Anna Schmidt" ["lukas.weber@unternehmen.eu"]="Lukas Weber")
-    for email in "hans.mueller@firma.de" "anna.schmidt@firma.de" "lukas.weber@unternehmen.eu"; do
+    declare -A DE_NAMES=(["hans.mueller@firma.de"]="Hans Muller" ["anna.schmidt@firma.de"]="Anna Schmidt" ["lukas.weber@unternehmen.at"]="Lukas Weber")
+    for email in "hans.mueller@firma.de" "anna.schmidt@firma.de" "lukas.weber@unternehmen.at"; do
         curl -s -o /dev/null -w "  %{http_code} $email\n" -X POST "$SUBSCRIBE_BASE/$DE_FORM_ID/subscribe" \
             -H "Content-Type: application/json" \
             -H "Origin: http://localhost:8070" \
@@ -670,6 +700,27 @@ for bucket, offered, answered, blocker in results:
     print(f"  [{bucket}] " + (f"survey inactive ({blocker})" if blocker else f"{answered}/{offered} surveys answered"))
 EOF
 fi
+
+echo "Suppressing and one-click unsubscribing..."
+# The first shared identity checks as opted out in every bucket: Subscribers shows the Suppressed badge.
+curl -s -o /dev/null -w "  suppressions %{http_code}\n" -X POST "http://localhost:5000/api/suppressions" \
+    -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+    -d "{\"items\": [{\"email\": \"${SHARED_EMAILS[0]}\", \"suppressed\": true}, {\"email\": \"complaint@melosso.example\", \"suppressed\": true}], \"notify\": false}"
+# A one-click opt-out adds a One-click entry to Audit.
+ONE_CLICK_TOKEN=$(curl -s -X POST "$API_URL" -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+    -d "[{\"bucket\": \"${BUCKETS[0]}\", \"email\": \"one-click@melosso.example\", \"permissions\": {\"${PERMISSION_KEYS[0]}\": true}, \"skipConfirmationEmail\": true}]" \
+    | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["tokens"][0]["token"])')
+curl -s -o /dev/null -w "  one-click %{http_code}\n" -X POST "http://localhost:5000/u/$ONE_CLICK_TOKEN/one-click" \
+    -d "List-Unsubscribe=One-Click"
+
+echo "Archiving and deleting a bucket..."
+# Each bucket change adds a Configuration entry to Audit. The deleted bucket keeps its consent history there.
+for bucket in archived_campaign_2025 deleted_test_bucket; do
+    curl -s -o /dev/null -X POST "$API_URL" -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+        -d "[{\"bucket\": \"$bucket\", \"email\": \"retired@melosso.example\", \"permissions\": {\"newsletter\": false}, \"skipConfirmationEmail\": true}]"
+done
+admin_call POST /buckets/archived_campaign_2025/archive > /dev/null && echo "  archived archived_campaign_2025"
+admin_call DELETE /buckets/deleted_test_bucket > /dev/null && echo "  deleted deleted_test_bucket"
 
 echo "--------------------------------------"
 echo "Operation complete."

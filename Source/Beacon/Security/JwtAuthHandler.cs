@@ -151,6 +151,8 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
                 claims.Add(new Claim(AdminKeyClaim, "true"));
             if (isKeyLogin)
                 claims.Add(new Claim(KeyLoginClaim, "true"));
+            if (payload.TryGetProperty("rem", out var remElement) && remElement.ValueKind == JsonValueKind.True)
+                claims.Add(new Claim(RememberClaim, "true"));
             var identity = new ClaimsIdentity(claims, Scheme.Name);
             var principal = new ClaimsPrincipal(identity);
             var ticket = new AuthenticationTicket(principal, Scheme.Name);
@@ -229,17 +231,23 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
     /// <summary>Unix time of the sign-in that started the session; refresh keeps it unchanged.</summary>
     public const string AuthTimeClaim = "beacon:auth_time";
 
+    public const string RememberClaim = "beacon:remember";
+
     /// <summary>Absolute session lifetime from sign-in; refresh never extends a session past it.</summary>
     public static readonly TimeSpan MaxSessionLifetime = TimeSpan.FromHours(8);
 
+    public static readonly TimeSpan RememberedSessionLifetime = TimeSpan.FromDays(30);
+
+    public static TimeSpan SessionSlide(bool remember) => remember ? TimeSpan.FromDays(1) : TimeSpan.FromHours(1);
+
     /// <summary>Expiry for a refreshed session, or null when the session has reached <see cref="MaxSessionLifetime"/>.</summary>
-    public static DateTimeOffset? RefreshedExpiry(DateTimeOffset authTime, DateTimeOffset now, TimeSpan slide)
+    public static DateTimeOffset? RefreshedExpiry(DateTimeOffset authTime, DateTimeOffset now, TimeSpan slide, bool remember = false)
     {
-        var cap = authTime + MaxSessionLifetime;
+        var cap = authTime + (remember ? RememberedSessionLifetime : MaxSessionLifetime);
         return now >= cap ? null : (now + slide < cap ? now + slide : cap);
     }
 
-    public static string CreateToken(byte[] signingKey, string subject, DateTimeOffset expiresAt, string role = "admin", bool adminKey = false, DateTimeOffset? authTime = null, bool keyLogin = false)
+    public static string CreateToken(byte[] signingKey, string subject, DateTimeOffset expiresAt, string role = "admin", bool adminKey = false, DateTimeOffset? authTime = null, bool keyLogin = false, bool remember = false)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var header = Base64Url.EncodeToString("""{"alg":"HS256","typ":"JWT"}"""u8);
@@ -251,6 +259,7 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
             role,
             akey = adminKey,
             kl = keyLogin || adminKey,
+            rem = remember,
             iat = now,
             auth_time = authTime?.ToUnixTimeSeconds() ?? now,
             exp = expiresAt.ToUnixTimeSeconds(),

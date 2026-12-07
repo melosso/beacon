@@ -55,7 +55,7 @@ function renderBrandIdentities() {
 let _editingIdentityId = null;
 
 const BEACON_AVATAR = html`<div class="brand-avatar identity-avatar" aria-hidden="true">
-  <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-avatar-bg">
+  <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" class="brand-avatar-bg" aria-hidden="true">
     <g clip-path="url(#beacon-avatar-clip)">
       <rect width="20" height="20" fill="#000" rx="5.5"/>
       <rect width="20" height="20" fill="url(#beacon-avatar-gradient)" fill-opacity="0.2" rx="5.5"/>
@@ -67,7 +67,7 @@ const BEACON_AVATAR = html`<div class="brand-avatar identity-avatar" aria-hidden
     </g>
     <rect width="19" height="19" x="0.5" y="0.5" stroke="#FDFDFD" stroke-opacity="0.1" rx="5"/>
   </svg>
-  <svg class="brand-avatar-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FDFDFD" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <svg class="brand-avatar-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FDFDFD" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
   </svg>
 </div>`;

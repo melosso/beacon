@@ -336,7 +336,11 @@ function validateEmailConfig(provider, fields) {
   }
   if (provider === "smtp") {
     if (!fields.emailSmtpHost?.trim()) return "SMTP host is required.";
-    if (!Number.isInteger(fields.emailSmtpPort) || fields.emailSmtpPort < 1 || fields.emailSmtpPort > 65535)
+    if (
+      !Number.isInteger(fields.emailSmtpPort) ||
+      fields.emailSmtpPort < 1 ||
+      fields.emailSmtpPort > 65535
+    )
       return "Enter an SMTP port from 1 to 65535.";
     if (!fields.emailSmtpUsername?.trim()) return "SMTP username is required.";
     if (!fields.emailSmtpPassword?.trim()) return "SMTP password is required.";
@@ -435,6 +439,7 @@ function toggleReveal(inputId, btn) {
   const isHidden = input.type === "password";
   input.type = isHidden ? "text" : "password";
   btn.classList.toggle("active", isHidden);
+  btn.setAttribute("aria-pressed", String(isHidden));
 }
 
 function openObjectStorageModal() {
@@ -578,32 +583,21 @@ function updateSidebarUser() {
 function setupUserAuthNav(role) {
   const mode = typeof USER_AUTH_METHOD !== "undefined" ? USER_AUTH_METHOD : "";
   const isAdmin = !mode || role === "admin";
-  document.documentElement.toggleAttribute("data-admin", isAdmin);
-  const settingsNavAccount = document.getElementById("settingsNavAccount");
-  const settingsNavDivider = document.getElementById("settingsNavDivider");
-  const settingsNavUsers = document.getElementById("settingsNavUsers");
-  if (settingsNavAccount) settingsNavAccount.hidden = false;
-  if (isAdmin && settingsNavDivider) settingsNavDivider.hidden = false;
-  if (isAdmin && settingsNavUsers) settingsNavUsers.hidden = false;
-  const settingsNavApiKeys = document.getElementById("settingsNavApiKeys");
-  if (isAdmin && settingsNavApiKeys) settingsNavApiKeys.hidden = false;
-  const authNotice = document.getElementById("users-auth-disabled-notice");
-  if (authNotice) authNotice.hidden = mode;
-  const navWorkflow = document.getElementById("navWorkflow");
-  if (navWorkflow) navWorkflow.hidden = !isAdmin;
-  if (!isAdmin) {
-    for (const id of [
-      "settingsNavGeneral",
-      "settingsNavModules",
-      "settingsNavDataPolicies",
-      "settingsNavIntegration",
-      "settingsNavSystem",
-      "settingsNavSystemDivider",
-      "settingsNavConnectors",
-      "settingsNavPersonalisation",
-    ]) {
-      const el = document.getElementById(id);
-      if (el) el.hidden = true;
+  // Admin-only controls stay visible for other roles: disabled, with the reason as tooltip.
+  for (const el of document.querySelectorAll("[data-admin-only]")) {
+    el.dataset.adminTooltip ??= el.dataset.tooltip ?? "";
+    if (isAdmin) {
+      el.removeAttribute("aria-disabled");
+      if (el.dataset.adminTooltip) el.dataset.tooltip = el.dataset.adminTooltip;
+      else delete el.dataset.tooltip;
+    } else {
+      el.setAttribute("aria-disabled", "true");
+      el.dataset.tooltip = el.dataset.adminTooltip
+        ? `${el.dataset.adminTooltip}. Admins only.`
+        : "Admins only";
     }
   }
+  document.getElementById("settingsNavAccount").hidden = false;
+  const authNotice = document.getElementById("users-auth-disabled-notice");
+  if (authNotice) authNotice.hidden = mode;
 }

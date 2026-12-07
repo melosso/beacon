@@ -33,6 +33,32 @@ Open the bucket and select **Options** to adjust how the bucket behaves.
 | **Brand identity** | Show your logo, colours and copy on the opt-out page and in emails. See [Brand identities](/guide/brand-identities). |
 | **Archive bucket** | Freeze a bucket you no longer use. Archived buckets accept no consent changes, and their preference links show an archived page. |
 
+## Import subscribers
+
+Moving from another tool? Import its subscribers and opt-outs from a CSV file.
+
+1. Open **Subscribers** and select **Import subscribers** (the upload icon).
+2. Pick the bucket. For a global opt-out list, turn on **Suppression list** instead.
+3. Choose the CSV file and select **Import**.
+
+```csv
+email,name,newsletter,offers
+jane@example.com,Jane Doe,opted_in,opted_out
+john@example.com,,opted_out,opted_out
+```
+
+- The first row names the columns. `email` is required. `name` is optional. Every other column is a permission.
+- Permission values: `opted_in` or `opted_out`. `true`/`false`, `yes`/`no` and `1`/`0` also work. An empty cell leaves the permission unchanged.
+- A suppression list import reads only the `email` column.
+- Beacon saves the file in parts of 1000 consents. If a row fails, the status names the row, and the rows before it are saved. Fix the file and import it again: saved rows do not change twice.
+- **Send webhooks** is off by default. Leave it off when you import from the tool your webhooks update.
+
+## Track bucket changes
+
+Every bucket change appears in **Audit** as a configuration change: archived, unarchived, deleted, and permissions added or removed. Each entry shows the admin who made the change. Filter on **Configuration changes** to list them, or use `GET /api/admin/audit?type=Configuration`.
+
+Deleting a bucket removes its records. Its consent history stays in the audit log, so you keep proof of every opt-out.
+
 ## What's next?
 
 - [Ask for opt-out reasons](/guide/surveys)

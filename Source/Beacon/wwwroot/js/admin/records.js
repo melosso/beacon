@@ -69,7 +69,8 @@ function openBucketExportModal() {
 
   document.getElementById("exportIncludeTracking").checked = false;
   document.getElementById("exportIncludeUtm").checked = false;
-  document.getElementById("exportUtmRow").hidden = !appSettings.enableUtmTracking;
+  document.getElementById("exportUtmRow").hidden =
+    !appSettings.enableUtmTracking;
   document.getElementById("exportExpiryDays").value = "30";
   document.getElementById("exportUtmCampaign").value = "";
   document.getElementById("exportUtmSource").value = "";
@@ -150,7 +151,11 @@ async function downloadExport(endpoint, body, fallbackName) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      notify("error", "Export failed", err.errors?.[0]?.message || err.error || `HTTP ${res.status}`);
+      notify(
+        "error",
+        "Export failed",
+        err.errors?.[0]?.message || err.error || `HTTP ${res.status}`,
+      );
       return false;
     }
     const filename =
@@ -165,7 +170,11 @@ async function downloadExport(endpoint, body, fallbackName) {
     setTimeout(() => URL.revokeObjectURL(url), 0);
     const total = res.headers.get("X-Total-Count");
     if (total !== null)
-      notify("success", "Export ready", `${formatNumber(Number(total))} row(s) exported.`);
+      notify(
+        "success",
+        "Export ready",
+        `${formatNumber(Number(total))} row(s) exported.`,
+      );
     return true;
   } catch {
     notify(
@@ -298,6 +307,30 @@ async function loadOverview(refresh = false) {
 }
 
 // Share of a bucket's consent records (one per email and permission) that are opted in
+function permissionSummary(record) {
+  const total = currentBucketPermissions.length;
+  const optedIn = currentBucketPermissions.filter(
+    (p) => record.permissions[p] !== false,
+  ).length;
+  const pending = record.pendingPermissions?.length ?? 0;
+  return html`<td>
+    <button
+      type="button"
+      class="link-btn"
+      ?disabled=${currentBucketArchived}
+      @click=${() => openEditPermissions(record)}
+    >
+      ${formatNumber(optedIn)} of ${formatNumber(total)} opted in</button
+    >${
+      pending
+        ? html` <span class="status-chip pending"
+            >${formatNumber(pending)} pending</span
+          >`
+        : nothing
+    }
+  </td>`;
+}
+
 function optInRate(b) {
   return b.totalConsents ? b.optedInConsents / b.totalConsents : -1;
 }
@@ -305,7 +338,7 @@ function optInRate(b) {
 function renderOverview() {
   paint(
     document.getElementById("overviewHead"),
-    html`<th>
+    html`<th class="col-email">
         ${searchColumn({
           label: "Bucket",
           sortActive: overviewSortBy === "name",
@@ -325,10 +358,10 @@ function renderOverview() {
           onClear: () => searchOverview(""),
         })}
       </th>
-      ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"))}
-      ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"))}
+      ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"), "col-count")}
+      ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"), "col-count")}
       <th>Permissions</th>
-      <th class="col-actions"></th>`,
+      <th class="col-actions col-actions--wide"></th>`,
   );
 
   const body = document.getElementById("overviewBody");
@@ -379,11 +412,7 @@ function renderOverview() {
           }<span class="cell-sub">${b.name}</span>
         </td>
         <td>
-          ${
-            b.totalRecords != null
-              ? formatNumber(b.totalRecords)
-              : "N/A"
-          }
+          ${b.totalRecords != null ? formatNumber(b.totalRecords) : "N/A"}
         </td>
         <td
           data-tooltip=${
@@ -535,6 +564,9 @@ function renderOverview() {
 }
 
 let currentBucketPermissions = [];
+const PERMISSION_GRID_MAX = 8;
+const permissionGrid = () =>
+  currentBucketPermissions.length <= PERMISSION_GRID_MAX;
 
 async function copyBucketName() {
   if (!currentBucket) return;
@@ -557,7 +589,8 @@ async function loadBucketFeatureBadges(bucket) {
   if (currentBucket !== bucket) return;
   if (wh.ok) webhookBuckets = new Set(wh.data || []);
   webhookBadge.hidden = !webhookBuckets.has(bucket);
-  surveyBadge.hidden = !opts.ok || !opts.data || opts.data.surveyBlocker != null;
+  surveyBadge.hidden =
+    !opts.ok || !opts.data || opts.data.surveyBlocker != null;
 }
 
 // BUCKET RECORDS
@@ -616,7 +649,7 @@ async function loadBucket(bucket = currentBucket) {
             @change=${(e) => toggleBucketSelectAll(e.target.checked)}
         /></label>
       </th>
-      <th>
+      <th class="col-email">
         ${searchColumn({
           label: "Email",
           sortActive: sortBy === "email",
@@ -637,21 +670,43 @@ async function loadBucket(bucket = currentBucket) {
           onClear: clearSearch,
         })}
       </th>
-      ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"))}
-      ${currentBucketPermissions.map(
-        (p) =>
-          html`<th>
-            <span
-              class="select-none cursor-pointer"
-              @click=${() => copyTextNow(p)} data-tooltip=${p}>${formatPermission(p)}</span
-            >
-          </th>`,
-      )}
-      ${sortHeader("Last changed", sortBy === "lastchanged", sortDir, () =>
-        toggleSort("lastchanged"),
+      ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"), "col-name")}
+      ${
+        permissionGrid()
+          ? currentBucketPermissions.map(
+              (p) =>
+                html`<th class="col-perm">
+                  <span
+                    class="perm-head select-none cursor-pointer"
+                    @click=${() => copyTextNow(p)}
+                    data-tooltip=${`${formatPermission(p)} (${p})`}
+                    >${formatPermission(p)}</span
+                  >
+                </th>`,
+            )
+          : html`<th class="col-perm-summary">
+              Permissions
+              <span class="cell-sub-inline"
+                >${formatNumber(currentBucketPermissions.length)}</span
+              >
+            </th>`
+      }
+      ${sortHeader(
+        "Last changed",
+        sortBy === "lastchanged",
+        sortDir,
+        () => toggleSort("lastchanged"),
+        "col-date",
       )}
       <th class="col-actions"></th>`,
   );
+
+  thead
+    .closest("table")
+    .style.setProperty(
+      "--perm-cols",
+      permissionGrid() ? currentBucketPermissions.length : 2,
+    );
 
   let url = `/api/admin/buckets/${encodeURIComponent(bucket)}/records?page=${currentPage}&pageSize=${pageSize}&sortBy=${sortBy}&sortDir=${sortDir}`;
   if (searchQuery) {
@@ -670,7 +725,7 @@ async function loadBucket(bucket = currentBucket) {
     paint(
       body,
       html`<tr>
-        <td class="table-empty" colspan=${currentBucketPermissions.length + 5}
+        <td class="table-empty" colspan=${(permissionGrid() ? currentBucketPermissions.length : 1) + 5}
         >
           ${noResultsMsg}
         </td>
@@ -685,6 +740,7 @@ async function loadBucket(bucket = currentBucket) {
           name: r.name,
           emailHash: r.emailHash,
           permissions: r.permissions || {},
+          pendingPermissions: r.pendingPermissions || [],
           customFields: r.customFields || {},
         };
         return html` <tr>
@@ -699,12 +755,13 @@ async function loadBucket(bucket = currentBucket) {
                   toggleBucketSelect(r.emailHash, e.target.checked)}
             /></label>
           </td>
-          <td>
+          <td class="col-email">
             ${
               r.email
                 ? html`<button
                     type="button"
                     class="link-btn email-text"
+                    data-tooltip=${r.email}
                     @click=${() => openSubscriber(r.emailHash)}
                   >
                     ${r.email}
@@ -719,17 +776,22 @@ async function loadBucket(bucket = currentBucket) {
           <td>
             ${
               r.name
-                ? html`<span class="name-text">${r.name}</span>`
+                ? html`<span class="name-text" data-tooltip=${r.name}>${r.name}</span>`
                 : html`<span class="muted">—</span>`
             }
           </td>
-          ${currentBucketPermissions.map((p) => {
-            return html`<td>
-              ${consentChip(r.permissions?.[p], r.pendingPermissions?.includes(p))}
-            </td>`;
-          })}
-          <td>${formatDate(r.lastChanged)}</td>
-          <td>
+          ${
+            permissionGrid()
+              ? currentBucketPermissions.map(
+                  (p) =>
+                    html`<td>
+                      ${consentChip(r.permissions?.[p], r.pendingPermissions?.includes(p))}
+                    </td>`,
+                )
+              : permissionSummary(record)
+          }
+          <td class="cell-date">${formatDate(r.lastChanged)}</td>
+          <td class="col-actions">
             <div
               class="row-actions${currentBucketArchived ? " is-disabled" : ""}"
             >
@@ -737,9 +799,11 @@ async function loadBucket(bucket = currentBucket) {
                   class="btn-icon btn-icon--sm"
                   aria-label="Actions"
                   ?disabled=${currentBucketArchived}
-                  @click=${(e) => toggleRowMenu(e, idx)} data-tooltip=${currentBucketArchived
+                  @click=${(e) => toggleRowMenu(e, idx)} data-tooltip=${
+                    currentBucketArchived
                       ? "Actions disabled (archived)"
-                      : "Actions"}>${KEBAB_ICON}</button>
+                      : "Actions"
+                  }>${KEBAB_ICON}</button>
               <div class="dropdown-menu" id="rowMenu-${idx}">
                 <button
                   class="dropdown-item"
@@ -885,7 +949,9 @@ document.addEventListener("click", (e) => {
 });
 
 // BUCKET FIELD (token sheet)
-attachBucketPicker(document.getElementById("tokenBucket"), { onSelect: selectBucket });
+attachBucketPicker(document.getElementById("tokenBucket"), {
+  onSelect: selectBucket,
+});
 
 async function selectBucket(name) {
   document.getElementById("tokenBucket").value = name;
@@ -938,7 +1004,8 @@ document.addEventListener("click", function (e) {
   const wrapper = e.target.closest(".autocomplete-wrapper");
   for (const field of Object.values(CRON_FIELDS)) {
     const dropdown = document.getElementById(field.dropdown);
-    if (dropdown && !wrapper?.contains(dropdown)) dropdown.classList.remove("open");
+    if (dropdown && !wrapper?.contains(dropdown))
+      dropdown.classList.remove("open");
   }
 });
 

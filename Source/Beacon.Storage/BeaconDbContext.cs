@@ -29,6 +29,7 @@ public class BeaconDbContext : DbContext
     public DbSet<ConsentAuditEntry> ConsentAuditEntries => Set<ConsentAuditEntry>();
     public DbSet<BrandIdentity> BrandIdentities => Set<BrandIdentity>();
     public DbSet<BucketIdentity> BucketIdentities => Set<BucketIdentity>();
+    public DbSet<Suppression> Suppressions => Set<Suppression>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -115,6 +116,13 @@ public class BeaconDbContext : DbContext
             entity.Property(e => e.Bucket).HasMaxLength(100).IsRequired();
             entity.Property(e => e.WebhookId).HasMaxLength(64).IsRequired();
             entity.HasIndex(e => e.CreatedAt);
+        });
+
+        modelBuilder.Entity<Suppression>(entity =>
+        {
+            entity.HasKey(e => e.EmailHash);
+            entity.Property(e => e.EmailHash).HasMaxLength(64);
+            entity.Property(e => e.ActorId).HasMaxLength(100);
         });
 
         modelBuilder.Entity<ArchivedBucket>(entity =>
@@ -261,6 +269,7 @@ public class BeaconDbContext : DbContext
             entity.Property(e => e.Permission).HasMaxLength(100).IsRequired();
             entity.Property(e => e.ActorId).HasMaxLength(100);
             entity.Property(e => e.IssuedBy).HasMaxLength(100);
+            entity.Property(e => e.Action).HasMaxLength(40);
             entity.HasIndex(e => e.EmailHash);
             entity.HasIndex(e => e.ChangedAt);
             entity.HasIndex(e => new { e.Bucket, e.ChangedAt });

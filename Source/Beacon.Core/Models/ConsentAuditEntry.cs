@@ -4,7 +4,8 @@ namespace Beacon.Core.Models;
 public enum AuditKind
 {
     ConsentChange = 0,
-    Feedback = 1
+    Feedback = 1,
+    Configuration = 2
 }
 
 public sealed class ConsentAuditEntry
@@ -23,4 +24,6 @@ public sealed class ConsentAuditEntry
     public string? IssuedBy { get; set; }
     public DateTime ChangedAt { get; set; }
     public string? CustomFields { get; set; }
+    /// <summary>Bucket event type (<see cref="BucketEventType"/>) of a <see cref="AuditKind.Configuration"/> entry.</summary>
+    public string? Action { get; set; }
 }

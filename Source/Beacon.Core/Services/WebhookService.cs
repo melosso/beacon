@@ -17,17 +17,20 @@ public sealed class WebhookService : IWebhookService
     private readonly Encryptor _encryptor;
     private readonly WebhookDeliveryQueue _deliveryQueue;
     private readonly ISystemConfigurationService? _config;
+    private readonly IConsentRepository? _consents;
 
     public WebhookService(
         IWebhookRepository repository,
         Encryptor encryptor,
         WebhookDeliveryQueue deliveryQueue,
-        ISystemConfigurationService? config = null)
+        ISystemConfigurationService? config = null,
+        IConsentRepository? consents = null)
     {
         _repository = repository;
         _encryptor = encryptor;
         _deliveryQueue = deliveryQueue;
         _config = config;
+        _consents = consents;
     }
 
     public async Task<WebhookConfig?> GetWebhookConfigAsync(string bucket) =>
@@ -150,6 +153,9 @@ public sealed class WebhookService : IWebhookService
         var config = await _repository.GetByBucketAsync(bucket);
         if (config is { IsEnabled: true })
         {
+            // Payloads report the effective status: a suppressed email reads as opted out in every bucket.
+            if (_consents is not null && (await _consents.GetSuppressedAsync([data.EmailHash])).Count > 0)
+                data.Permissions = data.Permissions.ConvertAll(p => new PermissionState { Permission = p.Permission, Status = ConsentStatus.OptedOut });
             await EnqueueAsync(config, bucket, SubstituteVariables(config.BodyTemplate, data));
         }
     }

@@ -70,7 +70,7 @@ Want consent changes in your own system? Use webhooks. Collecting signups on you
 - [Submission forms](/guide/submission-forms)
   Collect signups from your website.
 - [OpenAPI reference](#requests-and-responses)
-  Every endpoint and schema, on the admin port.
+  Every endpoint and schema, on the API port.
 :::
 
 ## Requests and responses
@@ -81,7 +81,7 @@ All endpoints accept and return JSON, with the same authentication.
 |---|---|
 | Authentication | `Authorization: Bearer <api-key>` or `X-Api-Key: <api-key>` |
 | Compatibility | Within a major version, the API only grows: new fields and endpoints, no breaking changes |
-| Reference | OpenAPI reference on the admin port (`ADMIN_PORT`) |
+| Reference | `/openapi` (reference) and `/openapi/v1.json` (document) on the API port (`API_PORT`). No API key required |
 
 Every JSON response starts with `success`. Error responses contain `errors`. Each error has a stable `code` and a `message`. Batch errors include the `index` of the failing item. Server errors include a `traceId` from the server log.
 
@@ -125,6 +125,7 @@ Each API key has its own permissions (admin panel, API keys). A request without 
 | `POST /api/consent/check/batch` | Returns the status of several email and permission pairs | `consent:read` |
 | `POST /api/consent/override` | Sets the status of one permission | `consent:write` |
 | `POST /api/consent/override/batch` | Sets several permissions. Returns `updatedConsents` | `consent:write` |
+| `POST /api/suppressions` | Suppresses or lifts emails in every bucket. Returns `changed` | `consent:write` |
 | `GET /api/buckets` | Returns buckets with permissions and counts | `buckets:read` |
 | `GET /api/bucket/{bucket}/records` | Returns the records of a bucket | `consent:export` |
 
@@ -145,6 +146,29 @@ Each API key has its own permissions (admin panel, API keys). A request without 
 
 Double opt-in on for the bucket? Beacon sends a confirmation email and `doubleOptIn` is `true`. Opted-in permissions return `opted_out` until the recipient confirms.
 
+Each token in the response includes ready-to-use values for your mail:
+
+| Field | Use |
+|---|---|
+| `url` | Preference page link for the mail footer |
+| `listUnsubscribe` | Value of the `List-Unsubscribe` header |
+| `listUnsubscribePost` | Value of the `List-Unsubscribe-Post` header: `List-Unsubscribe=One-Click` |
+
+### One-click unsubscribe
+
+Gmail and Yahoo require one-click unsubscribe (RFC 8058) for bulk mail. Add both headers to every mail and sign them with DKIM:
+
+```text
+List-Unsubscribe: <https://beacon.example.com/u/{token}/one-click>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
+```
+
+- The mailbox provider sends `POST /u/{token}/one-click` with the body `List-Unsubscribe=One-Click`. Beacon opts out every permission in the link and returns 200.
+- The request needs no cookie or API key. The signed token proves which email and bucket it covers.
+- Expired links still work. A single-use link stays usable for the preference page.
+- `GET /u/{token}/one-click` redirects to the preference page and changes nothing. Link scanners cannot unsubscribe anyone.
+- The audit log shows the source `One-click`.
+
 ### Override consent
 
 Set a status directly with an override request, `opted_in` or `opted_out`:
@@ -155,6 +179,25 @@ curl -X POST http://localhost:5000/api/consent/override \
   -H "Content-Type: application/json" \
   -d '{ "bucket": "newsletter", "email": "user@example.com", "permission": "offers", "status": "opted_in" }'
 ```
+
+### Suppress everywhere
+
+A suppression opts an email out of every bucket, including buckets you create later. Use it for a global unsubscribe, a complaint or a bounce list.
+
+```bash
+curl -X POST http://localhost:5000/api/suppressions \
+  -H "Authorization: Bearer your-api-key" \
+  -H "Content-Type: application/json" \
+  -d '{ "items": [{ "email": "user@example.com", "suppressed": true }] }'
+```
+
+- `suppressed` is required: `true` suppresses, `false` lifts. Up to 1000 items per request, all saved together or not at all.
+- Consent checks return `opted_out` for a suppressed email. Stored consents are kept and return again when you lift the suppression.
+- Only this endpoint and the admin panel lift a suppression. An override to `opted_in` and a confirmed double opt-in do not.
+- Deleting a subscriber, or the last record of an email, in the admin panel suppresses the email hash. Deleted subscribers check as opted out.
+- Webhooks for a suppressed email report every permission as `OptedOut`.
+
+Both `override/batch` and `suppressions` accept `"notify": false` next to `items`. Beacon then sends no consent webhooks for the request. Use it to import from the system your webhooks update.
 
 ### Buckets and records
 

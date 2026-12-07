@@ -129,7 +129,8 @@ async function showOptionsModal(pushState = true) {
       document.getElementById("webhookSecretKept").hidden = false;
       document.getElementById("webhookEnabledRow").hidden = false;
       document.getElementById("webhookEnabled").checked = config.isEnabled;
-      document.getElementById("webhookBucketEvents").checked = !!config.bucketEvents;
+      document.getElementById("webhookBucketEvents").checked =
+        !!config.bucketEvents;
       document.getElementById("webhookAdvanced").open =
         document.getElementById("webhookMethod").value !== "POST" ||
         Object.keys(webhookHeaders).length > 0 ||
@@ -234,8 +235,12 @@ async function loadBucketOptions() {
   if (toggle) toggle.checked = result.data.doubleOptIn ?? true;
   const utmEl = document.getElementById("bucketUtmCampaign");
   if (utmEl) utmEl.value = result.data.utmCampaign ?? "";
-  renderBucketSurvey(result.data.surveyReasons ?? [], result.data.surveyBlocker);
-  const { surveyOffered: offered = 0, surveyAnswered: answered = 0 } = result.data;
+  renderBucketSurvey(
+    result.data.surveyReasons ?? [],
+    result.data.surveyBlocker,
+  );
+  const { surveyOffered: offered = 0, surveyAnswered: answered = 0 } =
+    result.data;
   document.getElementById("bucketSurveyRate").textContent = offered
     ? `${answered} of ${offered} shown surveys answered (${Math.round((answered / offered) * 100)}%).`
     : "No surveys shown yet.";
@@ -244,7 +249,8 @@ async function loadBucketOptions() {
 let bucketSurveyReasons = [];
 
 const surveyBlockerText = {
-  module_off: "Survey is off. Enable unsubscribe surveys under Settings, Modules.",
+  module_off:
+    "Survey is off. Enable unsubscribe surveys under Settings, Modules.",
   archived: "Survey is off. Archived buckets do not show it.",
   too_few_reasons: "Survey is off. Add at least two reasons to show it.",
 };
@@ -275,14 +281,19 @@ function renderBucketSurvey(reasons, blocker) {
 
 async function saveBucketSurveyReasons(surveyReasons) {
   const bucket = currentBucket;
-  const result = await apiRequest(`/api/admin/buckets/${encodeURIComponent(bucket)}/options`, {
-    method: "PUT",
-    body: {
-      doubleOptIn: document.getElementById("bucketDoubleOptIn")?.checked ?? true,
-      utmCampaign: document.getElementById("bucketUtmCampaign")?.value.trim() || null,
-      surveyReasons: surveyReasons.map(({ id, label }) => ({ id, label })),
+  const result = await apiRequest(
+    `/api/admin/buckets/${encodeURIComponent(bucket)}/options`,
+    {
+      method: "PUT",
+      body: {
+        doubleOptIn:
+          document.getElementById("bucketDoubleOptIn")?.checked ?? true,
+        utmCampaign:
+          document.getElementById("bucketUtmCampaign")?.value.trim() || null,
+        surveyReasons: surveyReasons.map(({ id, label }) => ({ id, label })),
+      },
     },
-  });
+  );
   if (currentBucket !== bucket) return false;
   if (!result.ok) {
     notify("error", "Reasons not saved", result.data?.error);
@@ -299,18 +310,32 @@ async function addBucketSurveyReason() {
     notify("warning", "Reason required", "Enter a reason.");
     return;
   }
-  if (bucketSurveyReasons.some((reason) => reason.label.toLowerCase() === label.toLowerCase())) {
-    notify("warning", "Duplicate reason", "The survey already has this reason.");
+  if (
+    bucketSurveyReasons.some(
+      (reason) => reason.label.toLowerCase() === label.toLowerCase(),
+    )
+  ) {
+    notify(
+      "warning",
+      "Duplicate reason",
+      "The survey already has this reason.",
+    );
     return;
   }
-  if (await saveBucketSurveyReasons([...bucketSurveyReasons, { id: null, label }])) {
+  if (
+    await saveBucketSurveyReasons([...bucketSurveyReasons, { id: null, label }])
+  ) {
     input.value = "";
     input.focus();
   }
 }
 
 async function removeBucketSurveyReason(id) {
-  if (await saveBucketSurveyReasons(bucketSurveyReasons.filter((reason) => reason.id !== id)))
+  if (
+    await saveBucketSurveyReasons(
+      bucketSurveyReasons.filter((reason) => reason.id !== id),
+    )
+  )
     document.getElementById("newBucketSurveyReason").focus();
 }
 
@@ -514,9 +539,16 @@ let openMenuTrigger = null;
 document.addEventListener("keydown", (e) => {
   if (!openMenuId) return;
   const menu = document.getElementById(openMenuId);
-  const items = [...(menu?.querySelectorAll(".dropdown-item:not(.disabled)") || [])];
+  const items = [
+    ...(menu?.querySelectorAll(".dropdown-item:not(.disabled)") || []),
+  ];
   const i = items.indexOf(document.activeElement);
-  const move = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+  const move = {
+    ArrowDown: i + 1,
+    ArrowUp: i - 1,
+    Home: 0,
+    End: items.length - 1,
+  }[e.key];
   if (move !== undefined && items.length) {
     e.preventDefault();
     items[(move + items.length) % items.length].focus();
@@ -553,7 +585,9 @@ function toggleMenu(menuId, trigger) {
 
   menu.classList.add("open");
   menu.setAttribute("role", "menu");
-  menu.querySelectorAll(".dropdown-item").forEach((i) => i.setAttribute("role", "menuitem"));
+  menu
+    .querySelectorAll(".dropdown-item")
+    .forEach((i) => i.setAttribute("role", "menuitem"));
   openMenuId = menuId;
   openMenuTrigger = trigger || null;
 
@@ -563,7 +597,9 @@ function toggleMenu(menuId, trigger) {
     const below = rect.bottom + 4 + menu.offsetHeight <= window.innerHeight;
     menu.style.top = `${below ? rect.bottom + 4 : rect.top - 4 - menu.offsetHeight}px`;
     menu.style.left = `${Math.max(8, rect.right - menu.offsetWidth)}px`;
-    menu.querySelector(".dropdown-item:not(.disabled)")?.focus({ preventScroll: true });
+    menu
+      .querySelector(".dropdown-item:not(.disabled)")
+      ?.focus({ preventScroll: true });
   }
 }
 
@@ -578,7 +614,9 @@ function positionDropdown(input, dropdown) {
     input,
     dropdown,
     () => {
-      const open = dropdown.classList.contains("open") || dropdown.matches(":popover-open");
+      const open =
+        dropdown.classList.contains("open") ||
+        dropdown.matches(":popover-open");
       if (!first && !open) {
         stop();
         _anchoredDropdowns.delete(dropdown);
@@ -586,7 +624,11 @@ function positionDropdown(input, dropdown) {
       }
       first = false;
       dropdown.style.width = `${input.getBoundingClientRect().width}px`;
-      computePosition(input, dropdown, { strategy: "fixed", placement: "bottom-start", middleware: [flip()] }).then(({ x, y }) => {
+      computePosition(input, dropdown, {
+        strategy: "fixed",
+        placement: "bottom-start",
+        middleware: [flip()],
+      }).then(({ x, y }) => {
         dropdown.style.left = `${x}px`;
         dropdown.style.top = `${y}px`;
       });
@@ -1036,7 +1078,11 @@ function connectSSE() {
 }
 
 function refreshWorkflow() {
-  if (!document.getElementById("navWorkflow")?.hidden) loadWorkflowTasks();
+  if (
+    document.getElementById("navWorkflow")?.getAttribute("aria-disabled") !==
+    "true"
+  )
+    loadWorkflowTasks();
 }
 
 // Events sent while the tab was hidden or the stream was down are not replayed: catch up on return
@@ -1073,9 +1119,17 @@ function _flushConsentUpdates() {
 
   const errors = _webhookErrorsPending.splice(0);
   if (errors.length === 1) {
-    notify("warning", "Webhook failed", `${errors[0].bucket}: ${errors[0].errorMessage}`);
+    notify(
+      "warning",
+      "Webhook failed",
+      `${errors[0].bucket}: ${errors[0].errorMessage}`,
+    );
   } else if (errors.length > 1) {
-    notify("warning", "Webhooks failed", `${formatNumber(errors.length)} deliveries failed.`);
+    notify(
+      "warning",
+      "Webhooks failed",
+      `${formatNumber(errors.length)} deliveries failed.`,
+    );
   }
   if (currentBucket && errors.some((e) => e.bucket === currentBucket)) {
     loadWebhookErrors(currentBucket);

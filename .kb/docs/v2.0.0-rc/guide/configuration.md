@@ -70,8 +70,8 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `API_PORT` | Public API | `5000` |
-| `ADMIN_PORT` | Admin panel and OpenAPI docs | `5001` |
+| `API_PORT` | Public API and OpenAPI docs | `5000` |
+| `ADMIN_PORT` | Admin panel | `5001` |
 
 ## Other settings
 
@@ -82,6 +82,49 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 | `DISABLE_EMAIL_NOTIFICATIONS` | Disable all outgoing email. Not editable in the admin panel | `false` |
 | `DEMO_MODE` | Block non-admin users from changing their own password or API key. Not editable in the admin panel | `false` |
 | `ALLOW_PRIVATE_NETWORK` | Allow sign-in providers and object storage on private, loopback or link-local addresses. Off: Beacon refuses to contact a provider or storage endpoint that resolves to such an address | `false` |
+
+## Admin sessions
+
+An admin session is a signed cookie. Sign out, or close the browser, to end it.
+
+| Sign-in | Cookie | Idle time limit | Maximum length |
+|---|---|---|---|
+| Default | Deleted when the browser closes | 1 hour | 8 hours |
+| **Remember me** on | Kept on this device | 1 day | 30 days |
+
+Good to know:
+
+- The cookie name contains a hash of `SIGNING_KEY`. Two Beacon instances on one host name keep separate sessions.
+- Outside Development, the cookie is `Secure` and uses the `__Host-` prefix. Serve the admin panel over HTTPS.
+- A new `SIGNING_KEY` ends every session.
+
+## Roles
+
+Use roles to decide who can change how Beacon works. For instance, give your marketing team the `user` role: they look up subscribers and update consent, while settings stay with you.
+
+| Role | Can do |
+|---|---|
+| `admin` | Everything, including settings, users, API keys, webhooks, workflow approvals, exports and bucket removal |
+| `user` | Look up and update subscribers and consent, archive buckets, edit permissions and forms, and read the audit log |
+
+Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Users, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
+
+## Object storage
+
+Use object storage to keep uploaded logos and exports in an S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO.
+
+1. Open Settings > Email & storage > **Object storage**.
+2. Select a provider and enter the bucket name, access key ID and secret access key.
+3. For Cloudflare R2 and MinIO, enter the endpoint URL. For AWS S3, enter the region.
+4. Enter the public URL that serves the files.
+5. Select **Test connection**, then save.
+
+The test uses your saved keys, so you don't need to enter them again. If the test fails, the message tells you what to fix: a missing field, an unknown bucket, a wrong key or region, or an endpoint that does not respond within 10 seconds.
+
+Good to know:
+
+- Storage on your own network needs `ALLOW_PRIVATE_NETWORK=true`.
+- With object storage on, logo uploads accept PNG, JPEG, WebP and GIF.
 
 ## Data protection
 
@@ -101,7 +144,24 @@ Good to know:
 
 - Anonymisation keeps the email hash and status. An anonymised record stays opted out until the subscriber subscribes again.
 - Beacon sends an erasure notice when you delete a record in the admin panel. Purges and bucket deletion send no erasure notice.
+- Deleting a subscriber stores a suppression that contains the email hash. The subscriber checks as opted out in every bucket.
+- Deleting a record in one bucket resets that bucket to the default: opted in. If the record is the last one of the email: Beacon stores a suppression. To opt an email out of every bucket, use **Suppress everywhere** or delete the subscriber. Keep `PEPPER` unchanged: a new pepper produces new hashes, and existing suppressions stop matching.
 - Handling an access request? Export the subscriber with Contents set to Full copy.
+
+## Run several instances
+
+Beacon runs as one instance by default. To run several instances behind a load balancer, meet these rules:
+
+| Rule | Reason |
+|---|---|
+| Use SQL Server, PostgreSQL or MySQL | SQLite allows one writer process |
+| Share the `.core` volume between instances | It contains the encryption keys and the keys for preference page forms |
+| Leave **Enable caching** off (Settings) | Each instance caches separately: an opt-out on one instance is not visible on another until the cache expires |
+| Run `migrate` once before you start the new version | Schema changes apply once. See [Command line](/guide/cli) |
+| Use the same `SIGNING_KEY` on every instance | Admin sessions are signed with it |
+| Use sticky sessions for the admin port | Live updates in the admin panel come from the instance you are connected to |
+| Divide `RateLimitPerMinute` by the instance count | Each instance counts requests separately |
+| Skip duplicates with `webhook-id` in your webhook receiver | At startup, each instance sends pending deliveries again |
 
 ## What's next?
 

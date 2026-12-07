@@ -188,7 +188,7 @@ function showBucketFiltered(bucket, email) {
 
 // SUBSCRIPTIONS
 let subCurrentPage = 1;
-let subPageSize = 10;
+let subPageSize = savedPageSize();
 let subTotalRecords = 0;
 const _subSortPrefs = JSON.parse(
   localStorage.getItem("beacon_sub_sort_prefs") || "{}",
@@ -225,9 +225,9 @@ function toggleDetailSort(column) {
   renderDetailSubscriptions();
 }
 
-function sortHeader(label, active, dir, onClick) {
+function sortHeader(label, active, dir, onClick, col = "") {
   return html`<th
-    class="sortable ${active ? dir : ""}"
+    class="sortable ${active ? dir : ""} ${col}"
     @click=${onClick}
   >
     ${label} <span class="sort-icon">▲</span>
@@ -355,6 +355,7 @@ function renderDetailSubscriptions() {
       subDetailSortBy === "bucket",
       subDetailSortDir,
       () => toggleDetailSort("bucket"),
+      "col-email",
     )}
       <th>Permissions</th>
       ${sortHeader(
@@ -362,6 +363,7 @@ function renderDetailSubscriptions() {
         subDetailSortBy === "lastchanged",
         subDetailSortDir,
         () => toggleDetailSort("lastchanged"),
+        "col-date",
       )}
       <th class="col-actions"></th>`,
   );
@@ -432,7 +434,7 @@ function renderDetailSubscriptions() {
             )}
           </div>
         </td>
-        <td>
+        <td class="cell-date">
           <button
             type="button"
             class="link-btn"
@@ -440,7 +442,7 @@ function renderDetailSubscriptions() {
             @click=${() => showAuditForBucketAndIdentity(s.bucket, subDetailHash)}
           >${formatDate(s.lastChanged)}</button>
         </td>
-        <td>
+        <td class="col-actions">
           <div class="row-actions">
             <button
                 class="btn-icon btn-icon--sm"
@@ -617,9 +619,13 @@ function subExportHashes() {
 
 function openSubExportModal() {
   closeAllMenus();
-  if (subDetailHash) document.getElementById("subExportContents").value = "full";
+  if (subDetailHash)
+    document.getElementById("subExportContents").value = "full";
   const bucketInput = document.getElementById("subExportBucket");
-  attachBucketPicker(bucketInput, { allLabel: "All buckets", onSelect: updateSubExportCount });
+  attachBucketPicker(bucketInput, {
+    allLabel: "All buckets",
+    onSelect: updateSubExportCount,
+  });
   bucketInput.value = "";
   updateSubExportCount();
   openModal("subExportModal");
@@ -664,6 +670,35 @@ async function saveIdentityName() {
   closeIdentityNameModal();
   notify("success", "Name saved");
   showIdentityDetails(subDetailHash, false);
+}
+
+let subDetailSuppressed = false;
+
+function setSuppressedState(suppressed, hideBadge = false) {
+  subDetailSuppressed = suppressed;
+  document.getElementById("subSuppressedBadge").hidden =
+    hideBadge || !suppressed;
+  document.getElementById("subSuppressItem").textContent = suppressed
+    ? "Lift suppression"
+    : "Suppress everywhere";
+}
+
+async function toggleIdentitySuppression() {
+  closeAllMenus();
+  const suppressed = !subDetailSuppressed;
+  const result = await apiRequest(
+    `/api/admin/identities/${encodeURIComponent(subDetailHash)}/suppression`,
+    { method: "PUT", body: { suppressed } },
+  );
+  if (!result.ok) return;
+  setSuppressedState(suppressed);
+  notify(
+    "success",
+    suppressed ? "Subscriber suppressed" : "Suppression lifted",
+    suppressed
+      ? "Consent checks return opted out in every bucket."
+      : "Consent checks return the stored consent per bucket.",
+  );
 }
 
 function identityDeleteKey() {
@@ -728,7 +763,11 @@ async function confirmSubExport() {
   const full = document.getElementById("subExportContents").value === "full";
   const bucket = document.getElementById("subExportBucket").value.trim();
   if (bucket && !buckets.some((b) => b.name === bucket)) {
-    notify("warning", "Bucket not found", "Pick a bucket from the list or leave the field empty for all buckets.");
+    notify(
+      "warning",
+      "Bucket not found",
+      "Pick a bucket from the list or leave the field empty for all buckets.",
+    );
     return;
   }
   const btn = document.getElementById("subExportConfirmBtn");
@@ -773,9 +812,11 @@ async function loadIdentities(pushState = true) {
   badge.onclick = null;
   badge.ondblclick = null;
   subDetailHash = "";
+  setSuppressedState(false, true);
   document.getElementById("subBackBtn").hidden = true;
   document.getElementById("subIdentityActions").hidden = true;
-  document.getElementById("subAddBtn").textContent = "Add identity";
+  document.getElementById("subAddBtn").textContent = "Add subscriber";
+  document.getElementById("subImportBtn").hidden = false;
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     false;
 
@@ -795,7 +836,7 @@ async function loadIdentities(pushState = true) {
             @change=${(e) => toggleSubSelectAll(e.target.checked)}
         /></label>
       </th>
-      <th>
+      <th class="col-email">
         ${searchColumn({
           label: "Email",
           sortActive: subSortBy === "email",
@@ -816,17 +857,23 @@ async function loadIdentities(pushState = true) {
           onClear: clearSubSearch,
         })}
       </th>
-      ${sortHeader("Name", subSortBy === "name", subSortDir, () => toggleSubSort("name"))}
-      ${sortHeader("Buckets", subSortBy === "buckets", subSortDir, () =>
-        toggleSubSort("buckets"),
+      ${sortHeader("Name", subSortBy === "name", subSortDir, () => toggleSubSort("name"), "col-name")}
+      ${sortHeader(
+        "Buckets",
+        subSortBy === "buckets",
+        subSortDir,
+        () => toggleSubSort("buckets"),
+        "col-count",
       )}
-      ${sortHeader("Updated", subSortBy === "lastchanged", subSortDir, () =>
-        toggleSubSort("lastchanged"),
+      ${sortHeader(
+        "Updated",
+        subSortBy === "lastchanged",
+        subSortDir,
+        () => toggleSubSort("lastchanged"),
+        "col-date",
       )}
       <th class="col-actions"></th>`,
   );
-  paint(body, nothing);
-
   let url = `/api/admin/identities?page=${subCurrentPage}&pageSize=${subPageSize}&sortBy=${subSortBy}&sortDir=${subSortDir}`;
   if (subSearchQuery)
     url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=${subSearchType}`;
@@ -839,7 +886,7 @@ async function loadIdentities(pushState = true) {
 
   if (data.records.length === 0) {
     const msg = subSearchQuery
-      ? `No identities match "${subSearchQuery}".`
+      ? `No subscribers match "${subSearchQuery}".`
       : "No consent records in any bucket.";
     paint(
       body,
@@ -875,7 +922,7 @@ async function loadIdentities(pushState = true) {
           <td>
             ${
               id.email
-                ? html`<span class="email-text">${id.email}</span>`
+                ? html`<span class="email-text" data-tooltip=${id.email}>${id.email}</span>`
                 : html`<span class="email-hash"
                     >${id.emailHash.substring(0, 16)}…</span
                   >`
@@ -884,13 +931,13 @@ async function loadIdentities(pushState = true) {
           <td>
             ${
               id.name
-                ? html`<span class="name-text">${id.name}</span>`
+                ? html`<span class="name-text" data-tooltip=${id.name}>${id.name}</span>`
                 : html`<span class="muted">—</span>`
             }
           </td>
           <td>${id.bucketCount} bucket${id.bucketCount !== 1 ? "s" : ""}</td>
           <td
-            class="col-link"
+            class="col-link cell-date"
             data-tooltip="View audit"
             @click=${stop(() => showAuditForIdentity(id.emailHash))}
           >
@@ -900,7 +947,7 @@ async function loadIdentities(pushState = true) {
                 : nothing
             }
           </td>
-          <td>
+          <td class="col-actions">
             <div class="row-actions">
               <button
                   class="btn-icon btn-icon--sm"
@@ -969,6 +1016,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   document.getElementById("subBackBtn").hidden = false;
   document.getElementById("subIdentityActions").hidden = false;
   document.getElementById("subAddBtn").textContent = "Add subscription";
+  document.getElementById("subImportBtn").hidden = true;
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     true;
 
@@ -978,6 +1026,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   subDetailName = null;
   subDetailHash = emailHash;
   subDetailLoaded = false;
+  setSuppressedState(false, true);
   renderDetailSubscriptions();
 
   const result = await apiRequest(
@@ -992,19 +1041,212 @@ async function showIdentityDetails(emailHash, pushState = true) {
   // Now that we have the email, update the badge label and wire copy target
   if (details.email) {
     badge.dataset.email = details.email;
-    paint(
-      badge,
-      html`<span class="text-inherit">${details.email}</span>`,
-    );
+    paint(badge, html`<span class="text-inherit">${details.email}</span>`);
   }
 
   subDetailName = details.name || null;
   if (subDetailName)
     document.getElementById("subTitle").textContent = subDetailName;
 
+  setSuppressedState(details.suppressed === true);
   subDetailSubscriptions = details.subscriptions;
   subDetailEmail = details.email || null;
   subDetailLoaded = true;
   renderDetailSubscriptions();
   if (isModalOpen("newTokenSheet")) prefillTokenFromIdentity();
+}
+
+// CSV IMPORT: rows are sent in chunks to the batch endpoints; the server validates every item.
+const IMPORT_CHUNK = 1000;
+
+// Chunks end on a row boundary: each request is saved whole, and a CSV row is never split.
+function importChunkEnd(rowOf, start) {
+  let end = Math.min(start + IMPORT_CHUNK, rowOf.length);
+  while (end < rowOf.length && end > start + 1 && rowOf[end] === rowOf[end - 1])
+    end--;
+  return end;
+}
+const IMPORT_SUPPRESS = "\u0000suppress";
+let importRows = null;
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [],
+    field = "",
+    quoted = false;
+  // The header row defines the delimiter for every row.
+  const header = text.split(/\r?\n/, 1)[0];
+  const sep = header.split(";").length > header.split(",").length ? ";" : ",";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field);
+      field = "";
+      if (row.some((f) => f.trim())) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim())) rows.push(row);
+  return rows;
+}
+
+function importStatusOf(value) {
+  const v = value.trim().toLowerCase();
+  if (["opted_in", "optedin", "true", "yes", "1", "y"].includes(v))
+    return "opted_in";
+  if (["opted_out", "optedout", "false", "no", "0", "n"].includes(v))
+    return "opted_out";
+  return v ? value.trim() : null;
+}
+
+// Returns IMPORT_SUPPRESS, an active bucket name, or null.
+function selectedImportTarget() {
+  if (document.getElementById("importSuppress").checked) return IMPORT_SUPPRESS;
+  const name = document.getElementById("importTarget").value.trim();
+  return buckets.some((b) => b.name === name && !b.isArchived) ? name : null;
+}
+
+function openImportSheet() {
+  const bucketInput = document.getElementById("importTarget");
+  attachBucketPicker(bucketInput, { onSelect: previewImport });
+  bucketInput.value = "";
+  document.getElementById("importSuppress").checked = false;
+  document.getElementById("importFile").value = "";
+  document.getElementById("importNotify").checked = false;
+  importRows = null;
+  previewImport();
+  openModal("importSheet");
+}
+
+function closeImportSheet(force) {
+  closeModal("importSheet", force);
+}
+
+// Returns batch items and the CSV row number of each item.
+function buildImportItems(target) {
+  const [header, ...rows] = importRows;
+  const cols = header.map((h) => h.trim().toLowerCase());
+  const emailCol = cols.indexOf("email");
+  const nameCol = cols.indexOf("name");
+  const items = [],
+    rowOf = [];
+  rows.forEach((row, r) => {
+    const email = (row[emailCol] ?? "").trim();
+    if (target === IMPORT_SUPPRESS) {
+      items.push({ email, suppressed: true });
+      rowOf.push(r + 2);
+      return;
+    }
+    const name =
+      nameCol >= 0 ? (row[nameCol] ?? "").trim() || undefined : undefined;
+    cols.forEach((permission, c) => {
+      if (c === emailCol || c === nameCol) return;
+      const status = importStatusOf(row[c] ?? "");
+      if (!status) return;
+      items.push({ bucket: target, email, permission, status, name });
+      rowOf.push(r + 2);
+    });
+  });
+  return { items, rowOf };
+}
+
+async function previewImport() {
+  const target = selectedImportTarget();
+  const file = document.getElementById("importFile").files[0];
+  const status = document.getElementById("importStatus");
+  const button = document.getElementById("importBtn");
+  const bucketInput = document.getElementById("importTarget");
+  bucketInput.disabled = target === IMPORT_SUPPRESS;
+  document
+    .getElementById("importTargetGroup")
+    .classList.toggle("is-disabled", bucketInput.disabled);
+  button.disabled = true;
+  if (!target && bucketInput.value.trim()) {
+    status.textContent =
+      "Bucket not found or archived. Select an active bucket.";
+    return;
+  }
+  if (!file) {
+    status.textContent = "";
+    return;
+  }
+  importRows = parseCsv(await file.text());
+  const cols = (importRows[0] ?? []).map((h) => h.trim().toLowerCase());
+  if (!cols.includes("email")) {
+    status.textContent =
+      "The first row has no email column. Add a column named email.";
+    return;
+  }
+  const permissions = cols.filter((c) => c !== "email" && c !== "name");
+  if (target !== IMPORT_SUPPRESS && permissions.length === 0) {
+    status.textContent =
+      "The file has no permission columns. Add one column per permission.";
+    return;
+  }
+  const rows = formatNumber(importRows.length - 1);
+  status.textContent = !target
+    ? `${rows} rows read. Select a bucket.`
+    : target === IMPORT_SUPPRESS
+      ? `${rows} rows ready to suppress.`
+      : `${rows} rows ready. Permissions: ${permissions.join(", ")}.`;
+  button.disabled = !target || importRows.length < 2;
+}
+
+async function runImport() {
+  const target = selectedImportTarget();
+  if (!target) return;
+  const notifyWebhooks = document.getElementById("importNotify").checked;
+  const status = document.getElementById("importStatus");
+  const button = document.getElementById("importBtn");
+  const { items, rowOf } = buildImportItems(target);
+  const endpoint =
+    target === IMPORT_SUPPRESS
+      ? "/api/suppressions"
+      : "/api/consent/override/batch";
+  const rowsTotal = formatNumber(importRows.length - 1);
+  button.disabled = true;
+  for (let start = 0; start < items.length;) {
+    const end = importChunkEnd(rowOf, start);
+    const result = await apiRequest(endpoint, {
+      method: "POST",
+      body: {
+        items: items.slice(start, end),
+        notify: notifyWebhooks,
+      },
+      quiet: true,
+    });
+    if (result.status === 429) {
+      status.textContent = `Rate limit reached. Resuming in ${result.retryAfter || 60} seconds.`;
+      await new Promise((r) => setTimeout(r, (result.retryAfter || 60) * 1000));
+      continue;
+    }
+    if (!result.ok) {
+      const error = result.data?.errors?.[0];
+      const row = error?.index != null ? rowOf[start + error.index] : null;
+      const done =
+        start > 0
+          ? ` Rows before row ${rowOf[start]} are imported.`
+          : " Nothing is imported.";
+      status.textContent = `${row ? `Row ${row}: ` : ""}${error?.message || "Import failed."}${done} Fix the file and import again: imported rows are not changed twice.`;
+      button.disabled = false;
+      return;
+    }
+    start = end;
+    status.textContent = `Imported ${formatNumber(rowOf[end - 1] - 1)} of ${rowsTotal} rows.`;
+  }
+  notify("success", "Import complete", `${rowsTotal} rows imported.`);
+  closeImportSheet(true);
+  loadIdentities(false);
 }

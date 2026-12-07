@@ -249,7 +249,8 @@ public sealed class SurveyTests(BeaconApp app) : IClassFixture<BeaconApp>
         var unavailable = await FeedbackAsync(browser, pending.Token, pending.Page, reasons[1].Id);
         Assert.Contains("The survey is closed.", unavailable);
         var db = services.GetRequiredService<BeaconDbContext>();
-        Assert.Equal(archive ? 1 : 0, await ResponseCountAsync(db, bucket));
+        // Bucket deletion keeps the audit log, including submitted answers.
+        Assert.Equal(1, await ResponseCountAsync(db, bucket));
         Assert.Equal(archive, await db.BucketOptions.AnyAsync(row => row.Bucket == bucket, Ct));
     }
 

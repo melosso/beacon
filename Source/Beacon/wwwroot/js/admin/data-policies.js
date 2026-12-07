@@ -38,7 +38,7 @@ async function loadDataPoliciesSection() {
 const _locallyActionedIds = new Set();
 let _workflowAllTasks = [];
 let _workflowPage = 1;
-let _workflowPageSize = 25;
+let _workflowPageSize = savedPageSize();
 let _workflowArchivedVisible = false;
 
 // Audit
@@ -88,7 +88,10 @@ async function loadAudit() {
 
   auditTotalRecords = res.data.total;
   const msg =
-    auditFilterBucket || auditFilterIdentity || auditFilterEmail || auditFilterKind
+    auditFilterBucket ||
+    auditFilterIdentity ||
+    auditFilterEmail ||
+    auditFilterKind
       ? "No audit entries match the filter."
       : "No audit entries.";
   paint(
@@ -106,11 +109,11 @@ function renderAuditHeader() {
   paint(
     thead,
     html`
-    <th>Timestamp</th>
+    <th class="col-date">Timestamp</th>
     <th>Type</th>
-    <th>${searchColumn({
+    <th class="col-email">${searchColumn({
       label: "Email or ID",
-      title: "Filter by identity",
+      title: "Filter by subscriber",
       actionLabel: "Filter",
       ids: {
         trigger: "auditIdentitySearchTrigger",
@@ -120,7 +123,7 @@ function renderAuditHeader() {
       type: auditFilterType,
       query:
         auditFilterType === "email" ? auditFilterEmail : auditFilterIdentity,
-      idLabel: "Filter by identity hash (partial)",
+      idLabel: "Filter by subscriber ID (partial)",
       emailLabel: "Filter by email",
       onToggle: toggleAuditIdentityPopover,
       onType: setAuditFilterType,
@@ -144,7 +147,7 @@ function renderAuditHeader() {
       onClear: clearAuditBucketFilter,
     })}</th>
     <th>Permission</th>
-    <th>Change</th>
+    <th class="col-date">Change</th>
     <th>Source</th>
     <th>${searchColumn({
       label: "Actor",
@@ -162,7 +165,7 @@ function renderAuditHeader() {
       onSearch: applyAuditActorFilter,
       onClear: clearAuditActorFilter,
     })}</th>
-    <th></th>`,
+    <th class="col-actions col-actions--wide"></th>`,
   );
 }
 
@@ -188,11 +191,13 @@ function closeColumnSearch(prefix) {
   document.getElementById(`${prefix}SearchTrigger`)?.classList.remove("active");
 }
 
-const toggleAuditIdentityPopover = (e) => toggleColumnSearch(e, "auditIdentity");
+const toggleAuditIdentityPopover = (e) =>
+  toggleColumnSearch(e, "auditIdentity");
 const toggleAuditBucketPopover = (e) => toggleColumnSearch(e, "auditBucket");
 
 function applyAuditActorFilter() {
-  auditFilterActor = document.getElementById("auditActorInput")?.value.trim() || null;
+  auditFilterActor =
+    document.getElementById("auditActorInput")?.value.trim() || null;
   auditCurrentPage = 1;
   closeColumnSearch("auditActor");
   loadAudit();
@@ -285,7 +290,17 @@ function setAuditTypeFilter(kind) {
   loadAudit();
 }
 
+const AUDIT_ACTIONS = {
+  "bucket.archived": "Bucket archived",
+  "bucket.unarchived": "Bucket unarchived",
+  "bucket.deleted": "Bucket deleted",
+  "bucket.permission_added": "Permission added",
+  "bucket.permission_removed": "Permission removed",
+};
+
 function auditChange(e) {
+  if (e.kind === "Configuration")
+    return html`<span class="status-chip">${AUDIT_ACTIONS[e.action] ?? e.action}</span>`;
   if (e.kind === "Feedback")
     return html`<span class="audit-survey" data-tooltip=${`Answer to the survey after the ${e.permission} opt-out`}>Reason: ${e.survey?.reason ?? "—"}</span>`;
   if (e.source === "Erasure" && e.oldStatus === e.newStatus)
@@ -293,32 +308,41 @@ function auditChange(e) {
   return html`${auditStatusChip(e.oldStatus)} <svg class="audit-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M5 12h14M12 5l7 7-7 7"/></svg> ${auditStatusChip(e.newStatus)}${
     e.survey && !e.survey.submittedAt
       ? html`<span class="cell-sub" data-tooltip=${`Survey shown ${formatDate(e.survey.offeredAt)}`}>Survey not answered</span>`
-      : nothing}`;
+      : nothing
+  }`;
 }
 
 function renderAuditRow(e) {
   const sourceLabel =
-    { Url: "User", Api: "API", Admin: "Administrator", AdminLink: "Admin via link", Erasure: "Erasure" }[e.source] || e.source;
+    {
+      Url: "User",
+      Api: "API",
+      Admin: "Administrator",
+      AdminLink: "Admin via link",
+      Erasure: "Erasure",
+      OneClick: "One-click",
+    }[e.source] || e.source;
   return html`
     <tr>
-      <td>${formatDate(e.changedAt)}</td>
-      <td class="nowrap">${e.kind === "Feedback" ? "Feedback" : "Consent change"}</td>
-      <td>
-        <span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
+      <td class="cell-date">${formatDate(e.changedAt)}</td>
+      <td class="nowrap">${{ Feedback: "Feedback", Configuration: "Configuration" }[e.kind] ?? "Consent change"}</td>
+      <td>${
+        !e.emailHash
+          ? html`<span class="muted">—</span>`
+          : html`<span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
           ${
             e.email
               ? html`<span class="email-text cursor-pointer">${e.email}</span>`
               : html`<span class="email-hash cursor-pointer">${e.displayId}</span>`
           }${e.name ? html`<span class="cell-sub">${e.name}</span>` : nothing}
-          
-        </span>
-      </td>
+        </span>`
+      }</td>
       <td><span class="bucket-name cursor-pointer" @click=${() => showAuditForBucket(e.bucket)}>${e.bucket}</span></td>
-      <td>${e.permission}</td>
+      <td>${e.permission || html`<span class="muted">—</span>`}</td>
       <td class="nowrap">${auditChange(e)}</td>
       <td>${sourceLabel}${e.issuedBy && e.source !== "AdminLink" ? html`<span class="cell-sub">Link from ${e.issuedBy}</span>` : nothing}</td>
       <td>${e.actorId ? html`<span class=${/^WF-[0-9A-F]{8}$/.test(e.actorId) ? "mono nowrap" : ""}>${e.actorId}</span>` : html`<span class="muted">—</span>`}</td>
-      <td><div class="row-actions">
+      <td class="col-actions"><div class="row-actions">
         ${
           e.email
             ? html`<button class="btn-icon btn-icon--sm" aria-label="Open subscriber" @click=${() => openSubscriber(e.emailHash)} data-tooltip="Open subscriber">
@@ -326,7 +350,11 @@ function renderAuditRow(e) {
           </button>`
             : nothing
         }
-        <button class="btn-icon btn-icon--sm" aria-label="Custom fields" @click=${() => openAuditCustomFields(e.customFields)} data-tooltip="Custom fields"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg></button>
+        ${
+          e.kind === "Configuration"
+            ? nothing
+            : html`<button class="btn-icon btn-icon--sm" aria-label="Custom fields" @click=${() => openAuditCustomFields(e.customFields)} data-tooltip="Custom fields"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg></button>`
+        }
       </div></td>
     </tr>`;
 }
@@ -441,7 +469,9 @@ function syncWorkflowRunButton() {
   const none = noWorkflowPolicies();
   if (!btn) return;
   btn.disabled = none;
-  btn.dataset.tooltip = none ? "Enable a policy to run" : "Run data policies immediately";
+  btn.dataset.tooltip = none
+    ? "Enable a policy to run"
+    : "Run data policies immediately";
 }
 
 async function loadWorkflowPage() {
@@ -460,7 +490,9 @@ async function loadWorkflowTasks() {
   const res = await apiRequest("/api/admin/data-policies/tasks?limit=200");
   if (!res.ok || !res.data) return;
   _workflowAllTasks = res.data;
-  const pending = _workflowAllTasks.filter((t) => t.status === "PendingApproval").length;
+  const pending = _workflowAllTasks.filter(
+    (t) => t.status === "PendingApproval",
+  ).length;
   const count = document.getElementById("navWorkflowCount");
   count.textContent = pending > 99 ? "99+" : pending;
   count.dataset.tooltip = `${pending} awaiting approval`;
@@ -537,7 +569,7 @@ function renderWorkflowTable() {
           <td>${workflowRef(t)}</td>
           <td>${_workflowTypeLabels[t.taskType] || t.taskType}</td>
           <td>${t.triggeredBy}</td>
-          <td>${t.scheduledAt ? parseServerDate(t.scheduledAt).toLocaleString(UI_LOCALE, SHORT_DATE) : "—"}</td>
+          <td class="cell-date">${t.scheduledAt ? parseServerDate(t.scheduledAt).toLocaleString(UI_LOCALE, SHORT_DATE) : "—"}</td>
           <td>${
             t.status === "Completed" || t.status === "Failed"
               ? t.recordsAffected
@@ -564,7 +596,6 @@ function renderWorkflowTable() {
     page: _workflowPage,
     pageSize: _workflowPageSize,
     total,
-    sizes: [10, 25, 50],
     onPage: (n) => {
       _workflowPage = n;
       renderWorkflowTable();
@@ -598,7 +629,9 @@ function renderSettingsRunHistory(tasks) {
       : html`${tasks.map((t) => {
           const started = t.startedAt ? parseServerDate(t.startedAt) : null;
           const durationMs =
-            started && t.completedAt ? parseServerDate(t.completedAt) - started : null;
+            started && t.completedAt
+              ? parseServerDate(t.completedAt) - started
+              : null;
           const duration =
             durationMs === null
               ? "—"
@@ -627,8 +660,10 @@ function workflowRef(t) {
 
 // Drill-down: the records a pending task changes on approval.
 const _workflowEffects = {
-  RetentionPurge: "Approval removes personal data from these opted-out records.",
-  PendingConfirmationPurge: "Approval opts out these unconfirmed records and removes their personal data.",
+  RetentionPurge:
+    "Approval removes personal data from these opted-out records.",
+  PendingConfirmationPurge:
+    "Approval opts out these unconfirmed records and removes their personal data.",
 };
 let _workflowRecordsTaskId = null;
 

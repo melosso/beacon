@@ -28,6 +28,13 @@ const PAGER_ICONS = {
   last: "m13 17 5-5-5-5M6 17l5-5-5-5",
 };
 
+const PAGE_SIZES = [10, 25, 50, 100];
+
+function savedPageSize() {
+  const n = Number(localStorage.getItem("beacon_page_size"));
+  return PAGE_SIZES.includes(n) ? n : 25;
+}
+
 function renderPager(el, o) {
   if (!el) return;
   const pages = Math.max(1, Math.ceil(o.total / o.pageSize));
@@ -52,8 +59,14 @@ function renderPager(el, o) {
       <div class="pagination-controls">
         <label class="page-size-selector">
           <span class="pager-word">Rows</span>
-          <select class="page-size-input" aria-label="Rows per page" @change=${(e) => o.onPageSize(Number(e.target.value))}>
-            ${(o.sizes || [10, 25, 50, 100]).map((n) => html`<option value=${n} ?selected=${n === o.pageSize}>${n}</option>`)}
+          <select class="page-size-input" aria-label="Rows per page" @change=${(
+            e,
+          ) => {
+            const n = Number(e.target.value);
+            if (!o.sizes) localStorage.setItem("beacon_page_size", n);
+            o.onPageSize(n);
+          }}>
+            ${(o.sizes || PAGE_SIZES).map((n) => html`<option value=${n} ?selected=${n === o.pageSize}>${n}</option>`)}
           </select>
         </label>
         ${btn("first", "First page", 1, page <= 1)}
@@ -122,6 +135,10 @@ function bindActions(root = document) {
         }
         if (attr === "submit") event.preventDefault();
         if (attr === "click") {
+          if (el.getAttribute("aria-disabled") === "true") {
+            event.preventDefault();
+            return;
+          }
           if (el.hasAttribute("data-self") && event.target !== el) return;
           if (el.hasAttribute("data-stop")) event.stopPropagation();
           if (el.matches('a[href="#"]')) event.preventDefault();
@@ -163,7 +180,9 @@ function guardSnapshot(scope) {
     "[data-guard] :is(input, select, textarea):not([data-instant], [type=file])",
   );
   return JSON.stringify([
-    [...controls].map((c) => (c.type === "checkbox" || c.type === "radio" ? c.checked : c.value)),
+    [...controls].map((c) =>
+      c.type === "checkbox" || c.type === "radio" ? c.checked : c.value,
+    ),
     _guardExtras.get(scope.id)?.() ?? null,
   ]);
 }
@@ -189,7 +208,9 @@ function confirmDiscard(scope, proceed) {
   if (!isDirty(el)) return proceed();
   openConfirmModal(
     "Discard changes?",
-    el.matches("dialog") ? "Edits in this panel are not saved." : "Edits on this page are not saved.",
+    el.matches("dialog")
+      ? "Edits in this panel are not saved."
+      : "Edits on this page are not saved.",
     "Discard",
     () => {
       guardReset(el);
@@ -210,7 +231,10 @@ for (const type of ["focusin", "pointerdown"]) {
       if (!e.target.closest?.("[data-guard]")) return;
       const scope = e.target.closest("dialog, .view");
       if (scope && !_guardBaselines.has(scope))
-        _guardBaselines.set(scope, { snapshot: guardSnapshot(scope), url: location.href });
+        _guardBaselines.set(scope, {
+          snapshot: guardSnapshot(scope),
+          url: location.href,
+        });
     },
     true,
   );
@@ -397,10 +421,11 @@ function _applyAuthFormMode(isPassword) {
   document.getElementById("apiKeyLabel").textContent = isPassword
     ? "Password"
     : "API key";
+  secret.placeholder = isPassword ? "Your password" : "Admin API key";
   secret.autocomplete = isPassword ? "current-password" : "off";
   document.getElementById("authOverlayDesc").textContent = isPassword
-    ? "Enter your credentials to sign in."
-    : "Enter your API key to sign in.";
+    ? "Use your admin account."
+    : "Use an admin API key.";
   document.getElementById("authToggleBtn").textContent = isPassword
     ? "Use API key"
     : "Use password";
@@ -417,6 +442,11 @@ function showAuthError(message) {
   const error = document.getElementById("authError");
   error.textContent = message;
   error.hidden = !message;
+  for (const id of ["usernameInput", "apiKeyInput"]) {
+    const input = document.getElementById(id);
+    if (message) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
 }
 
 function toggleAuthMode() {
@@ -434,6 +464,7 @@ async function authenticate() {
   const body = username.disabled
     ? { apiKey: secret.value.trim() }
     : { username: username.value.trim(), password: secret.value };
+  body.remember = document.getElementById("rememberInput").checked;
 
   showAuthError("");
   btn.classList.add("is-loading");
@@ -483,9 +514,11 @@ async function logout() {
 }
 
 const SSO_ERRORS = {
-  failed: "Sign-in failed. Retry, or ask an admin to check the provider settings.",
+  failed:
+    "Sign-in failed. Retry, or ask an admin to check the provider settings.",
   denied: "Sign-in was cancelled at the provider.",
-  no_account: "No account matches this sign-in. Ask an admin to add your email address as a user.",
+  no_account:
+    "No account matches this sign-in. Ask an admin to add your email address as a user.",
   inactive: "This account is disabled. Ask an admin to enable it.",
 };
 
@@ -514,6 +547,9 @@ function initLoginPage() {
   if (!overlay) return;
   setupAuthOverlay();
   loadSsoProviders();
+  document
+    .getElementById("authForm")
+    .addEventListener("input", () => showAuthError(""));
   if (location.pathname === "/admin/logout") {
     const expired =
       new URLSearchParams(location.search).get("reason") === "expired";

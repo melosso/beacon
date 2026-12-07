@@ -32,6 +32,10 @@ public sealed class ConsentService {
         var emailHash = _emailHasher.Hash(email);
         var normalizedPermission = NormalizePermission(permission);
 
+        // ponytail: one uncached key read per check; cache it with prefix eviction if check latency matters.
+        if (await IsSuppressedAsync(email))
+            return ConsentStatus.OptedOut;
+
         var cfg = _config.Get();
         if (cfg.EnableCaching && cfg.CacheConsentRecords)
         {
@@ -58,8 +62,16 @@ public sealed class ConsentService {
             foreach (var row in await _repository.GetStatusesAsync(bucket.Key, bucket.Select(k => k.EmailHash).Distinct().ToList(), ct))
                 stored[(bucket.Key, row.EmailHash, row.Permission)] = row.Status;
         }
-        return keys.Select(k => stored.GetValueOrDefault(k, ConsentStatus.OptedIn)).ToArray();
+        var suppressed = await _repository.GetSuppressedAsync(keys.Select(k => k.EmailHash).Distinct().ToList(), ct);
+        return keys.Select(k => suppressed.Contains(k.EmailHash) ? ConsentStatus.OptedOut : stored.GetValueOrDefault(k, ConsentStatus.OptedIn)).ToArray();
     }
+
+    public async Task<bool> IsSuppressedAsync(string email) =>
+        (await _repository.GetSuppressedAsync([_emailHasher.Hash(email)])).Count > 0;
+
+    /// <summary>Sets or lifts the suppression of each email across all buckets. Returns the email hashes whose state changed.</summary>
+    public Task<IReadOnlyList<string>> SetSuppressedAsync(IReadOnlyCollection<string> emails, bool suppressed, ConsentSource source, string? actorId, CancellationToken ct = default) =>
+        _repository.SetSuppressedAsync(emails.Select(_emailHasher.Hash).ToList(), suppressed, source, actorId, ct);
 
     private async Task<ConsentStatusBox> FetchConsentStatusBoxAsync(
         string bucket, string emailHash, string permission, CancellationToken ct = default)

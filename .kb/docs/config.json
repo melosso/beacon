@@ -35,6 +35,7 @@
               "items": [
                 { "title": "API", "path": "guide/api" },
                 { "title": "Webhooks", "path": "guide/webhooks" },
+                { "title": "Integration recipes", "path": "guide/integrate" },
                 { "title": "Submission forms", "path": "guide/submission-forms" }
               ]
             },

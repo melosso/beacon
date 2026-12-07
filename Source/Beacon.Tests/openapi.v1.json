@@ -456,6 +456,266 @@
         ]
       }
     },
+    "/api/suppressions": {
+      "post": {
+        "tags": [
+          "Permission Management"
+        ],
+        "summary": "Suppress emails in every bucket",
+        "description": "Sets or lifts a suppression for up to 1000 emails in one call. A suppressed email checks as opted out in every bucket, including buckets created later. Per-bucket consent changes do not lift a suppression.",
+        "operationId": "SetSuppressions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSuppressionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetSuppressionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Error codes: `invalid_request`, `invalid_<field>`, `too_many_items`, `consent_required`.",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized. Error codes: `unauthorized`.",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden. Error codes: `forbidden`, `origin_not_allowed`.",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict. Error codes: `bucket_archived`, `write_conflict` (safe to retry).",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests. Error codes: `rate_limited`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error. Error codes: `server_error`.",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKey": [ ]
+          }
+        ]
+      }
+    },
     "/api/consent/override/batch": {
       "post": {
         "tags": [
@@ -1615,6 +1875,198 @@
           },
           "410": {
             "description": "Gone",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "headers": {
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests. Error codes: `rate_limited`.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before the next request.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/u/{token}/one-click": {
+      "post": {
+        "tags": [
+          "Permission Control"
+        ],
+        "summary": "One-click unsubscribe",
+        "description": "Opts the link's email out of every permission in the link. Mailbox providers send it from the `List-Unsubscribe` header with the body `List-Unsubscribe=One-Click`. Expired links are accepted. `/api/tokens/generate` returns the header values.",
+        "operationId": "ProcessOneClickUnsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OneClickForm"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/OneClickForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "headers": {
+              "RateLimit-Policy": {
+                "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "RateLimit": {
+                "description": "Requests left in the current window: `\"global\";r=<remaining>`.",
+                "schema": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "Access-Control-Allow-Origin": {
+                "description": "Present if the request `Origin` is an allowed origin (`Beacon:AllowedOrigins`, or the origins of the submission form).",
+                "schema": {
+                  "maxLength": 2048,
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "headers": {
               "RateLimit-Policy": {
                 "description": "Per-client request budget: `\"global\";q=<requests>;w=<seconds>`.",
@@ -3352,6 +3804,18 @@
           },
           "doubleOptIn": {
             "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "description": "Preference page URL for the mail footer."
+          },
+          "listUnsubscribe": {
+            "type": "string",
+            "description": "Value of the `List-Unsubscribe` mail header."
+          },
+          "listUnsubscribePost": {
+            "type": "string",
+            "description": "Value of the `List-Unsubscribe-Post` mail header."
           }
         }
       },
@@ -3373,6 +3837,15 @@
           }
         }
       },
+      "OneClickForm": {
+        "type": "object",
+        "properties": {
+          "List-Unsubscribe": {
+            "type": "string",
+            "description": "Always `One-Click`."
+          }
+        }
+      },
       "OverrideConsentBatchRequest": {
         "required": [
           "items"
@@ -3386,6 +3859,11 @@
             "items": {
               "$ref": "#/components/schemas/OverrideConsentRequest"
             }
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.",
+            "default": true
           }
         }
       },
@@ -3488,6 +3966,44 @@
           }
         }
       },
+      "SetSuppressionsRequest": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuppressionItem"
+            }
+          },
+          "notify": {
+            "type": "boolean",
+            "description": "If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.",
+            "default": true
+          }
+        }
+      },
+      "SetSuppressionsResponse": {
+        "required": [
+          "changed",
+          "success"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Emails whose suppression state changed.",
+            "format": "int32"
+          }
+        }
+      },
       "SubmissionError": {
         "required": [
           "errors",
@@ -3574,6 +4090,27 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SuppressionItem": {
+        "required": [
+          "email",
+          "suppressed"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "type": "string",
+            "format": "email"
+          },
+          "suppressed": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "True suppresses the email in every bucket. False lifts the suppression."
           }
         }
       }

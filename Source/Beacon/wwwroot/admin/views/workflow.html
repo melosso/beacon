@@ -6,20 +6,24 @@
     </div>
     <div class="bucket-actions">
       <button
-          class="btn btn-outline"
-          id="workflowArchiveToggle"
-          data-click="toggleWorkflowArchived" data-tooltip="Include completed tasks">
-          Show archived
-        </button>
+        class="btn btn-outline"
+        id="workflowArchiveToggle"
+        data-click="toggleWorkflowArchived"
+        data-tooltip="Include completed tasks"
+      >
+        Show archived
+      </button>
       <button class="btn btn-outline" data-click="loadWorkflowPage">
         Refresh
       </button>
       <button
-          class="btn btn-outline"
-          id="workflowRunBtn"
-          data-click="triggerDataPoliciesRun" data-tooltip="Run data policies immediately">
-          <span class="btn-label">Run now</span><span class="spinner"></span>
-        </button>
+        class="btn btn-outline"
+        id="workflowRunBtn"
+        data-click="triggerDataPoliciesRun"
+        data-tooltip="Run data policies immediately"
+      >
+        <span class="btn-label">Run now</span><span class="spinner"></span>
+      </button>
     </div>
   </section>
   <div class="notice notice--action mb-4" id="workflow-policy-notice" hidden>
@@ -33,16 +37,16 @@
   </div>
   <div class="table-wrapper" id="workflowTable">
     <div class="scroll-area">
-      <table>
+      <table class="table-fixed table-workflow">
         <thead>
           <tr>
             <th>ID</th>
             <th>Task</th>
-            <th>Triggered by</th>
-            <th>Queued</th>
-            <th>Records</th>
-            <th>Status</th>
-            <th class="col-actions"></th>
+            <th class="col-count">Triggered by</th>
+            <th class="col-date">Queued</th>
+            <th class="col-count">Records</th>
+            <th class="col-date">Status</th>
+            <th class="col-actions col-actions--buttons"></th>
           </tr>
         </thead>
         <tbody id="workflowTbody">
@@ -67,8 +71,25 @@
   <div class="modal modal--xl">
     <div class="modal-header">
       <h3 id="workflowRecordsTitle">Records</h3>
-      <button class="btn btn-icon" data-click="closeWorkflowRecords" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      <button
+        class="btn btn-icon"
+        data-click="closeWorkflowRecords"
+        aria-label="Close"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       </button>
     </div>
     <p id="workflowRecordsSummary"></p>
@@ -86,8 +107,16 @@
       </table>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-outline" data-click="closeWorkflowRecords">Close</button>
-      <button class="btn btn-primary" id="workflowRecordsApprove" data-click="approveWorkflowRecords $el">Approve</button>
+      <button class="btn btn-outline" data-click="closeWorkflowRecords">
+        Close
+      </button>
+      <button
+        class="btn btn-primary"
+        id="workflowRecordsApprove"
+        data-click="approveWorkflowRecords $el"
+      >
+        Approve
+      </button>
     </div>
   </div>
 </dialog>

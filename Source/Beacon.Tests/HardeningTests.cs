@@ -237,6 +237,40 @@ public class S3ClientFactoryTests
         Assert.NotNull(Beacon.Api.AdminEndpoints.ValidateObjectStorage(changed, legacy));
         Assert.NotNull(Beacon.Api.AdminEndpoints.ValidateObjectStorage(legacy));
     }
+
+    [Theory]
+    [InlineData("", "", "b", "k", "s", "Select a provider: AWS S3, Cloudflare R2 or MinIO.")]
+    [InlineData("s3", "", "", "k", "s", "Enter the bucket name.")]
+    [InlineData("minio", " ", "", "", "s", "Enter the endpoint URL, bucket name and access key ID.")]
+    [InlineData("r2", "https://r2.example.com", "b", "k", null, "Enter the secret access key.")]
+    [InlineData("s3", "", "b", "k", "s", null)]
+    public void ObjectStorageTestNamesMissingFields(string provider, string endpoint, string bucket, string accessKey, string? secretKey, string? expected) =>
+        Assert.Equal(expected, Beacon.Api.AdminEndpoints.ObjectStorageTestProblem(
+            new Beacon.Api.ObjectStorageTestRequest(provider, endpoint, bucket, "", accessKey, secretKey)));
+
+    [Theory]
+    [InlineData("NoSuchBucket", "Bucket not found. Check the bucket name.")]
+    [InlineData("SignatureDoesNotMatch", "Secret access key does not match the access key ID.")]
+    [InlineData("SlowDown", "Storage returned SlowDown.")]
+    public void ObjectStorageErrorsHavePlainMessages(string code, string expected) =>
+        Assert.Equal(expected, Beacon.Api.AdminEndpoints.DescribeObjectStorageError(new Amazon.S3.AmazonS3Exception("x") { ErrorCode = code }));
+
+    [Fact]
+    public void ObjectStorageTestUsesStoredKeyForItsMask()
+    {
+        var encryptor = new Beacon.Core.Security.Encryptor("MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=");
+        var stored = encryptor.Encrypt("AKIAEXAMPLE0123456");
+        Assert.Equal("AKIAEXAMPLE0123456", Beacon.Api.AdminEndpoints.Unmask("AKIA********3456", stored, encryptor));
+        Assert.Equal("AKIANEWKEY00000000", Beacon.Api.AdminEndpoints.Unmask("AKIANEWKEY00000000", stored, encryptor));
+    }
+
+    [Fact]
+    public void ObjectStorageNetworkErrorsHavePlainMessages()
+    {
+        Assert.Equal("Endpoint unreachable. Check the endpoint URL.",
+            Beacon.Api.AdminEndpoints.DescribeObjectStorageError(new Amazon.Runtime.AmazonServiceException("x", new HttpRequestException("refused"))));
+        Assert.Null(Beacon.Api.AdminEndpoints.DescribeObjectStorageError(new InvalidOperationException()));
+    }
 }
 
 public class StatusLocalizationTests

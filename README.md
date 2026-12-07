@@ -19,7 +19,7 @@ Beacon serves as a **single source of truth** for consent and communication pref
 
 #### **How it works**
 - Generates cryptographically signed opt-out URLs.
-- Validates permission changes without database lookups by default.
+- Validates opt-out links by signature. The preference page shows the stored consent.
 - Requires no consent logic in sending systems.
 
 #### **Key features**
@@ -119,7 +119,7 @@ Please continue to the [Configuration guide](https://melosso.github.io/beacon/gu
 
 ## How to Use
 
-The REST API stores permissions for an email address in a bucket. The API is not customizable. A token request creates the permission state and returns a signed JWT. The JWT contains the consent data. Opt-out link validation requires no database lookup by default:
+The REST API stores permissions for an email address in a bucket. The API is not customizable. A token request creates the permission state and returns a signed JWT. The JWT contains the consent data. Opt-out link validation checks the signature without a database lookup:
 
 ```bash
 https://beacon.acme-corporation.com/u/v1.eyJiIjoicTEtY2FtcGFpZ24iLCJlIjoia...
@@ -220,7 +220,7 @@ Settings are read from `.env`, `docker-compose.yml`, or `appsettings.json`. Chec
 
 ## License
 
-Beacon is free for open source projects and personal use under the **EUPL 1.2** license. See [LICENSE](LICENSE).
+Beacon is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted. Distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
 
 ## Contributing
 

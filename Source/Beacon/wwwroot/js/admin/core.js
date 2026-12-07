@@ -3,10 +3,27 @@
 document.getElementById("openapi-link").href =
   (typeof API_BASE !== "undefined" && API_BASE ? API_BASE : "") + "/openapi";
 const MAX_SIDEBAR_BUCKETS = 10;
+// Preference page and form languages (FormLocalization.SupportedLanguages): English first, then by native name.
+const LANGUAGES = [
+  ["en", "English"],
+  ["de", "Deutsch"],
+  ["es", "Español"],
+  ["fr", "Français"],
+  ["it", "Italiano"],
+  ["nl", "Nederlands"],
+  ["pl", "Polski"],
+  ["pt", "Português"],
+  ["ja", "日本語"],
+];
+document
+  .querySelectorAll("select[data-languages]")
+  .forEach((s) =>
+    s.replaceChildren(...LANGUAGES.map(([v, l]) => new Option(l, v))),
+  );
 let currentBucket = "";
 let currentView = "overview";
 let auditCurrentPage = 1,
-  auditPageSize = 25,
+  auditPageSize = savedPageSize(),
   auditTotalRecords = 0;
 let auditFilterBucket = null,
   auditFilterIdentity = null,
@@ -15,7 +32,7 @@ let auditFilterBucket = null,
 let _auditClickTimer = null;
 let currentBucketArchived = false;
 let currentPage = 1;
-let pageSize = 10;
+let pageSize = savedPageSize();
 let totalRecords = 0;
 const _sortPrefs = JSON.parse(
   localStorage.getItem("beacon_sort_prefs") || "{}",
@@ -72,9 +89,17 @@ async function apiRequest(endpoint, options = {}) {
     }
 
     if (!res.ok) {
-      const errorMsg = data?.errors?.[0]?.message || data?.error || `Request failed (${res.status})`;
-      notify("error", "Request failed", errorMsg);
-      return { ok: false, status: res.status, data };
+      const errorMsg =
+        data?.errors?.[0]?.message ||
+        data?.error ||
+        `Request failed (${res.status})`;
+      if (!options.quiet) notify("error", "Request failed", errorMsg);
+      return {
+        ok: false,
+        status: res.status,
+        data,
+        retryAfter: Number(res.headers.get("retry-after")) || 0,
+      };
     }
 
     return { ok: true, status: res.status, data };
@@ -201,7 +226,7 @@ function restoreViewFromUrl() {
     sortBy = params.get("sort") || sortBy;
     sortDir = params.get("dir") || sortDir;
     currentPage = parseInt(params.get("page")) || 1;
-    pageSize = parseInt(params.get("size")) || 10;
+    pageSize = parseInt(params.get("size")) || savedPageSize();
     searchQuery = params.get("q") || "";
     searchType = params.get("qtype") || "email";
     showBucket(bucket, false);
@@ -230,7 +255,7 @@ function restoreViewFromUrl() {
     subSortBy = params.get("sort") || subSortBy;
     subSortDir = params.get("dir") || subSortDir;
     subCurrentPage = parseInt(params.get("page")) || 1;
-    subPageSize = parseInt(params.get("size")) || 10;
+    subPageSize = parseInt(params.get("size")) || savedPageSize();
     const identity = params.get("identity");
     if (identity) {
       showView("subscriptions", false, true);
@@ -314,10 +339,18 @@ function attachBucketPicker(input, opts = {}) {
   const render = () => {
     const q = input.value.trim().toLowerCase();
     const matches = [...buckets]
-      .filter((b) => b.name.includes(q) || formatPermission(b.name).toLowerCase().includes(q))
+      .filter(
+        (b) =>
+          b.name.includes(q) ||
+          formatPermission(b.name).toLowerCase().includes(q),
+      )
       .sort((a, b) => Number(!!a.isArchived) - Number(!!b.isArchived));
-    options = [...(opts.allLabel && !q ? [{ all: true }] : []), ...matches.slice(0, 50)];
-    if (!options.length || (matches.length === 1 && matches[0].name === q)) return close();
+    options = [
+      ...(opts.allLabel && !q ? [{ all: true }] : []),
+      ...matches.slice(0, 50),
+    ];
+    if (!options.length || (matches.length === 1 && matches[0].name === q))
+      return close();
     paint(
       list,
       html`${options.map(
@@ -349,7 +382,8 @@ function attachBucketPicker(input, opts = {}) {
         </div>`,
       )}`,
     );
-    if (active >= 0) input.setAttribute("aria-activedescendant", `${list.id}-${active}`);
+    if (active >= 0)
+      input.setAttribute("aria-activedescendant", `${list.id}-${active}`);
     if (!list.matches(":popover-open")) list.showPopover();
     positionDropdown(input, list);
     list.classList.add("open");
@@ -370,7 +404,11 @@ function attachBucketPicker(input, opts = {}) {
       active = (active + step + options.length) % options.length;
       render();
       list.children[active]?.scrollIntoView({ block: "nearest" });
-    } else if (e.key === "Enter" && active >= 0 && list.classList.contains("open")) {
+    } else if (
+      e.key === "Enter" &&
+      active >= 0 &&
+      list.classList.contains("open")
+    ) {
       e.preventDefault();
       choose(options[active]);
     } else if (e.key === "Escape" && list.classList.contains("open")) {
@@ -379,4 +417,3 @@ function attachBucketPicker(input, opts = {}) {
     }
   });
 }
-

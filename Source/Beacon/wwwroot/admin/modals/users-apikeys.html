@@ -88,7 +88,8 @@
     <p id="renameUserModalDesc"></p>
     <div class="form-group">
       <label for="renameUserInput"
-        >New username <span class="required" data-tooltip="Required">*</span></label
+        >New username
+        <span class="required" data-tooltip="Required">*</span></label
       >
       <input
         type="text"
@@ -167,6 +168,8 @@
           class="btn-reveal"
           data-click="toggleReveal accountCurrentPassword $el"
           tabindex="-1"
+          aria-label="Show password"
+          aria-pressed="false"
         >
           <svg
             width="14"
@@ -175,6 +178,7 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
+            aria-hidden="true"
           >
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
             <circle cx="12" cy="12" r="3" />
@@ -184,7 +188,8 @@
     </div>
     <div class="form-group">
       <label for="accountNewPassword"
-        >New password <span class="required" data-tooltip="Required">*</span></label
+        >New password
+        <span class="required" data-tooltip="Required">*</span></label
       >
       <div class="input-reveal-wrapper">
         <input
@@ -198,6 +203,8 @@
           class="btn-reveal"
           data-click="toggleReveal accountNewPassword $el"
           tabindex="-1"
+          aria-label="Show password"
+          aria-pressed="false"
         >
           <svg
             width="14"
@@ -206,6 +213,7 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
+            aria-hidden="true"
           >
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
             <circle cx="12" cy="12" r="3" />
@@ -276,7 +284,8 @@
     <p id="userPasswordModalDesc"></p>
     <div class="form-group">
       <label for="userPasswordInput"
-        >New password <span class="required" data-tooltip="Required">*</span></label
+        >New password
+        <span class="required" data-tooltip="Required">*</span></label
       >
       <div class="input-reveal-wrapper">
         <input
@@ -294,6 +303,8 @@
           class="btn-reveal"
           data-click="toggleReveal userPasswordInput $el"
           tabindex="-1"
+          aria-label="Show password"
+          aria-pressed="false"
         >
           <svg
             width="14"
@@ -302,6 +313,7 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
+            aria-hidden="true"
           >
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
             <circle cx="12" cy="12" r="3" />
@@ -435,6 +447,8 @@
           class="btn-reveal"
           data-click="toggleReveal newUserPassword $el"
           tabindex="-1"
+          aria-label="Show password"
+          aria-pressed="false"
         >
           <svg
             width="14"
@@ -443,6 +457,7 @@
             fill="none"
             stroke="currentColor"
             stroke-width="2"
+            aria-hidden="true"
           >
             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
             <circle cx="12" cy="12" r="3" />
@@ -538,7 +553,8 @@
     </div>
     <div class="form-group">
       <label
-        >Permissions <span class="required" data-tooltip="Required">*</span></label
+        >Permissions
+        <span class="required" data-tooltip="Required">*</span></label
       >
       <div class="field-box" id="newApiKeyPermissions"></div>
     </div>
@@ -869,40 +885,107 @@
   <form class="modal modal--lg" data-guard data-submit="saveOidcProvider">
     <div class="modal-header">
       <h3 id="oidcProviderTitle">Add provider</h3>
-      <button type="button" class="btn btn-icon" data-click="closeOidcProviderSheet" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      <button
+        type="button"
+        class="btn btn-icon"
+        data-click="closeOidcProviderSheet"
+        aria-label="Close"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       </button>
     </div>
-    <p>Lets users sign in through an OpenID Connect provider, such as Authelia, Authentik, Pocket ID or Keycloak.</p>
+    <p>
+      Lets users sign in through an OpenID Connect provider, such as Authelia,
+      Authentik, Pocket ID or Keycloak.
+    </p>
     <div class="form-group">
       <label for="oidcName">Name</label>
-      <input type="text" id="oidcName" maxlength="100" placeholder="Company SSO" required />
+      <input
+        type="text"
+        id="oidcName"
+        maxlength="100"
+        placeholder="Company SSO"
+        required
+      />
     </div>
     <div class="form-group">
       <label for="oidcSlug">Key</label>
-      <input type="text" id="oidcSlug" maxlength="32" pattern="[a-z0-9-]+" placeholder="company-sso" required data-input="updateOidcRedirectUri" />
-      <div class="field-hint">Lowercase letters, numbers and hyphens. Part of the redirect URI.</div>
+      <input
+        type="text"
+        id="oidcSlug"
+        maxlength="32"
+        pattern="[a-z0-9-]+"
+        placeholder="company-sso"
+        required
+        data-input="updateOidcRedirectUri"
+      />
+      <div class="field-hint">
+        Lowercase letters, numbers and hyphens. Part of the redirect URI.
+      </div>
     </div>
     <div class="form-group">
       <label for="oidcRedirectUri">Redirect URI</label>
       <div class="input-row">
-        <input type="text" id="oidcRedirectUri" class="input mono" readonly data-instant />
-        <button type="button" class="btn btn-outline" data-click="copyInput oidcRedirectUri">Copy</button>
+        <input
+          type="text"
+          id="oidcRedirectUri"
+          class="input mono"
+          readonly
+          data-instant
+        />
+        <button
+          type="button"
+          class="btn btn-outline"
+          data-click="copyInput oidcRedirectUri"
+        >
+          Copy
+        </button>
       </div>
       <div class="field-hint">Register this address at the provider.</div>
     </div>
     <div class="form-group">
       <label for="oidcAuthority">Issuer URL</label>
-      <input type="url" id="oidcAuthority" maxlength="500" placeholder="https://auth.example.com" required />
+      <input
+        type="url"
+        id="oidcAuthority"
+        maxlength="500"
+        placeholder="https://auth.example.com"
+        required
+      />
     </div>
     <div class="form-group">
       <label for="oidcClientId">Client ID</label>
-      <input type="text" id="oidcClientId" maxlength="255" required autocomplete="off" />
+      <input
+        type="text"
+        id="oidcClientId"
+        maxlength="255"
+        required
+        autocomplete="off"
+      />
     </div>
     <div class="form-group">
       <label for="oidcClientSecret">Client secret</label>
-      <input type="password" id="oidcClientSecret" autocomplete="new-password" />
-      <div class="field-hint" id="oidcSecretHint">Leave empty for a public client.</div>
+      <input
+        type="password"
+        id="oidcClientSecret"
+        autocomplete="new-password"
+      />
+      <div class="field-hint" id="oidcSecretHint">
+        Leave empty for a public client.
+      </div>
     </div>
     <details class="advanced">
       <summary>Scopes and claims</summary>
@@ -912,7 +995,11 @@
       </div>
       <div class="form-group">
         <label for="oidcUsernameClaim">Username claim</label>
-        <input type="text" id="oidcUsernameClaim" placeholder="preferred_username" />
+        <input
+          type="text"
+          id="oidcUsernameClaim"
+          placeholder="preferred_username"
+        />
       </div>
       <div class="form-group">
         <label for="oidcEmailClaim">Email claim</label>
@@ -923,7 +1010,9 @@
       <label class="checkbox-toggle">
         <div>
           <div class="checkbox-toggle-label select-none">Enabled</div>
-          <div class="checkbox-toggle-desc">Shows the sign-in button on the sign-in page.</div>
+          <div class="checkbox-toggle-desc">
+            Shows the sign-in button on the sign-in page.
+          </div>
         </div>
         <input type="checkbox" id="oidcEnabled" />
         <span class="toggle-track"></span>
@@ -933,7 +1022,10 @@
       <label class="checkbox-toggle">
         <div>
           <div class="checkbox-toggle-label select-none">Create accounts</div>
-          <div class="checkbox-toggle-desc">Off: only users whose email address matches a verified email at the provider can sign in.</div>
+          <div class="checkbox-toggle-desc">
+            Off: only users whose email address matches a verified email at the
+            provider can sign in.
+          </div>
         </div>
         <input type="checkbox" id="oidcCreateAccounts" />
         <span class="toggle-track"></span>
@@ -947,7 +1039,15 @@
       </select>
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-destructive" id="oidcDeleteBtn" data-click="deleteOidcProvider" hidden>Delete</button>
+      <button
+        type="button"
+        class="btn btn-destructive"
+        id="oidcDeleteBtn"
+        data-click="deleteOidcProvider"
+        hidden
+      >
+        Delete
+      </button>
       <button type="submit" class="btn btn-primary">Save provider</button>
     </div>
   </form>
@@ -963,18 +1063,49 @@
   <form class="modal modal--sm" data-submit="confirmSsoPassword">
     <div class="modal-header">
       <h3 id="ssoPasswordTitle">Confirm your password</h3>
-      <button type="button" class="btn btn-icon" data-click="closeSsoPasswordModal" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      <button
+        type="button"
+        class="btn btn-icon"
+        data-click="closeSsoPasswordModal"
+        aria-label="Close"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
       </button>
     </div>
     <p id="ssoPasswordDesc"></p>
     <div class="form-group">
       <label for="ssoPasswordInput">Current password</label>
-      <input type="password" id="ssoPasswordInput" autocomplete="current-password" required />
+      <input
+        type="password"
+        id="ssoPasswordInput"
+        autocomplete="current-password"
+        required
+      />
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-outline" data-click="closeSsoPasswordModal">Cancel</button>
-      <button type="submit" class="btn btn-primary" id="ssoPasswordBtn">Continue</button>
+      <button
+        type="button"
+        class="btn btn-outline"
+        data-click="closeSsoPasswordModal"
+      >
+        Cancel
+      </button>
+      <button type="submit" class="btn btn-primary" id="ssoPasswordBtn">
+        Continue
+      </button>
     </div>
   </form>
 </dialog>

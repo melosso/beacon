@@ -42,7 +42,7 @@ public static class AuthEndpoints
         var opts = apiKeyOptions.Get(ApiKeyAuthExtensions.SchemeName);
         var userAuthentication = opts.UserAuthentication ?? "";
         var signingKey = jwtOptions.Get(JwtAuthExtensions.SchemeName).SigningKey;
-        var expiresAt = DateTimeOffset.UtcNow.AddHours(1);
+        var expiresAt = DateTimeOffset.UtcNow + JwtAuthHandler.SessionSlide(request.Remember);
 
         // Key on the account when one is named, otherwise on the caller: an API-key login has no subject.
         var lockKey = !string.IsNullOrEmpty(request.Username)
@@ -68,7 +68,7 @@ public static class AuthEndpoints
         IResult Granted(string subject, string role, bool adminKey = false, bool keyLogin = false)
         {
             lockout.Reset(lockKey);
-            return OkWithCookie(httpContext, env, signingKey, subject, expiresAt, role, adminKey, keyLogin: keyLogin);
+            return OkWithCookie(httpContext, env, signingKey, subject, expiresAt, role, adminKey, keyLogin: keyLogin, remember: request.Remember);
         }
 
         if (configService.Get().RequireUserSignIn && userAuthentication is "user" or "both")
@@ -185,15 +185,16 @@ public static class AuthEndpoints
         var role = httpContext.User.FindFirstValue(ClaimTypes.Role) ?? "admin";
         var adminKey = httpContext.User.HasClaim(JwtAuthHandler.AdminKeyClaim, "true");
         var keyLogin = httpContext.User.HasClaim(JwtAuthHandler.KeyLoginClaim, "true");
+        var remember = httpContext.User.HasClaim(JwtAuthHandler.RememberClaim, "true");
         if (!long.TryParse(httpContext.User.FindFirstValue(JwtAuthHandler.AuthTimeClaim), out var authSeconds))
             return Results.Unauthorized();
         var authTime = DateTimeOffset.FromUnixTimeSeconds(authSeconds);
-        if (JwtAuthHandler.RefreshedExpiry(authTime, DateTimeOffset.UtcNow, TimeSpan.FromHours(1)) is not { } expiresAt)
+        if (JwtAuthHandler.RefreshedExpiry(authTime, DateTimeOffset.UtcNow, JwtAuthHandler.SessionSlide(remember), remember) is not { } expiresAt)
             return Results.Unauthorized();
         // One live token per session: a concurrent refresh that lost the revocation claim gets no replacement.
         if (!await JwtAuthHandler.RevokeAsync(tokenUsage, signingKey, JwtAuthHandler.ReadToken(httpContext.Request)))
             return Results.Conflict();
-        return OkWithCookie(httpContext, env, signingKey, sub, expiresAt, role, adminKey, authTime, keyLogin);
+        return OkWithCookie(httpContext, env, signingKey, sub, expiresAt, role, adminKey, authTime, keyLogin, remember);
     }
 
     private static async Task<IResult> Logout(HttpContext httpContext, IOptionsMonitor<JwtAuthOptions> jwtOptions, TokenUsageRepository tokenUsage)
@@ -237,9 +238,10 @@ public static class AuthEndpoints
         string role,
         bool adminKey = false,
         DateTimeOffset? authTime = null,
-        bool keyLogin = false)
+        bool keyLogin = false,
+        bool remember = false)
     {
-        AppendSessionCookie(httpContext, env, signingKey, subject, expiresAt, role, adminKey, authTime, keyLogin);
+        AppendSessionCookie(httpContext, env, signingKey, subject, expiresAt, role, adminKey, authTime, keyLogin, remember);
         return Results.Ok(new { role, username = subject, expiresAt = expiresAt.ToString("o") });
     }
 
@@ -252,18 +254,19 @@ public static class AuthEndpoints
         string role,
         bool adminKey = false,
         DateTimeOffset? authTime = null,
-        bool keyLogin = false)
+        bool keyLogin = false,
+        bool remember = false)
     {
-        var token = JwtAuthHandler.CreateToken(signingKey, subject, expiresAt, role, adminKey, authTime, keyLogin);
+        var token = JwtAuthHandler.CreateToken(signingKey, subject, expiresAt, role, adminKey, authTime, keyLogin, remember);
         httpContext.Response.Cookies.Append(JwtAuthHandler.CookieName, token, new CookieOptions
         {
             HttpOnly = true,
             Secure = !env.IsDevelopment(),     // HTTPS-only in production
             SameSite = SameSiteMode.Lax,         // CSRF protection; works same-site (incl. different ports on localhost)
             Path = "/",
-            Expires = expiresAt
+            Expires = remember ? expiresAt : null
         });
     }
 
-    internal sealed record LoginRequest(string? ApiKey = null, string? Username = null, string? Password = null);
+    internal sealed record LoginRequest(string? ApiKey = null, string? Username = null, string? Password = null, bool Remember = false);
 }

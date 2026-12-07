@@ -14,6 +14,7 @@ Use the command line to manage accounts, sign-in providers, API keys and webhook
 | `accounts password <username>` | Sets a password. Minimum 12 characters |
 | `accounts promote\|demote <username>` | Sets the role to `admin` or `user` |
 | `accounts enable\|disable <username>` | Allows or blocks sign-in |
+| `accounts unlock <username>` | Lifts a sign-in lock after too many failed attempts. No restart needed |
 | `accounts delete <username>` | Deletes the account |
 | `accounts apikey <username>` | Replaces the account API key. Prints the new key once |
 | `accounts providers` | Returns single sign-on providers |

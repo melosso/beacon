@@ -11,6 +11,7 @@ using Beacon.Middleware;
 using Beacon.Security;
 using Beacon.Storage;
 using Beacon.Tokens;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -101,6 +102,8 @@ try
     // Configure Kestrel to listen on both API and Admin ports
     builder.WebHost.ConfigureKestrel(options =>
     {
+        // The Server header discloses the web server.
+        options.AddServerHeader = false;
         options.ListenAnyIP(hostOptions.ApiPort);
         options.ListenAnyIP(hostOptions.AdminPort);
     });
@@ -146,6 +149,8 @@ try
     if (hostOptions.UseHostBasedRouting && builder.Configuration["AllowedHosts"] is null or "*")
         builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
             o.AllowedHosts = [.. hostOptions.ApiHosts, .. hostOptions.AdminHosts, "localhost", "127.0.0.1", "[::1]"]);
+    // The default rejection page is an ASP.NET signature: rejected hosts get an empty 400.
+    builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o => o.IncludeFailureMessage = false);
 
     // Encryption at rest is a production concern; in Development it only dirties the working tree.
     if (!builder.Environment.IsDevelopment())
@@ -333,6 +338,10 @@ try
             options.ForwardDefaultSelector = JwtAuthExtensions.SelectScheme;
         });
 
+    // Antiforgery tokens on open preference pages survive restarts and work across instances that share .core.
+    builder.Services.AddDataProtection()
+        .SetApplicationName("Beacon")
+        .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(encryptionService.CertificatesPath, "keys")));
     builder.Services.AddAntiforgery();
     builder.Services.AddAuthorization(options =>
     {
@@ -488,29 +497,39 @@ try
             as Microsoft.AspNetCore.Http.BadHttpRequestException;
         if (badRequest is null)
         {
-            await ApiError.WriteServerErrorAsync(context);
+            if (context.Request.Path.StartsWithSegments("/api"))
+                await ApiError.WriteServerErrorAsync(context);
+            else
+                await ErrorPage.WriteAsync(context, StatusCodes.Status500InternalServerError);
+            return;
+        }
+        if (!context.Request.Path.StartsWithSegments("/api"))
+        {
+            await ErrorPage.WriteAsync(context, badRequest.StatusCode);
             return;
         }
         context.Response.StatusCode = badRequest.StatusCode;
         await context.Response.WriteAsJsonAsync(new ApiError(ApiErrorCode.InvalidRequest, "Invalid request body. Send valid JSON or form data."));
     }));
 
-    // Error statuses without a body: an ApiError on API paths, the 404 page elsewhere.
+    // Error statuses without a body: an ApiError on API paths, the error page elsewhere.
     app.UseStatusCodePages(async context =>
     {
         var http = context.HttpContext;
         if (http.Request.Path.StartsWithSegments("/api"))
         {
+            // Unauthenticated requests to unknown API paths or methods return 401 to prevent route enumeration.
+            var unmatched = http.GetEndpoint() is null || http.Response.StatusCode == StatusCodes.Status405MethodNotAllowed;
+            if (unmatched && http.User.Identity?.IsAuthenticated != true)
+            {
+                http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                http.Response.Headers.Remove("Allow");
+                http.Response.Headers.WWWAuthenticate = "Bearer";
+            }
             await http.Response.WriteAsJsonAsync(ApiError.ForStatus(http.Response.StatusCode));
             return;
         }
-        var notFoundPath = Path.Combine(app.Environment.WebRootPath, "404.html");
-        if (http.Response.StatusCode == StatusCodes.Status404NotFound && File.Exists(notFoundPath))
-        {
-            http.Response.ContentType = "text/html";
-            http.Response.Headers.ContentSecurityPolicy = AdminCsp(http);
-            await http.Response.SendFileAsync(notFoundPath);
-        }
+        await ErrorPage.WriteAsync(http, http.Response.StatusCode);
     });
 
     // Must run before rate limiting and host routing: both key off the resolved client IP / host.
@@ -746,25 +765,7 @@ try
         }
         else
         {
-            // API context: serve index.html if it exists
-            var indexPath = Path.Combine(app.Environment.WebRootPath, "index.html");
-            if (File.Exists(indexPath))
-            {
-                context.Response.ContentType = "text/html";
-                context.Response.Headers.ContentSecurityPolicy = AdminCsp(context);
-                await context.Response.SendFileAsync(indexPath);
-            }
-            else
-            {
-                context.Response.StatusCode = 404;
-                var notFoundPath = Path.Combine(app.Environment.WebRootPath, "404.html");
-                if (File.Exists(notFoundPath))
-                {
-                    context.Response.ContentType = "text/html";
-                    context.Response.Headers.ContentSecurityPolicy = AdminCsp(context);
-                    await context.Response.SendFileAsync(notFoundPath);
-                }
-            }
+            await ErrorPage.WriteAsync(context, StatusCodes.Status404NotFound);
         }
     }).ExcludeFromDescription();
 

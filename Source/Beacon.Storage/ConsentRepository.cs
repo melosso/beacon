@@ -158,7 +158,8 @@ public sealed class ConsentRepository : IConsentRepository
         {
             var hashLower = emailHash.ToLowerInvariant();
             var likePat = hashLower.Contains('*') ? hashLower.Replace('*', '%') : hashLower + '%';
-            query = query.Where(e => EF.Functions.Like(e.EmailHash, likePat));
+            // Configuration entries have an empty hash: a lone wildcard would match them.
+            query = query.Where(e => e.Kind != AuditKind.Configuration && EF.Functions.Like(e.EmailHash, likePat));
         }
 
         var total = await query.CountAsync(ct);
@@ -371,13 +372,27 @@ public sealed class ConsentRepository : IConsentRepository
             .Where(e => e.Bucket == bucket)
             .ExecuteDeleteAsync();
 
-        await _context.ConsentAuditEntries
-            .Where(e => e.Bucket == bucket)
-            .ExecuteDeleteAsync();
-
         return await _context.ConsentRecords
             .Where(r => r.Bucket == bucket)
             .ExecuteDeleteAsync();
+    }
+
+    public async Task AddConfigurationAuditAsync(string bucket, string action, string? permission, string? actorId, CancellationToken ct = default)
+    {
+        _context.ConsentAuditEntries.Add(new ConsentAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            Kind = AuditKind.Configuration,
+            Bucket = bucket,
+            EmailHash = "",
+            Permission = permission ?? "",
+            NewStatus = ConsentStatus.OptedIn,
+            Source = ConsentSource.Admin,
+            ActorId = actorId,
+            Action = action,
+            ChangedAt = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync(ct);
     }
 
     public async Task<int> DeletePermissionAsync(string bucket, string permission)
@@ -632,6 +647,34 @@ public sealed class ConsentRepository : IConsentRepository
             .Where(r => emailHashes.Contains(r.EmailHash))
             .OrderBy(r => r.EmailHash).ThenBy(r => r.Bucket).ThenBy(r => r.Permission)
             .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlySet<string>> GetSuppressedAsync(IReadOnlyCollection<string> emailHashes, CancellationToken ct = default) =>
+        emailHashes.Count == 0
+            ? new HashSet<string>()
+            : (await _context.Suppressions.AsNoTracking()
+                .Where(s => emailHashes.Contains(s.EmailHash))
+                .Select(s => s.EmailHash)
+                .ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+
+    public async Task<IReadOnlyList<string>> SetSuppressedAsync(IReadOnlyCollection<string> emailHashes, bool suppressed, ConsentSource source, string? actorId, CancellationToken ct = default)
+    {
+        var existing = await GetSuppressedAsync(emailHashes, ct);
+        var changed = emailHashes.Distinct(StringComparer.Ordinal).Where(h => existing.Contains(h) != suppressed).ToList();
+        if (changed.Count == 0)
+            return changed;
+
+        if (suppressed)
+        {
+            var now = DateTime.UtcNow;
+            _context.Suppressions.AddRange(changed.Select(h => new Suppression { EmailHash = h, Source = source, ActorId = actorId, CreatedAt = now }));
+            await _context.SaveChangesAsync(ct);
+        }
+        else
+        {
+            await _context.Suppressions.Where(s => changed.Contains(s.EmailHash)).ExecuteDeleteAsync(ct);
+        }
+        return changed;
     }
 
     public async Task<IDisposable> BeginTransactionAsync()

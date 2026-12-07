@@ -13,7 +13,7 @@
   <body>
     <!-- LOGIN_PROMO_BAR_PLACEHOLDER -->
 
-    <main class="auth-page" id="loginOverlay" hidden>
+    <main class="auth-page auth-split" id="loginOverlay" hidden>
       <button
         type="button"
         class="btn-icon theme-toggle auth-theme-toggle"
@@ -53,209 +53,232 @@
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
         </svg>
       </button>
-      <div class="auth-brand select-none">
-        <div class="brand-avatar brand-avatar--lg">
-          <svg
-            viewBox="0 0 20 20"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            class="brand-avatar-bg"
-            aria-hidden="true"
-          >
-            <g clip-path="url(#beacon-avatar-clip)">
-              <rect width="20" height="20" fill="#000" rx="5.5" />
-              <rect
-                width="20"
-                height="20"
-                fill="url(#beacon-avatar-gradient)"
-                fill-opacity="0.2"
-                rx="5.5"
-              />
-              <g filter="url(#beacon-avatar-blur-1)" opacity="0.3">
-                <circle
-                  cx="16"
-                  cy="17"
-                  r="6"
-                  fill="#FF64B4"
-                  fill-opacity="0.671"
-                />
-              </g>
-              <g filter="url(#beacon-avatar-blur-2)" opacity="0.1">
-                <circle
-                  cx="16"
-                  cy="16"
-                  r="6"
-                  fill="#FF64B4"
-                  fill-opacity="0.671"
-                />
-              </g>
-              <g filter="url(#beacon-avatar-blur-3)" opacity="0.4">
-                <circle
-                  cx="17"
-                  cy="19"
-                  r="6"
-                  fill="#FF64B4"
-                  fill-opacity="0.671"
-                />
-              </g>
-              <rect
-                width="20"
-                height="20"
-                fill="#FF64B4"
-                fill-opacity="0.15"
-                rx="5.5"
-              />
-              <g class="blend-hard-light">
+      <aside class="auth-aside">
+        <div class="auth-brand select-none">
+          <div class="brand-avatar brand-avatar--lg">
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              class="brand-avatar-bg"
+              aria-hidden="true"
+            >
+              <g clip-path="url(#beacon-avatar-clip)">
+                <rect width="20" height="20" fill="#000" rx="5.5" />
                 <rect
                   width="20"
                   height="20"
-                  fill="#6A62FF"
-                  fill-opacity="0.1"
+                  fill="url(#beacon-avatar-gradient)"
+                  fill-opacity="0.2"
                   rx="5.5"
                 />
+                <g filter="url(#beacon-avatar-blur-1)" opacity="0.3">
+                  <circle
+                    cx="16"
+                    cy="17"
+                    r="6"
+                    fill="#FF64B4"
+                    fill-opacity="0.671"
+                  />
+                </g>
+                <g filter="url(#beacon-avatar-blur-2)" opacity="0.1">
+                  <circle
+                    cx="16"
+                    cy="16"
+                    r="6"
+                    fill="#FF64B4"
+                    fill-opacity="0.671"
+                  />
+                </g>
+                <g filter="url(#beacon-avatar-blur-3)" opacity="0.4">
+                  <circle
+                    cx="17"
+                    cy="19"
+                    r="6"
+                    fill="#FF64B4"
+                    fill-opacity="0.671"
+                  />
+                </g>
+                <rect
+                  width="20"
+                  height="20"
+                  fill="#FF64B4"
+                  fill-opacity="0.15"
+                  rx="5.5"
+                />
+                <g class="blend-hard-light">
+                  <rect
+                    width="20"
+                    height="20"
+                    fill="#6A62FF"
+                    fill-opacity="0.1"
+                    rx="5.5"
+                  />
+                </g>
               </g>
-            </g>
-            <rect
-              width="19"
-              height="19"
-              x="0.5"
-              y="0.5"
+              <rect
+                width="19"
+                height="19"
+                x="0.5"
+                y="0.5"
+                stroke="#FDFDFD"
+                stroke-opacity="0.1"
+                rx="5"
+              />
+              <defs>
+                <filter
+                  id="beacon-avatar-blur-1"
+                  width="32"
+                  height="32"
+                  x="0"
+                  y="1"
+                  color-interpolation-filters="sRGB"
+                  filterUnits="userSpaceOnUse"
+                >
+                  <feFlood flood-opacity="0" result="BackgroundImageFix" />
+                  <feBlend
+                    in="SourceGraphic"
+                    in2="BackgroundImageFix"
+                    result="shape"
+                  />
+                  <feGaussianBlur
+                    result="effect1_foregroundBlur"
+                    stdDeviation="5"
+                  />
+                </filter>
+                <filter
+                  id="beacon-avatar-blur-2"
+                  width="22"
+                  height="22"
+                  x="5"
+                  y="5"
+                  color-interpolation-filters="sRGB"
+                  filterUnits="userSpaceOnUse"
+                >
+                  <feFlood flood-opacity="0" result="BackgroundImageFix" />
+                  <feBlend
+                    in="SourceGraphic"
+                    in2="BackgroundImageFix"
+                    result="shape"
+                  />
+                  <feGaussianBlur
+                    result="effect1_foregroundBlur"
+                    stdDeviation="5"
+                  />
+                </filter>
+                <filter
+                  id="beacon-avatar-blur-3"
+                  width="28"
+                  height="28"
+                  x="3"
+                  y="5"
+                  color-interpolation-filters="sRGB"
+                  filterUnits="userSpaceOnUse"
+                >
+                  <feFlood flood-opacity="0" result="BackgroundImageFix" />
+                  <feBlend
+                    in="SourceGraphic"
+                    in2="BackgroundImageFix"
+                    result="shape"
+                  />
+                  <feGaussianBlur
+                    result="effect1_foregroundBlur"
+                    stdDeviation="5"
+                  />
+                </filter>
+                <linearGradient
+                  id="beacon-avatar-gradient"
+                  x1="10"
+                  y1="0"
+                  x2="10"
+                  y2="20"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop stop-color="#FF64B4" />
+                  <stop offset="1" stop-color="#6A62FF" stop-opacity="0" />
+                </linearGradient>
+                <clipPath id="beacon-avatar-clip">
+                  <rect width="20" height="20" rx="5.5" />
+                </clipPath>
+              </defs>
+            </svg>
+            <svg
+              class="brand-avatar-icon"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
               stroke="#FDFDFD"
-              stroke-opacity="0.1"
-              rx="5"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"
+              />
+            </svg>
+          </div>
+          <span class="auth-brand-name">Beacon</span>
+        </div>
+        <div class="auth-statement">
+          <p class="auth-statement-title">
+            Consent and opt&#8209;out management.
+          </p>
+          <p>Every opt-out, honoured everywhere.</p>
+        </div>
+      </aside>
+      <div class="auth-pane">
+        <form class="auth-box" id="authForm" data-submit="authenticate">
+          <h1 id="loginHeading">Sign in</h1>
+          <p id="authOverlayDesc">Use your admin account.</p>
+          <div class="form-group" id="usernameGroup">
+            <label for="usernameInput">Username</label>
+            <input
+              type="text"
+              id="usernameInput"
+              autocomplete="username"
+              placeholder="Your username"
+              required
             />
-            <defs>
-              <filter
-                id="beacon-avatar-blur-1"
-                width="32"
-                height="32"
-                x="0"
-                y="1"
-                color-interpolation-filters="sRGB"
-                filterUnits="userSpaceOnUse"
-              >
-                <feFlood flood-opacity="0" result="BackgroundImageFix" />
-                <feBlend
-                  in="SourceGraphic"
-                  in2="BackgroundImageFix"
-                  result="shape"
-                />
-                <feGaussianBlur
-                  result="effect1_foregroundBlur"
-                  stdDeviation="5"
-                />
-              </filter>
-              <filter
-                id="beacon-avatar-blur-2"
-                width="22"
-                height="22"
-                x="5"
-                y="5"
-                color-interpolation-filters="sRGB"
-                filterUnits="userSpaceOnUse"
-              >
-                <feFlood flood-opacity="0" result="BackgroundImageFix" />
-                <feBlend
-                  in="SourceGraphic"
-                  in2="BackgroundImageFix"
-                  result="shape"
-                />
-                <feGaussianBlur
-                  result="effect1_foregroundBlur"
-                  stdDeviation="5"
-                />
-              </filter>
-              <filter
-                id="beacon-avatar-blur-3"
-                width="28"
-                height="28"
-                x="3"
-                y="5"
-                color-interpolation-filters="sRGB"
-                filterUnits="userSpaceOnUse"
-              >
-                <feFlood flood-opacity="0" result="BackgroundImageFix" />
-                <feBlend
-                  in="SourceGraphic"
-                  in2="BackgroundImageFix"
-                  result="shape"
-                />
-                <feGaussianBlur
-                  result="effect1_foregroundBlur"
-                  stdDeviation="5"
-                />
-              </filter>
-              <linearGradient
-                id="beacon-avatar-gradient"
-                x1="10"
-                y1="0"
-                x2="10"
-                y2="20"
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop stop-color="#FF64B4" />
-                <stop offset="1" stop-color="#6A62FF" stop-opacity="0" />
-              </linearGradient>
-              <clipPath id="beacon-avatar-clip">
-                <rect width="20" height="20" rx="5.5" />
-              </clipPath>
-            </defs>
-          </svg>
-          <svg
-            class="brand-avatar-icon"
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#FDFDFD"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+          </div>
+          <div class="form-group">
+            <label for="apiKeyInput" id="apiKeyLabel">Password</label>
+            <input
+              type="password"
+              id="apiKeyInput"
+              autocomplete="current-password"
+              placeholder="Your password"
+              required
+            />
+          </div>
+          <label class="auth-remember" for="rememberInput">
+            <span class="switch">
+              <input type="checkbox" role="switch" id="rememberInput" />
+              <span class="slider"></span>
+            </span>
+            Remember me
+          </label>
+          <p class="auth-error" id="authError" role="alert" hidden></p>
+          <button
+            type="submit"
+            class="btn btn-primary btn-block"
+            id="signInBtn"
           >
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-          </svg>
-        </div>
-        <span class="auth-brand-name">Beacon</span>
+            <span class="btn-label">Sign in</span><span class="spinner"></span>
+          </button>
+          <div class="auth-divider" id="authToggleSep" hidden>Or</div>
+          <button
+            type="button"
+            class="btn btn-outline btn-block"
+            id="authToggleBtn"
+            data-click="toggleAuthMode"
+            hidden
+          ></button>
+          <div class="sso-providers" id="ssoProviders" hidden></div>
+        </form>
+        <div class="auth-footer"><!-- LOGIN_FOOTER_PLACEHOLDER --></div>
       </div>
-      <form class="auth-box" id="authForm" data-submit="authenticate">
-        <h1 id="loginHeading">Sign in</h1>
-        <p id="authOverlayDesc">Enter your credentials to sign in.</p>
-        <div class="form-group" id="usernameGroup">
-          <label for="usernameInput">Username</label>
-          <input
-            type="text"
-            id="usernameInput"
-            autocomplete="username"
-            placeholder="user@example.com"
-            required
-          />
-        </div>
-        <div class="form-group">
-          <label for="apiKeyInput" id="apiKeyLabel">Password</label>
-          <input
-            type="password"
-            id="apiKeyInput"
-            autocomplete="current-password"
-            placeholder="*****"
-            required
-          />
-        </div>
-        <p class="auth-error" id="authError" role="alert" hidden></p>
-        <button type="submit" class="btn btn-primary btn-block" id="signInBtn">
-          <span class="btn-label">Sign in</span><span class="spinner"></span>
-        </button>
-        <div class="auth-divider" id="authToggleSep" hidden>Or</div>
-        <button
-          type="button"
-          class="btn btn-outline btn-block"
-          id="authToggleBtn"
-          data-click="toggleAuthMode"
-          hidden
-        ></button>
-        <div class="sso-providers" id="ssoProviders" hidden></div>
-      </form>
-      <div class="auth-footer"><!-- LOGIN_FOOTER_PLACEHOLDER --></div>
     </main>
 
     <script src="/admin/config.js" defer></script>

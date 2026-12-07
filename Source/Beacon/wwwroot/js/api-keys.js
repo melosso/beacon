@@ -118,35 +118,43 @@ function renderApiKeysTable(keys) {
           <td>${k.activeUntil ? parseServerDate(k.activeUntil).toLocaleDateString(UI_LOCALE, { timeZone: "UTC" }) : html`<span class="text-muted">—</span>`}</td>
           <td>${k.createdAt ? parseServerDate(k.createdAt).toLocaleDateString(UI_LOCALE) : "-"}</td>
           <td>${k.lastUsedAt ? formatRelativeTime(k.lastUsedAt) : html`<span class="text-muted">${k.user ? "—" : "Never"}</span>`}</td>
-          <td class="col-actions">${rowMenu(`apiKeyDropdown-${k.id}`, k.user ? [
-            ["Regenerate key", () => regenerateUserApiKey(k.user.id, k.user.username)],
-          ] : [
-            [
-              "Edit permissions",
-              () =>
-                openEditApiKeyPermissionsModal(
-                  k.id,
-                  k.name,
-                  k.permissions || [],
-                ),
-            ],
-            [
-              "Edit validity window",
-              () =>
-                openEditApiKeyDatesModal(
-                  k.id,
-                  k.name,
-                  k.activeFrom || "",
-                  k.activeUntil || "",
-                ),
-            ],
-            [
-              k.isEnabled ? "Disable" : "Enable",
-              () => toggleApiKeyEnabled(k.id, k.isEnabled),
-            ],
-            ["Rotate key", () => rotateApiKey(k.id, k.name)],
-            ["Delete", () => deleteApiKey(k.id, k.name), true],
-          ])}</td>
+          <td class="col-actions">${rowMenu(
+            `apiKeyDropdown-${k.id}`,
+            k.user
+              ? [
+                  [
+                    "Regenerate key",
+                    () => regenerateUserApiKey(k.user.id, k.user.username),
+                  ],
+                ]
+              : [
+                  [
+                    "Edit permissions",
+                    () =>
+                      openEditApiKeyPermissionsModal(
+                        k.id,
+                        k.name,
+                        k.permissions || [],
+                      ),
+                  ],
+                  [
+                    "Edit validity window",
+                    () =>
+                      openEditApiKeyDatesModal(
+                        k.id,
+                        k.name,
+                        k.activeFrom || "",
+                        k.activeUntil || "",
+                      ),
+                  ],
+                  [
+                    k.isEnabled ? "Disable" : "Enable",
+                    () => toggleApiKeyEnabled(k.id, k.isEnabled),
+                  ],
+                  ["Rotate key", () => rotateApiKey(k.id, k.name)],
+                  ["Delete", () => deleteApiKey(k.id, k.name), true],
+                ],
+          )}</td>
         </tr>`;
     })}`,
   );
@@ -272,7 +280,9 @@ async function createApiKey() {
     const newKeyOut = document.getElementById("newApiKeyOutput");
     newKeyOut.textContent = _newRawApiKey;
     document.getElementById("newApiKeyRevealSection").hidden = false;
-    document.getElementById("newApiKeyRevealSection").setAttribute("data-uncopied", "");
+    document
+      .getElementById("newApiKeyRevealSection")
+      .setAttribute("data-uncopied", "");
     guardReset("addApiKeyModal");
     triggerClass(newKeyOut, "key-new", 1200);
     btn.querySelector(".btn-label").textContent = "Done";
@@ -283,7 +293,9 @@ async function createApiKey() {
 
 function copyNewApiKey() {
   if (!_newRawApiKey) return;
-  document.getElementById("newApiKeyRevealSection").removeAttribute("data-uncopied");
+  document
+    .getElementById("newApiKeyRevealSection")
+    .removeAttribute("data-uncopied");
   clipboardWrite(_newRawApiKey).then(() => {
     triggerClass(document.getElementById("newApiKeyOutput"), "key-copied", 700);
     notify("success", "API key copied");
@@ -345,7 +357,9 @@ function closeApiKeyRevealModal(force) {
 
 function copyRotatedApiKey() {
   if (!_rotatedApiKey) return;
-  document.getElementById("apiKeyRevealOutput").removeAttribute("data-uncopied");
+  document
+    .getElementById("apiKeyRevealOutput")
+    .removeAttribute("data-uncopied");
   clipboardWrite(_rotatedApiKey).then(() => {
     triggerClass(
       document.getElementById("apiKeyRevealOutput"),

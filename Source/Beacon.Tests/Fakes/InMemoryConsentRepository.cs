@@ -170,6 +170,14 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
         return Task.FromResult(keysToRemove.Count);
     }
 
+    public List<(string Bucket, string Action, string? Permission, string? ActorId)> ConfigurationAudits { get; } = [];
+
+    public Task AddConfigurationAuditAsync(string bucket, string action, string? permission, string? actorId, CancellationToken ct = default)
+    {
+        ConfigurationAudits.Add((bucket, action, permission, actorId));
+        return Task.CompletedTask;
+    }
+
     public Task<int> DeletePermissionAsync(string bucket, string permission)
     {
         var keysToRemove = _records
@@ -234,6 +242,14 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
 
         return Task.FromResult<IdentityDetails?>(details);
     }
+
+    private readonly HashSet<string> _suppressed = new(StringComparer.Ordinal);
+
+    public Task<IReadOnlySet<string>> GetSuppressedAsync(IReadOnlyCollection<string> emailHashes, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlySet<string>>(emailHashes.Where(_suppressed.Contains).ToHashSet(StringComparer.Ordinal));
+
+    public Task<IReadOnlyList<string>> SetSuppressedAsync(IReadOnlyCollection<string> emailHashes, bool suppressed, ConsentSource source, string? actorId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<string>>(emailHashes.Distinct().Where(h => suppressed ? _suppressed.Add(h) : _suppressed.Remove(h)).ToList());
 
     public Task<IDisposable> BeginTransactionAsync() => Task.FromResult<IDisposable>(new NoOpDisposable());
     public Task CommitTransactionAsync() => Task.CompletedTask;

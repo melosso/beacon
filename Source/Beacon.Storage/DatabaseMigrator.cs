@@ -1,3 +1,4 @@
+using Beacon.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Beacon.Storage;
@@ -7,10 +8,13 @@ public static class DatabaseMigrator
     public static void Initialize(BeaconDbContext db)
     {
         db.Database.EnsureCreated();
+        // The backfill runs if the upgrade creates the Suppressions table.
+        var backfillSuppressions = !SuppressionsTableExists(db);
 
         if (!db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ?? true)
         {
             SchemaReconciler.Apply(db);
+            if (backfillSuppressions) BackfillSuppressions(db);
             return;
         }
 
@@ -21,6 +25,7 @@ public static class DatabaseMigrator
         MigrateWebhookDeliveryErrors(db);
         MigrateSubmissionForms(db);
         MigrateArchivedBuckets(db);
+        MigrateSuppressions(db);
         MigrateBucketPermissions(db);
         MigrateSystemConfiguration(db);
         MigrateEmailQueue(db);
@@ -30,6 +35,37 @@ public static class DatabaseMigrator
         MigrateConsentAuditEntries(db);
         MigrateApiKeys(db);
         MigrateBrandIdentities(db);
+        if (backfillSuppressions) BackfillSuppressions(db);
+    }
+
+    private static bool SuppressionsTableExists(BeaconDbContext db)
+    {
+        try
+        {
+            _ = db.Suppressions.AsNoTracking().Any();
+            return true;
+        }
+        catch (System.Data.Common.DbException)
+        {
+            return false;
+        }
+    }
+
+    // Erased hashes with no records get a suppression row.
+    private static void BackfillSuppressions(BeaconDbContext db)
+    {
+        var erased = db.ConsentAuditEntries.AsNoTracking()
+            .Where(e => e.Source == ConsentSource.Erasure)
+            .Select(e => e.EmailHash)
+            .Distinct()
+            .Where(hash => !db.ConsentRecords.Any(r => r.EmailHash == hash))
+            .ToList();
+        if (erased.Count == 0)
+            return;
+        var now = DateTime.UtcNow;
+        db.Suppressions.AddRange(erased.Select(hash => new Suppression { EmailHash = hash, Source = ConsentSource.Erasure, ActorId = "upgrade", CreatedAt = now }));
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
     }
 
     private static HashSet<string> GetColumns(BeaconDbContext db, string table)
@@ -139,6 +175,21 @@ public static class DatabaseMigrator
                 CREATE TABLE ArchivedBuckets (
                     Bucket TEXT NOT NULL PRIMARY KEY,
                     ArchivedAt TEXT NOT NULL
+                )
+                """);
+        }
+    }
+
+    private static void MigrateSuppressions(BeaconDbContext db)
+    {
+        if (!TableExists(db, "Suppressions"))
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE Suppressions (
+                    EmailHash TEXT NOT NULL PRIMARY KEY,
+                    Source INTEGER NOT NULL,
+                    ActorId TEXT NULL,
+                    CreatedAt TEXT NOT NULL
                 )
                 """);
         }
@@ -347,6 +398,7 @@ public static class DatabaseMigrator
         AddColumnIfMissing(db, "ConsentAuditEntries", "IssuedBy", "TEXT NULL");
         AddColumnIfMissing(db, "ConsentAuditEntries", "Kind", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(db, "ConsentAuditEntries", "ParentId", "TEXT NULL");
+        AddColumnIfMissing(db, "ConsentAuditEntries", "Action", "TEXT NULL");
 
         // Pre-release survey schema: a required TokenHash column fails every offer insert.
         if (GetColumns(db, "SurveyResponses").Contains("TokenHash"))

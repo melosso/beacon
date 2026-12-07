@@ -19,12 +19,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Beacon.Api;
 
 internal sealed record ObjectStorageTestRequest(
-    string Provider,
-    string Endpoint,
-    string Bucket,
-    string Region,
-    string AccessKey,
-    string SecretKey);
+    string? Provider,
+    string? Endpoint,
+    string? Bucket,
+    string? Region,
+    string? AccessKey,
+    string? SecretKey);
 
 public static class AdminEndpoints
 {
@@ -64,6 +64,19 @@ public static class AdminEndpoints
             .WithSummary("Set consent")
             .WithDescription("Sets the consent of one email for one permission. Use it to sync consent changes from your CRM or ERP. Repeated requests change nothing.")
             .Produces<ApiMessage>(StatusCodes.Status200OK)
+            .Produces<ApiError>(StatusCodes.Status400BadRequest)
+            .Produces<ApiError>(StatusCodes.Status401Unauthorized)
+            .Produces<ApiError>(StatusCodes.Status403Forbidden)
+            .Produces<ApiError>(StatusCodes.Status409Conflict);
+
+        api.MapPost("/suppressions", SetSuppressions)
+            .WithOperationId("SetSuppressions")
+            .WithTags(PermissionTag)
+            .RequireAuthorization("ConsentWrite")
+            .RequireRateLimiting("batch")
+            .WithSummary("Suppress emails in every bucket")
+            .WithDescription($"Sets or lifts a suppression for up to {MaxBatchItems} emails in one call. A suppressed email checks as opted out in every bucket, including buckets created later. Per-bucket consent changes do not lift a suppression.")
+            .Produces<SetSuppressionsResponse>(StatusCodes.Status200OK)
             .Produces<ApiError>(StatusCodes.Status400BadRequest)
             .Produces<ApiError>(StatusCodes.Status401Unauthorized)
             .Produces<ApiError>(StatusCodes.Status403Forbidden)
@@ -167,6 +180,10 @@ public static class AdminEndpoints
             .ExcludeFromDescription();
 
         routes.MapPost("/api/admin/identities/delete", DeleteIdentities)
+            .RequireAuthorization("ConsentWrite")
+            .ExcludeFromDescription();
+
+        routes.MapPut("/api/admin/identities/{emailHash}/suppression", SetIdentitySuppression)
             .RequireAuthorization("ConsentWrite")
             .ExcludeFromDescription();
 
@@ -432,12 +449,138 @@ public static class AdminEndpoints
         logger.LogInformation("Batch consent override: items={Count}, buckets={Buckets}", items.Count, string.Join(",", buckets.Distinct()));
 
         // One webhook per contact, sent with the committed permission snapshot.
-        foreach (var item in items.DistinctBy(item => (item.Bucket.Trim().ToLowerInvariant(), item.Email.Trim().ToLowerInvariant())))
+        foreach (var item in request.Notify ? items.DistinctBy(item => (item.Bucket.Trim().ToLowerInvariant(), item.Email.Trim().ToLowerInvariant())) : [])
             await TriggerWebhookSafe(webhookService, consentRepository, logger, item.Bucket, item.Email, emailHasher.Hash(item.Email), SerializeCustomFields(item.CustomFields));
         foreach (var bucket in buckets.Distinct())
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(bucket));
 
         return Results.Ok(new OverrideConsentBatchResponse(items.Count));
+    }
+
+    private static async Task<IResult> SetSuppressions(
+        HttpContext context,
+        [FromBody] SetSuppressionsRequest request,
+        [FromServices] IConsentRepository repository,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] AdminNotificationService notifications,
+        [FromServices] EmailHasher emailHasher,
+        [FromServices] Encryptor encryptor,
+        ILogger<Program> logger)
+    {
+        if (request.Items is not { Count: > 0 } items)
+            return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one item is required.");
+        if (items.Count > MaxBatchItems)
+            return ApiError.BadRequest(ApiErrorCode.TooManyItems, $"A batch accepts at most {MaxBatchItems} items. Split the request.");
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is null)
+                return Results.BadRequest(new ApiError(ApiErrorCode.InvalidRequest, "Item is required.", i));
+            if (InputValidator.ValidateEmail(items[i].Email) is { IsValid: false } email)
+                return Results.BadRequest(new ApiError(ApiErrorCode.InvalidEmail, email.Error, i));
+            // An omitted value never lifts a suppression.
+            if (items[i].Suppressed is null)
+                return Results.BadRequest(new ApiError(ApiErrorCode.InvalidRequest, "Suppressed is required: true or false.", i));
+        }
+
+        var actorId = context.User.Identity?.Name;
+        // A later item wins for the same email.
+        var final = items.Select(i => (Hash: emailHasher.Hash(i.Email), Suppressed: i.Suppressed!.Value))
+            .GroupBy(i => i.Hash).Select(g => g.Last()).ToList();
+        var changed = new List<string>();
+        try
+        {
+            using var transaction = await repository.BeginTransactionAsync();
+            foreach (var group in final.GroupBy(i => i.Suppressed))
+                changed.AddRange(await repository.SetSuppressedAsync(group.Select(i => i.Hash).ToList(), group.Key, ConsentSource.Api, actorId));
+            await repository.CommitTransactionAsync();
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            logger.LogWarning("Write conflict during suppression update: items={Count}", items.Count);
+            return WriteConflict();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Unexpected error during suppression update: items={Count}", items.Count);
+            return ApiError.ServerError();
+        }
+
+        logger.LogInformation("Suppression update: items={Count}, changed={Changed}", items.Count, changed.Count);
+        foreach (var hash in request.Notify ? changed : [])
+            await NotifySuppressionChangeAsync(hash, repository, webhookService, notifications, encryptor, logger);
+        return Results.Ok(new SetSuppressionsResponse(changed.Count));
+    }
+
+    internal sealed record IdentitySuppressionRequest(bool? Suppressed);
+
+    internal static async Task<IResult> SetIdentitySuppression(
+        string emailHash,
+        HttpContext context,
+        [FromBody] IdentitySuppressionRequest request,
+        [FromServices] IConsentRepository repository,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] AdminNotificationService notifications,
+        [FromServices] Encryptor encryptor,
+        ILogger<Program> logger)
+    {
+        if (InputValidator.ValidateEmailHash(emailHash) is { IsValid: false } validation)
+            return Results.BadRequest(new { error = validation.Error });
+
+        if (request.Suppressed is not { } suppressed)
+            return Results.BadRequest(new { error = "Suppressed is required: true or false." });
+
+        var hash = emailHash.ToLowerInvariant();
+        IReadOnlyList<string> changed;
+        try
+        {
+            changed = await repository.SetSuppressedAsync([hash], suppressed, ConsentSource.Admin, context.User.Identity?.Name);
+        }
+        catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
+        {
+            // A concurrent request stored the same suppression and sends its webhook.
+            return Results.Ok(new { suppressed });
+        }
+        if (changed.Count > 0)
+        {
+            logger.LogInformation("Identity suppression: id={EmailId}, suppressed={Suppressed}", hash[..Math.Min(12, hash.Length)], suppressed);
+            await NotifySuppressionChangeAsync(hash, repository, webhookService, notifications, encryptor, logger);
+        }
+        return Results.Ok(new { suppressed });
+    }
+
+    // One consent webhook per bucket of the identity: the payload reports the effective status.
+    internal static async Task NotifySuppressionChangeAsync(
+        string hash,
+        IConsentRepository repository,
+        IWebhookService webhookService,
+        AdminNotificationService notifications,
+        Encryptor encryptor,
+        ILogger logger)
+    {
+        try
+        {
+            if (await repository.GetIdentityDetailsAsync(hash) is not { } details)
+                return;
+            var email = details.EncryptedEmail is { Length: > 0 } encrypted ? encryptor.Decrypt(encrypted) : string.Empty;
+            foreach (var bucket in details.Subscriptions.Select(s => s.Bucket).Distinct())
+            {
+                var records = await repository.GetByEmailAsync(bucket, hash);
+                if (records.Count == 0)
+                    continue;
+                await webhookService.TriggerWebhookAsync(bucket, new WebhookTriggerData
+                {
+                    Bucket = bucket,
+                    Email = email,
+                    EmailHash = hash,
+                    Permissions = records.Select(r => new PermissionState { Permission = r.Permission, Status = r.Status }).ToList()
+                });
+                await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(bucket));
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Suppression webhook failed for id={EmailId}", hash[..Math.Min(12, hash.Length)]);
+        }
     }
 
     // Null when the item is valid. Shared by the single and batch override endpoints.
@@ -578,6 +721,9 @@ public static class AdminEndpoints
         [FromServices] Beacon.Storage.EmailDispatchTrigger emailDispatchTrigger,
         ILogger<Program> logger)
     {
+        var linkBase = !string.IsNullOrEmpty(instanceOptions.PublicUrl)
+            ? instanceOptions.PublicUrl.TrimEnd('/')
+            : $"{context.Request.Scheme}://{context.Request.Host}";
         if (requests is not { Count: > 0 })
             return ApiError.BadRequest(ApiErrorCode.InvalidRequest, "At least one object is required.");
         if (requests.Count > MaxBatchItems)
@@ -716,7 +862,14 @@ public static class AdminEndpoints
                     doubleOptInActive,
                     DateTime.UtcNow);
 
-                responses.Add(new GenerateTokenResponse { Token = token, DoubleOptIn = doubleOptInActive });
+                var url = $"{linkBase}/u/{token}";
+                responses.Add(new GenerateTokenResponse
+                {
+                    Token = token,
+                    DoubleOptIn = doubleOptInActive,
+                    Url = url,
+                    ListUnsubscribe = $"<{url}/one-click>"
+                });
             }
 
             return Results.Ok(new GenerateTokensResponse(responses));
@@ -919,6 +1072,7 @@ public static class AdminEndpoints
 
     private static async Task<IResult> DeleteBucket(
         string bucket,
+        HttpContext context,
         [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
@@ -946,7 +1100,7 @@ public static class AdminEndpoints
 
             await repository.CommitTransactionAsync();
 
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Deleted);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.Deleted);
             return Results.Ok(new { message = "Bucket deleted", recordsDeleted = deleted });
         }
         catch (Exception ex)
@@ -1040,7 +1194,15 @@ public static class AdminEndpoints
             DateTime.UtcNow);
 
         var erased = await repository.GetByEmailAsync(normalizedBucket, emailHash);
-        var deleted = await repository.DeleteRecordAsync(normalizedBucket, emailHash, context.User.Identity?.Name);
+        int deleted;
+        using (await repository.BeginTransactionAsync())
+        {
+            deleted = await repository.DeleteRecordAsync(normalizedBucket, emailHash, context.User.Identity?.Name);
+            // An email without records checks as opted in: the last deleted record leaves a suppression.
+            if (deleted > 0 && await repository.GetIdentityDetailsAsync(emailHash) is null)
+                await repository.SetSuppressedAsync([emailHash], true, ConsentSource.Erasure, context.User.Identity?.Name);
+            await repository.CommitTransactionAsync();
+        }
         await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(normalizedBucket));
         await SendErasureNoticeAsync(webhookService, configService.Get(), encryptor, logger, normalizedBucket, emailHash, erased);
 
@@ -1077,6 +1239,7 @@ public static class AdminEndpoints
     private static async Task<IResult> DeletePermission(
         string bucket,
         string permission,
+        HttpContext context,
         [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] AdminNotificationService notifications,
@@ -1114,7 +1277,7 @@ public static class AdminEndpoints
             await repository.CommitTransactionAsync();
 
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(normalizedBucket));
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionRemoved, normalizedPermission);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionRemoved, normalizedPermission);
 
             return Results.Ok(new { message = "Permission deleted", recordsDeleted = deleted });
         }
@@ -1127,6 +1290,8 @@ public static class AdminEndpoints
 
     private static async Task<IResult> ArchiveBucket(
         string bucket,
+        HttpContext context,
+        [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
@@ -1145,12 +1310,14 @@ public static class AdminEndpoints
             DateTime.UtcNow);
 
         if (await bucketRepository.ArchiveAsync(normalizedBucket))
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Archived);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.Archived);
         return Results.Ok(new { success = true });
     }
 
     private static async Task<IResult> UnarchiveBucket(
         string bucket,
+        HttpContext context,
+        [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
@@ -1169,13 +1336,15 @@ public static class AdminEndpoints
             DateTime.UtcNow);
 
         if (await bucketRepository.UnarchiveAsync(normalizedBucket))
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Unarchived);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.Unarchived);
         return Results.Ok(new { success = true });
     }
 
     private static async Task<IResult> AddBucketPermission(
         string bucket,
         [FromBody] AddPermissionRequest request,
+        HttpContext context,
+        [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
@@ -1212,14 +1381,18 @@ public static class AdminEndpoints
             normalizedPermission,
             DateTime.UtcNow);
 
-        await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionAdded, normalizedPermission);
+        await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionAdded, normalizedPermission);
         return Results.Ok(new { success = true });
     }
 
-    private static async Task NotifyBucketChangedAsync(IWebhookService webhookService, BucketRepository bucketRepository, string bucket, string type, string? permission = null) =>
+    // One write path for bucket changes: audit entry, then webhook.
+    private static async Task RecordBucketChangeAsync(HttpContext context, IConsentRepository repository, IWebhookService webhookService, BucketRepository bucketRepository, string bucket, string type, string? permission = null)
+    {
+        await repository.AddConfigurationAuditAsync(bucket, type, permission, context.User.Identity?.Name);
         await webhookService.TriggerBucketEventAsync(new BucketChangedEvent(
             type, bucket, await bucketRepository.GetPermissionsAsync(bucket), await bucketRepository.IsArchivedAsync(bucket), DateTime.UtcNow)
         { Permission = permission });
+    }
 
     private static async Task<IResult> CheckEmailExists(
         string bucket,
@@ -1954,6 +2127,8 @@ public static class AdminEndpoints
                 erased.Add((bucket, await repository.GetByEmailAsync(bucket, hash)));
                 deleted += await repository.DeleteRecordAsync(bucket, hash, actorId);
             }
+            // Deleted records read as opted in: the suppression row keeps the erased email opted out.
+            await repository.SetSuppressedAsync([hash], true, ConsentSource.Erasure, actorId);
             await repository.CommitTransactionAsync();
         }
 
@@ -2027,6 +2202,7 @@ public static class AdminEndpoints
             details.EmailHash,
             Email = email,
             Name = name,
+            Suppressed = (await repository.GetSuppressedAsync([details.EmailHash])).Count > 0,
             details.Subscriptions
         });
     }
@@ -2123,26 +2299,37 @@ public static class AdminEndpoints
     private static async Task<IResult> TestObjectStorageConnection(
         [FromBody] ObjectStorageTestRequest request,
         [FromServices] Beacon.Security.OutboundNetwork network,
+        [FromServices] ISystemConfigurationService configService,
+        [FromServices] Encryptor encryptor,
         CancellationToken ct)
     {
+        static IResult Fail(string message) => Results.Ok(new { success = false, message, latencyMs = 0 });
+
+        // The form contains the masked saved keys: test with the stored keys.
+        var saved = configService.Get();
+        request = request with
+        {
+            AccessKey = Unmask(request.AccessKey, saved.ObjectStorageAccessKey, encryptor),
+            SecretKey = Unmask(request.SecretKey, saved.ObjectStorageSecretKey, encryptor)
+        };
+        if (ObjectStorageTestProblem(request) is { } problem)
+            return Fail(problem);
+
         // A custom endpoint is an arbitrary URL; without this the probe is an internal port scanner
         // whose results are read back through the error message.
         if (!network.AllowPrivateNetwork && !string.IsNullOrWhiteSpace(request.Endpoint) &&
             await Beacon.Security.SsrfGuard.ResolveAndValidateAsync(request.Endpoint, ct) is null)
         {
-            return Results.Ok(new
-            {
-                success = false,
-                message = "Endpoint must be an http(s) URL that resolves to a public address. Set ALLOW_PRIVATE_NETWORK=true to allow storage on your own network.",
-                latencyMs = 0
-            });
+            return Fail("Endpoint must be an http(s) URL that resolves to a public address. Set ALLOW_PRIVATE_NETWORK=true to allow storage on your own network.");
         }
 
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ObjectStorageTestTimeout);
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             using var client = BuildTestS3Client(request, network.AllowPrivateNetwork);
-            await client.GetBucketLocationAsync(request.Bucket, ct);
+            await client.GetBucketLocationAsync(request.Bucket!.Trim(), timeout.Token);
             sw.Stop();
 
             return Results.Ok(new
@@ -2152,16 +2339,64 @@ public static class AdminEndpoints
                 latencyMs = (int)sw.ElapsedMilliseconds
             });
         }
-        catch (Amazon.S3.AmazonS3Exception ex)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Results.Ok(new { success = false, message = $"S3 error: {ex.ErrorCode}", latencyMs = 0 });
+            return Fail($"Endpoint did not respond within {ObjectStorageTestTimeout.TotalSeconds:0} seconds. Check the endpoint URL and region.");
+        }
+        catch (Exception ex) when (DescribeObjectStorageError(ex) is { } message)
+        {
+            return Fail(message);
         }
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "Object storage connection test failed");
-            return Results.Ok(new { success = false, message = "Connection failed. See server logs.", latencyMs = 0 });
+            return Fail("Connection failed. See server logs.");
         }
     }
+
+    private static readonly TimeSpan ObjectStorageTestTimeout = TimeSpan.FromSeconds(10);
+
+    internal static string? Unmask(string? submitted, string stored, Encryptor encryptor)
+    {
+        if (string.IsNullOrEmpty(submitted)) return submitted;
+        var plain = encryptor.Decrypt(stored);
+        return submitted == MaskSecret(plain) ? plain : submitted;
+    }
+
+    /// <summary>Names the fields the connection test needs and the request lacks, or null.</summary>
+    internal static string? ObjectStorageTestProblem(ObjectStorageTestRequest request)
+    {
+        if (request.Provider is not ("s3" or "r2" or "minio"))
+            return "Select a provider: AWS S3, Cloudflare R2 or MinIO.";
+        string[] missing =
+        [
+            .. request.Provider is not "s3" && string.IsNullOrWhiteSpace(request.Endpoint) ? ["endpoint URL"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(request.Bucket) ? ["bucket name"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(request.AccessKey) ? ["access key ID"] : Array.Empty<string>(),
+            .. string.IsNullOrWhiteSpace(request.SecretKey) ? ["secret access key"] : Array.Empty<string>(),
+        ];
+        return missing switch
+        {
+            [] => null,
+            [var one] => $"Enter the {one}.",
+            _ => $"Enter the {string.Join(", ", missing[..^1])} and {missing[^1]}."
+        };
+    }
+
+    /// <summary>Plain message for a known storage failure, or null.</summary>
+    internal static string? DescribeObjectStorageError(Exception ex) => ex switch
+    {
+        Amazon.S3.AmazonS3Exception { ErrorCode: "NoSuchBucket" } => "Bucket not found. Check the bucket name.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "InvalidAccessKeyId" } => "Access key ID not recognised. Check the access key ID.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "SignatureDoesNotMatch" } => "Secret access key does not match the access key ID.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "AccessDenied" } => "Access denied. Give the key read access to this bucket.",
+        Amazon.S3.AmazonS3Exception { ErrorCode: "AuthorizationHeaderMalformed" or "PermanentRedirect" or "IllegalLocationConstraintException" }
+            => "Region does not match the bucket. Check the region.",
+        Amazon.S3.AmazonS3Exception s3 => $"Storage returned {s3.ErrorCode ?? ((int)s3.StatusCode).ToString(System.Globalization.CultureInfo.InvariantCulture)}.",
+        UriFormatException => "Endpoint URL is not valid. Enter an http(s) URL.",
+        HttpRequestException or { InnerException: HttpRequestException } => "Endpoint unreachable. Check the endpoint URL.",
+        _ => null
+    };
 
     private static Amazon.S3.AmazonS3Client BuildTestS3Client(ObjectStorageTestRequest req, bool allowPrivateNetwork) =>
         S3ObjectStorageService.CreateClient(
@@ -2792,7 +3027,7 @@ public static class AdminEndpoints
                 emailHash = e.EmailHash,
                 email = DecryptEmail(e.EmailHash),
                 name = DecryptName(e.EmailHash),
-                displayId = e.EmailHash[..Math.Min(16, e.EmailHash.Length)] + "...",
+                displayId = e.EmailHash.Length == 0 ? null : e.EmailHash[..Math.Min(16, e.EmailHash.Length)] + "...",
                 permission = e.Permission,
                 oldStatus = e.OldStatus?.ToString(),
                 newStatus = e.NewStatus.ToString(),
@@ -2802,6 +3037,7 @@ public static class AdminEndpoints
                 changedAt = e.ChangedAt,
                 customFields = e.CustomFields,
                 kind = e.Kind.ToString(),
+                action = e.Action,
                 parentId = e.ParentId,
                 survey = surveys.TryGetValue(e.ParentId ?? e.Id, out var survey)
                     ? new { reason = survey.Label, offeredAt = survey.OfferedAt, submittedAt = survey.SubmittedAt }
@@ -3167,7 +3403,28 @@ public sealed class OverrideConsentRequest
 /// <summary>Batch of consent overrides. Items apply in order inside one transaction.</summary>
 public sealed record OverrideConsentBatchRequest(
     [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
-    IReadOnlyList<OverrideConsentRequest> Items);
+    IReadOnlyList<OverrideConsentRequest> Items,
+    [property: System.ComponentModel.Description("If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.")]
+    bool Notify = true);
+
+public sealed record SetSuppressionsRequest(
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Length(1, AdminEndpoints.MaxBatchItems)]
+    IReadOnlyList<SuppressionItem> Items,
+    [property: System.ComponentModel.Description("If false: no consent webhooks are sent. Use it to import from the system the webhooks update. Default: true.")]
+    bool Notify = true);
+
+/// <summary>One email and its suppression state.</summary>
+public sealed record SuppressionItem(
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.EmailAddress, System.ComponentModel.DataAnnotations.MaxLength(InputValidator.MaxEmailLength)]
+    string Email,
+    [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.Description("True suppresses the email in every bucket. False lifts the suppression.")]
+    bool? Suppressed);
+
+/// <summary>Result of a suppression update.</summary>
+public sealed record SetSuppressionsResponse([property: System.ComponentModel.Description("Emails whose suppression state changed.")] int Changed)
+{
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)] public bool Success => true;
+}
 
 /// <summary>Result of a batch override.</summary>
 public sealed record OverrideConsentBatchResponse([property: System.ComponentModel.Description("Consents set by the request: one per item.")] int UpdatedConsents)
@@ -3248,6 +3505,12 @@ public sealed class GenerateTokenResponse
 {
     public string Token { get; set; } = string.Empty;
     public bool DoubleOptIn { get; set; }
+    [System.ComponentModel.Description("Preference page URL for the mail footer.")]
+    public string Url { get; set; } = string.Empty;
+    [System.ComponentModel.Description("Value of the `List-Unsubscribe` mail header.")]
+    public string ListUnsubscribe { get; set; } = string.Empty;
+    [System.ComponentModel.Description("Value of the `List-Unsubscribe-Post` mail header.")]
+    public string ListUnsubscribePost => "List-Unsubscribe=One-Click";
 }
 
 public sealed class CheckEmailRequest
