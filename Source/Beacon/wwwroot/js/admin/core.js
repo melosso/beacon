@@ -3,6 +3,23 @@
 document.getElementById("openapi-link").href =
   (typeof API_BASE !== "undefined" && API_BASE ? API_BASE : "") + "/openapi";
 const MAX_SIDEBAR_BUCKETS = 10;
+// Preference page and form languages (FormLocalization.SupportedLanguages): English first, then by native name.
+const LANGUAGES = [
+  ["en", "English"],
+  ["de", "Deutsch"],
+  ["es", "Español"],
+  ["fr", "Français"],
+  ["it", "Italiano"],
+  ["nl", "Nederlands"],
+  ["pl", "Polski"],
+  ["pt", "Português"],
+  ["ja", "日本語"],
+];
+document
+  .querySelectorAll("select[data-languages]")
+  .forEach((s) =>
+    s.replaceChildren(...LANGUAGES.map(([v, l]) => new Option(l, v))),
+  );
 let currentBucket = "";
 let currentView = "overview";
 let auditCurrentPage = 1,
