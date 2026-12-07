@@ -815,7 +815,7 @@ async function loadIdentities(pushState = true) {
   setSuppressedState(false, true);
   document.getElementById("subBackBtn").hidden = true;
   document.getElementById("subIdentityActions").hidden = true;
-  document.getElementById("subAddBtn").textContent = "Add identity";
+  document.getElementById("subAddBtn").textContent = "Add subscriber";
   document.getElementById("subImportBtn").hidden = false;
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     false;
@@ -886,7 +886,7 @@ async function loadIdentities(pushState = true) {
 
   if (data.records.length === 0) {
     const msg = subSearchQuery
-      ? `No identities match "${subSearchQuery}".`
+      ? `No subscribers match "${subSearchQuery}".`
       : "No consent records in any bucket.";
     paint(
       body,

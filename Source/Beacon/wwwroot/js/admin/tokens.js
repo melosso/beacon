@@ -41,7 +41,7 @@ function openNewTokenSheet(pushState = true) {
     document.getElementById("newTokenTitle").textContent =
       currentView === "subscriptions" && subDetailHash
         ? "Add subscription"
-        : "Add identity";
+        : "Add subscriber";
   }
   openUrlSheet("newTokenSheet", "new-token", pushState);
 }
