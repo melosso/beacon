@@ -1,0 +1,55 @@
+name: Compose smoke test
+
+on:
+  push:
+    branches: [main]
+    paths: ["README.md", "Dockerfile", "Source/**", ".github/workflows/compose-smoke.yml"]
+  pull_request:
+    paths: ["README.md", "Dockerfile", "Source/**", ".github/workflows/compose-smoke.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        run: docker build -t beacon:ci .
+
+      # Runs the README examples verbatim; the image line is the only substitution.
+      - name: Extract README examples
+        run: |
+          mkdir smoke
+          awk '/^# Create the .env file$/{f=1} f&&/^```$/{exit} f' README.md > smoke/env.sh
+          awk '/^Create `docker-compose.yml`:$/{s=1} s&&/^```yaml$/{f=1;next} f&&/^```$/{exit} f' README.md \
+            | sed -E 's#^(\s*image:).*#\1 beacon:ci#' > smoke/docker-compose.yml
+          grep -q printf smoke/env.sh || { echo "README .env block not found"; exit 1; }
+          grep -q 'image: beacon:ci' smoke/docker-compose.yml || { echo "README compose block not found"; exit 1; }
+
+      - name: Start stack
+        working-directory: smoke
+        run: |
+          bash env.sh
+          docker compose up -d
+
+      - name: Check health and database location
+        working-directory: smoke
+        run: |
+          for i in $(seq 30); do curl -fsS http://localhost:5000/health && break; sleep 2; done
+          curl -fsS http://localhost:5000/health
+          docker compose exec -T beacon test -f /app/data/Beacon.db
+
+      - name: Show logs
+        if: failure()
+        working-directory: smoke
+        run: docker compose logs
+
+      - name: Stop stack
+        if: always()
+        working-directory: smoke
+        run: docker compose down -v
