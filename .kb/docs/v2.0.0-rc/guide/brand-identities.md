@@ -21,7 +21,7 @@ Every bucket uses the **Default** identity until you assign another one. The def
 
 | Field | What it does |
 |---|---|
-| **Logo** | Shows your logo above the heading. Upload a file or enter a URL. |
+| **Logo** | Shows your logo above the heading. Upload a file or enter a URL. With object storage on, uploads accept PNG, JPEG, WebP and GIF. |
 | **Theme** | Sets the accent and surface colours. |
 | **Font** | Sets the font for emails and the opt-out page. |
 | **Copy** | Replaces the automatic translation for a section with your own text. |

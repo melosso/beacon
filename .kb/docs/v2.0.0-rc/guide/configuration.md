@@ -98,6 +98,34 @@ Good to know:
 - Outside Development, the cookie is `Secure` and uses the `__Host-` prefix. Serve the admin panel over HTTPS.
 - A new `SIGNING_KEY` ends every session.
 
+## Roles
+
+Use roles to decide who can change how Beacon works. For instance, give your marketing team the `user` role: they look up subscribers and update consent, while settings stay with you.
+
+| Role | Can do |
+|---|---|
+| `admin` | Everything, including settings, users, API keys, webhooks, workflow approvals, exports and bucket removal |
+| `user` | Look up and update subscribers and consent, archive buckets, edit permissions and forms, and read the audit log |
+
+Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Users, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
+
+## Object storage
+
+Use object storage to keep uploaded logos and exports in an S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO.
+
+1. Open Settings > Email & storage > **Object storage**.
+2. Select a provider and enter the bucket name, access key ID and secret access key.
+3. For Cloudflare R2 and MinIO, enter the endpoint URL. For AWS S3, enter the region.
+4. Enter the public URL that serves the files.
+5. Select **Test connection**, then save.
+
+The test uses your saved keys, so you don't need to enter them again. If the test fails, the message tells you what to fix: a missing field, an unknown bucket, a wrong key or region, or an endpoint that does not respond within 10 seconds.
+
+Good to know:
+
+- Storage on your own network needs `ALLOW_PRIVATE_NETWORK=true`.
+- With object storage on, logo uploads accept PNG, JPEG, WebP and GIF.
+
 ## Data protection
 
 Manage data protection in the admin panel (Settings, Data policies and Connectors). Beacon stores these values in the database.
