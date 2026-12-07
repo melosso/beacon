@@ -37,8 +37,8 @@ Open the bucket and select **Options** to adjust how the bucket behaves.
 
 Moving from another tool? Import its subscribers and opt-outs from a CSV file.
 
-1. Open **Subscribers** and select **Import**.
-2. Choose the bucket, or **Suppression list (every bucket)** for a global opt-out list.
+1. Open **Subscribers** and select **Import subscribers** (the upload icon).
+2. Pick the bucket. For a global opt-out list, turn on **Suppression list** instead.
 3. Choose the CSV file and select **Import**.
 
 ```csv
@@ -52,6 +52,12 @@ john@example.com,,opted_out,opted_out
 - A suppression list import reads only the `email` column.
 - Beacon saves the file in parts of 1000 consents. If a row fails, the status names the row, and the rows before it are saved. Fix the file and import it again: saved rows do not change twice.
 - **Send webhooks** is off by default. Leave it off when you import from the tool your webhooks update.
+
+## Track bucket changes
+
+Every bucket change appears in **Audit** as a configuration change: archived, unarchived, deleted, and permissions added or removed. Each entry shows the admin who made the change. Filter on **Configuration changes** to list them, or use `GET /api/admin/audit?type=Configuration`.
+
+Deleting a bucket removes its records. Its consent history stays in the audit log, so you keep proof of every opt-out.
 
 ## What's next?
 

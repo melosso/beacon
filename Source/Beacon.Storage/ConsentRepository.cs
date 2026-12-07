@@ -158,7 +158,8 @@ public sealed class ConsentRepository : IConsentRepository
         {
             var hashLower = emailHash.ToLowerInvariant();
             var likePat = hashLower.Contains('*') ? hashLower.Replace('*', '%') : hashLower + '%';
-            query = query.Where(e => EF.Functions.Like(e.EmailHash, likePat));
+            // Configuration entries have an empty hash: a lone wildcard would match them.
+            query = query.Where(e => e.Kind != AuditKind.Configuration && EF.Functions.Like(e.EmailHash, likePat));
         }
 
         var total = await query.CountAsync(ct);
@@ -371,13 +372,27 @@ public sealed class ConsentRepository : IConsentRepository
             .Where(e => e.Bucket == bucket)
             .ExecuteDeleteAsync();
 
-        await _context.ConsentAuditEntries
-            .Where(e => e.Bucket == bucket)
-            .ExecuteDeleteAsync();
-
         return await _context.ConsentRecords
             .Where(r => r.Bucket == bucket)
             .ExecuteDeleteAsync();
+    }
+
+    public async Task AddConfigurationAuditAsync(string bucket, string action, string? permission, string? actorId, CancellationToken ct = default)
+    {
+        _context.ConsentAuditEntries.Add(new ConsentAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            Kind = AuditKind.Configuration,
+            Bucket = bucket,
+            EmailHash = "",
+            Permission = permission ?? "",
+            NewStatus = ConsentStatus.OptedIn,
+            Source = ConsentSource.Admin,
+            ActorId = actorId,
+            Action = action,
+            ChangedAt = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync(ct);
     }
 
     public async Task<int> DeletePermissionAsync(string bucket, string permission)

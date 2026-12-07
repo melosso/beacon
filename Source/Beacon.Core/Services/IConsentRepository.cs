@@ -21,7 +21,10 @@ public interface IConsentRepository
     Task<IReadOnlyList<EmailPermissions>> GetAllBucketRecordsAsync(string bucket, CancellationToken ct = default);
     /// <summary>One page of bucket records ordered by email hash. <paramref name="after"/> is the <see cref="BucketRecordsPage.Next"/> of the previous page.</summary>
     Task<BucketRecordsPage> GetBucketRecordsPageAsync(string bucket, string? after, int limit, CancellationToken ct = default);
+    /// <summary>Deletes the bucket's records and queued emails. Audit entries are kept.</summary>
     Task<int> DeleteBucketAsync(string bucket);
+    /// <summary>Writes a <see cref="AuditKind.Configuration"/> entry for a bucket change.</summary>
+    Task AddConfigurationAuditAsync(string bucket, string action, string? permission, string? actorId, CancellationToken ct = default);
     Task<int> DeletePermissionAsync(string bucket, string permission);
     Task<int> DeleteRecordAsync(string bucket, string emailHash, string? actorId = null);
     Task<int> UpdateNameAsync(string emailHash, string? encryptedName);

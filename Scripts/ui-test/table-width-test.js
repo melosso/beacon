@@ -144,6 +144,15 @@
         Math.abs(action.right - area.getBoundingClientRect().right) < 1,
     );
   }
+  const configRow = document.getElementById("auditBody").rows[1];
+  check(
+    `configuration audit row: "${configRow?.cells[5].textContent.trim()}", no identity, no custom fields button`,
+    configRow?.cells[1].textContent.trim() === "Configuration" &&
+      configRow.cells[5].textContent.trim() === "Bucket archived" &&
+      configRow.cells[2].textContent.trim() === "—" &&
+      !configRow.querySelector('[aria-label="Custom fields"]'),
+  );
+
   const sizeSelect = document.querySelector(
     "#workflowPaginationBar .page-size-input",
   );

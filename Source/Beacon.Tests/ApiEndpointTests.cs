@@ -1,3 +1,4 @@
+using Beacon.Core.Models;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -356,6 +357,36 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_out" }));
         AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/consent/override/batch", new { items = new[] { new { bucket, email, permission = "newsletter", status = "opted_out" } } }), index: 0);
         AssertError(HttpStatusCode.Conflict, "bucket_archived", await PostAsync("/api/tokens/generate", new[] { new { bucket, email, permissions = new Dictionary<string, bool> { ["newsletter"] = false } } }), index: 0);
+    }
+
+    [Fact]
+    public async Task BucketChanges_AreAudited_AndBucketDeletionKeepsConsentHistory()
+    {
+        var bucket = Bucket();
+        await PostAsync("/api/consent/override", new { bucket, email = Email(), permission = "newsletter", status = "opted_out" });
+        foreach (var (method, path) in new[]
+        {
+            ("POST", "permissions"), ("POST", "archive"), ("POST", "unarchive"), ("DELETE", "permissions/offers"), ("DELETE", ""),
+        })
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/admin/buckets/{bucket}/{path}".TrimEnd('/'))
+            {
+                Content = path == "permissions" ? JsonContent.Create(new { permission = "offers" }) : null
+            };
+            using var response = await _client.SendAsync(request, Ct);
+            Assert.True(response.IsSuccessStatusCode, $"{method} {path} returned {(int)response.StatusCode}");
+        }
+
+        async Task<JsonElement> AuditAsync(string type) =>
+            (await _client.GetFromJsonAsync<JsonElement>($"/api/admin/audit?bucket={bucket}&type={type}", Ct)).GetProperty("records");
+
+        var configuration = await AuditAsync("Configuration");
+        Assert.Equal(
+            [BucketEventType.Deleted, BucketEventType.PermissionRemoved, BucketEventType.Unarchived, BucketEventType.Archived, BucketEventType.PermissionAdded],
+            configuration.EnumerateArray().Select(e => e.GetProperty("action").GetString()));
+        Assert.All(configuration.EnumerateArray(), e => Assert.Equal(JsonValueKind.Null, e.GetProperty("displayId").ValueKind));
+        Assert.Equal("offers", configuration[1].GetProperty("permission").GetString());
+        Assert.Equal(1, (await AuditAsync("ConsentChange")).GetArrayLength());
     }
 
     [Fact]

@@ -1072,6 +1072,7 @@ public static class AdminEndpoints
 
     private static async Task<IResult> DeleteBucket(
         string bucket,
+        HttpContext context,
         [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
@@ -1099,7 +1100,7 @@ public static class AdminEndpoints
 
             await repository.CommitTransactionAsync();
 
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Deleted);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.Deleted);
             return Results.Ok(new { message = "Bucket deleted", recordsDeleted = deleted });
         }
         catch (Exception ex)
@@ -1238,6 +1239,7 @@ public static class AdminEndpoints
     private static async Task<IResult> DeletePermission(
         string bucket,
         string permission,
+        HttpContext context,
         [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] AdminNotificationService notifications,
@@ -1275,7 +1277,7 @@ public static class AdminEndpoints
             await repository.CommitTransactionAsync();
 
             await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(normalizedBucket));
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionRemoved, normalizedPermission);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionRemoved, normalizedPermission);
 
             return Results.Ok(new { message = "Permission deleted", recordsDeleted = deleted });
         }
@@ -1288,6 +1290,8 @@ public static class AdminEndpoints
 
     private static async Task<IResult> ArchiveBucket(
         string bucket,
+        HttpContext context,
+        [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
@@ -1306,12 +1310,14 @@ public static class AdminEndpoints
             DateTime.UtcNow);
 
         if (await bucketRepository.ArchiveAsync(normalizedBucket))
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Archived);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.Archived);
         return Results.Ok(new { success = true });
     }
 
     private static async Task<IResult> UnarchiveBucket(
         string bucket,
+        HttpContext context,
+        [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
@@ -1330,13 +1336,15 @@ public static class AdminEndpoints
             DateTime.UtcNow);
 
         if (await bucketRepository.UnarchiveAsync(normalizedBucket))
-            await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.Unarchived);
+            await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.Unarchived);
         return Results.Ok(new { success = true });
     }
 
     private static async Task<IResult> AddBucketPermission(
         string bucket,
         [FromBody] AddPermissionRequest request,
+        HttpContext context,
+        [FromServices] IConsentRepository repository,
         [FromServices] BucketRepository bucketRepository,
         [FromServices] IWebhookService webhookService,
         ILogger<Program> logger)
@@ -1373,14 +1381,18 @@ public static class AdminEndpoints
             normalizedPermission,
             DateTime.UtcNow);
 
-        await NotifyBucketChangedAsync(webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionAdded, normalizedPermission);
+        await RecordBucketChangeAsync(context, repository, webhookService, bucketRepository, normalizedBucket, BucketEventType.PermissionAdded, normalizedPermission);
         return Results.Ok(new { success = true });
     }
 
-    private static async Task NotifyBucketChangedAsync(IWebhookService webhookService, BucketRepository bucketRepository, string bucket, string type, string? permission = null) =>
+    // One write path for bucket changes: audit entry, then webhook.
+    private static async Task RecordBucketChangeAsync(HttpContext context, IConsentRepository repository, IWebhookService webhookService, BucketRepository bucketRepository, string bucket, string type, string? permission = null)
+    {
+        await repository.AddConfigurationAuditAsync(bucket, type, permission, context.User.Identity?.Name);
         await webhookService.TriggerBucketEventAsync(new BucketChangedEvent(
             type, bucket, await bucketRepository.GetPermissionsAsync(bucket), await bucketRepository.IsArchivedAsync(bucket), DateTime.UtcNow)
         { Permission = permission });
+    }
 
     private static async Task<IResult> CheckEmailExists(
         string bucket,
@@ -2956,7 +2968,7 @@ public static class AdminEndpoints
                 emailHash = e.EmailHash,
                 email = DecryptEmail(e.EmailHash),
                 name = DecryptName(e.EmailHash),
-                displayId = e.EmailHash[..Math.Min(16, e.EmailHash.Length)] + "...",
+                displayId = e.EmailHash.Length == 0 ? null : e.EmailHash[..Math.Min(16, e.EmailHash.Length)] + "...",
                 permission = e.Permission,
                 oldStatus = e.OldStatus?.ToString(),
                 newStatus = e.NewStatus.ToString(),
@@ -2966,6 +2978,7 @@ public static class AdminEndpoints
                 changedAt = e.ChangedAt,
                 customFields = e.CustomFields,
                 kind = e.Kind.ToString(),
+                action = e.Action,
                 parentId = e.ParentId,
                 survey = surveys.TryGetValue(e.ParentId ?? e.Id, out var survey)
                     ? new { reason = survey.Label, offeredAt = survey.OfferedAt, submittedAt = survey.SubmittedAt }

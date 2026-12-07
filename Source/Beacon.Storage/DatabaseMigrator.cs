@@ -398,6 +398,7 @@ public static class DatabaseMigrator
         AddColumnIfMissing(db, "ConsentAuditEntries", "IssuedBy", "TEXT NULL");
         AddColumnIfMissing(db, "ConsentAuditEntries", "Kind", "INTEGER NOT NULL DEFAULT 0");
         AddColumnIfMissing(db, "ConsentAuditEntries", "ParentId", "TEXT NULL");
+        AddColumnIfMissing(db, "ConsentAuditEntries", "Action", "TEXT NULL");
 
         // Pre-release survey schema: a required TokenHash column fails every offer insert.
         if (GetColumns(db, "SurveyResponses").Contains("TokenHash"))

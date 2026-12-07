@@ -113,7 +113,7 @@ function renderAuditHeader() {
     <th>Type</th>
     <th class="col-email">${searchColumn({
       label: "Email or ID",
-      title: "Filter by identity",
+      title: "Filter by subscriber",
       actionLabel: "Filter",
       ids: {
         trigger: "auditIdentitySearchTrigger",
@@ -123,7 +123,7 @@ function renderAuditHeader() {
       type: auditFilterType,
       query:
         auditFilterType === "email" ? auditFilterEmail : auditFilterIdentity,
-      idLabel: "Filter by identity hash (partial)",
+      idLabel: "Filter by subscriber ID (partial)",
       emailLabel: "Filter by email",
       onToggle: toggleAuditIdentityPopover,
       onType: setAuditFilterType,
@@ -290,7 +290,17 @@ function setAuditTypeFilter(kind) {
   loadAudit();
 }
 
+const AUDIT_ACTIONS = {
+  "bucket.archived": "Bucket archived",
+  "bucket.unarchived": "Bucket unarchived",
+  "bucket.deleted": "Bucket deleted",
+  "bucket.permission_added": "Permission added",
+  "bucket.permission_removed": "Permission removed",
+};
+
 function auditChange(e) {
+  if (e.kind === "Configuration")
+    return html`<span class="status-chip">${AUDIT_ACTIONS[e.action] ?? e.action}</span>`;
   if (e.kind === "Feedback")
     return html`<span class="audit-survey" data-tooltip=${`Answer to the survey after the ${e.permission} opt-out`}>Reason: ${e.survey?.reason ?? "—"}</span>`;
   if (e.source === "Erasure" && e.oldStatus === e.newStatus)
@@ -315,19 +325,20 @@ function renderAuditRow(e) {
   return html`
     <tr>
       <td class="cell-date">${formatDate(e.changedAt)}</td>
-      <td class="nowrap">${e.kind === "Feedback" ? "Feedback" : "Consent change"}</td>
-      <td>
-        <span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
+      <td class="nowrap">${{ Feedback: "Feedback", Configuration: "Configuration" }[e.kind] ?? "Consent change"}</td>
+      <td>${
+        !e.emailHash
+          ? html`<span class="muted">—</span>`
+          : html`<span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
           ${
             e.email
               ? html`<span class="email-text cursor-pointer">${e.email}</span>`
               : html`<span class="email-hash cursor-pointer">${e.displayId}</span>`
           }${e.name ? html`<span class="cell-sub">${e.name}</span>` : nothing}
-          
-        </span>
-      </td>
+        </span>`
+      }</td>
       <td><span class="bucket-name cursor-pointer" @click=${() => showAuditForBucket(e.bucket)}>${e.bucket}</span></td>
-      <td>${e.permission}</td>
+      <td>${e.permission || html`<span class="muted">—</span>`}</td>
       <td class="nowrap">${auditChange(e)}</td>
       <td>${sourceLabel}${e.issuedBy && e.source !== "AdminLink" ? html`<span class="cell-sub">Link from ${e.issuedBy}</span>` : nothing}</td>
       <td>${e.actorId ? html`<span class=${/^WF-[0-9A-F]{8}$/.test(e.actorId) ? "mono nowrap" : ""}>${e.actorId}</span>` : html`<span class="muted">—</span>`}</td>
@@ -339,7 +350,11 @@ function renderAuditRow(e) {
           </button>`
             : nothing
         }
-        <button class="btn-icon btn-icon--sm" aria-label="Custom fields" @click=${() => openAuditCustomFields(e.customFields)} data-tooltip="Custom fields"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg></button>
+        ${
+          e.kind === "Configuration"
+            ? nothing
+            : html`<button class="btn-icon btn-icon--sm" aria-label="Custom fields" @click=${() => openAuditCustomFields(e.customFields)} data-tooltip="Custom fields"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg></button>`
+        }
       </div></td>
     </tr>`;
 }

@@ -683,5 +683,14 @@ ONE_CLICK_TOKEN=$(curl -s -X POST "$API_URL" -H "X-Api-Key: $API_KEY" -H "Conten
 curl -s -o /dev/null -w "  one-click %{http_code}\n" -X POST "http://localhost:5000/u/$ONE_CLICK_TOKEN/one-click" \
     -d "List-Unsubscribe=One-Click"
 
+echo "Archiving and deleting a bucket..."
+# Each bucket change adds a Configuration entry to Audit. The deleted bucket keeps its consent history there.
+for bucket in archived_campaign_2025 deleted_test_bucket; do
+    curl -s -o /dev/null -X POST "$API_URL" -H "X-Api-Key: $API_KEY" -H "Content-Type: application/json" \
+        -d "[{\"bucket\": \"$bucket\", \"email\": \"retired@melosso.example\", \"permissions\": {\"newsletter\": false}, \"skipConfirmationEmail\": true}]"
+done
+admin_call POST /buckets/archived_campaign_2025/archive > /dev/null && echo "  archived archived_campaign_2025"
+admin_call DELETE /buckets/deleted_test_bucket > /dev/null && echo "  deleted deleted_test_bucket"
+
 echo "--------------------------------------"
 echo "Operation complete."

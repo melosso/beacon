@@ -170,6 +170,14 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
         return Task.FromResult(keysToRemove.Count);
     }
 
+    public List<(string Bucket, string Action, string? Permission, string? ActorId)> ConfigurationAudits { get; } = [];
+
+    public Task AddConfigurationAuditAsync(string bucket, string action, string? permission, string? actorId, CancellationToken ct = default)
+    {
+        ConfigurationAudits.Add((bucket, action, permission, actorId));
+        return Task.CompletedTask;
+    }
+
     public Task<int> DeletePermissionAsync(string bucket, string permission)
     {
         var keysToRemove = _records
