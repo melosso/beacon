@@ -33,6 +33,9 @@ COPY --from=build /app/publish .
 # Create directories for data persistence
 RUN mkdir -p /app/data /app/.core
 
+# Keeps the database on the data volume if .env omits CONNECTION_STRING.
+ENV CONNECTION_STRING="Data Source=/app/data/Beacon.db"
+
 # Set ownership and switch to non-root user
 RUN chown -R beacon:beacon /app
 USER beacon

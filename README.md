@@ -41,7 +41,7 @@ Generate the secrets file. Docker Compose reads `.env` at startup:
 
 ```bash
 # Create the .env file
-if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); ENC_KEY=$(openssl rand -base64 32); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\n" "$(openssl rand -base64 32)" "$ENC_KEY" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && echo "Your API key is: $ADMIN_KEY"; fi
+if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); ENC_KEY=$(openssl rand -base64 32); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\n" "$(openssl rand -base64 32)" "$ENC_KEY" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && echo "Your API key is: $ADMIN_KEY"; fi
 ```
 
 Create `docker-compose.yml`:
@@ -58,7 +58,6 @@ services:
       - beacon_core:/app/.core   # Encryption keys
     env_file: .env
     environment:
-      - CONNECTION_STRING=Data Source=/app/data/Beacon.db
       - PUBLIC_URL=http://localhost:5000
       - API_PORT=5000
       - ADMIN_PORT=5001

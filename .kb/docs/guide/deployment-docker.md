@@ -16,7 +16,7 @@ description: "Run Beacon with Docker Compose"
 Docker Compose reads `.env` at startup. The command does not overwrite an existing `.env`:
 
 ```bash
-if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
+if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
 ```
 
 ### 2. Create the compose file
@@ -33,7 +33,6 @@ services:
       - beacon_core:/app/.core   # Encryption keys
     env_file: .env
     environment:
-      - CONNECTION_STRING=Data Source=/app/data/Beacon.db
       - PUBLIC_URL=http://localhost:5000
     restart: unless-stopped
 
