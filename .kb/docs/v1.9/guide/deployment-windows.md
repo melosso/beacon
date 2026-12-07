@@ -5,17 +5,13 @@ description: "Install Beacon on Windows Server as a Windows service"
 
 # Deploying on Windows Server
 
-Use the release archive to run Beacon as a Windows service.
-
 ## Installation
 
 ### 1. Extract the release
 
-Download `Beacon-<tag>-win-x64.zip` from [Releases](https://github.com/melosso/beacon/releases) and extract it to the folder Beacon runs from.
+Download `Beacon-<tag>-win-x64.zip` from [Releases](https://github.com/melosso/beacon/releases) and extract the archive.
 
 ### 2. Install the .NET 11 runtime
-
-Beacon needs the .NET 11 runtime:
 
 ```powershell
 winget install --id Microsoft.DotNet.RunTime.11 -e
@@ -23,7 +19,7 @@ winget install --id Microsoft.DotNet.RunTime.11 -e
 
 ### 3. Generate the keys
 
-Run this in the Beacon folder to create a `.env` file with fresh keys:
+Run in the Beacon folder:
 
 ```powershell
 if (Test-Path .env) { throw ".env already exists" }
@@ -33,9 +29,11 @@ $adminKey = New-Key
 Write-Host "Your API key is: $adminKey"
 ```
 
+Set `PUBLIC_URL` in `.env` to the public API address. Confirmation email links use it.
+
 ### 4. Start the service
 
-Open PowerShell as Administrator, then install and start the service:
+Run as Administrator:
 
 ```powershell
 .\Beacon.bat install
@@ -47,5 +45,3 @@ Open PowerShell as Administrator, then install and start the service:
 ```powershell
 Invoke-RestMethod http://localhost:5000/health
 ```
-
-Open the admin panel at `http://localhost:5001` and sign in with your `ADMIN_API_KEY`. Next, [set up your first bucket](/guide/buckets).

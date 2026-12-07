@@ -5,11 +5,11 @@ description: "Beacon settings: sources, naming, core keys, host-based and port-b
 
 # Configuration
 
-Settings are read from environment variables, `.env` and `appsettings.json`.
+Use the configuration to connect Beacon to your database, set your keys and decide how traffic reaches Beacon. Beacon reads settings from environment variables, `.env` and `appsettings.json`.
 
 ## Sources
 
-Precedence, highest first:
+Set a value in more than one place, and the highest source wins:
 
 1. Environment variables
 2. `.env` in the binary folder, then `.env` in the working directory. Beacon skips a `.env` line if the variable is already set
@@ -17,7 +17,7 @@ Precedence, highest first:
 4. `appsettings.{Environment}.json`
 5. `appsettings.json`
 
-Each setting accepts four names. If more than one name is set: the lowest number applies. Empty values are ignored.
+Each setting accepts four names. Set more than one, and the lowest number applies. Empty values are ignored.
 
 | Style | Example | Precedence |
 |---|---|---|
@@ -26,11 +26,11 @@ Each setting accepts four names. If more than one name is set: the lowest number
 | Screaming snake | `SIGNING_KEY` | 3 |
 | Bare | `SigningKey` | 4 |
 
-Beacon rejects unprefixed names that equal a .NET host name (`URLS`, `PORT`, `HTTP_PORTS`, `HTTPS_PORTS`, `ASPNETCORE_*`, `DOTNET_*`). Use a prefixed name on hosts with name collisions.
+Beacon rejects unprefixed names that clash with a .NET host name (`URLS`, `PORT`, `HTTP_PORTS`, `HTTPS_PORTS`, `ASPNETCORE_*`, `DOTNET_*`). On hosts with such a clash, use a prefixed name.
 
-:::warning
-Set each setting with one name. Beacon merges all sources first and then applies the name precedence. Example: `SIGNING_KEY` in `.env` overrides `SigningKey` in `appsettings.json`.
-:::
+> [!WARNING]
+> Pick one name per setting. Beacon merges all sources first and then applies the name precedence. For instance, `SIGNING_KEY` in `.env` overrides `SigningKey` in `appsettings.json`.
+
 
 ## Core settings
 
@@ -44,11 +44,15 @@ Set each setting with one name. Beacon merges all sources first and then applies
 | `ADMIN_API_KEY` | API key for authenticated endpoints | Required |
 | `TOKEN_EXPIRY_DAYS` | Default token validity in days | `30` |
 
-In Production, Beacon encrypts the required keys and `CONNECTION_STRING` in `appsettings.json` at first start. Values from environment variables or `.env` are never written to `appsettings.json`.
+In Production, Beacon encrypts the required keys and `CONNECTION_STRING` in `appsettings.json` at first start. Don't worry: values from environment variables or `.env` are never written to `appsettings.json`.
+
+SQLite runs in WAL mode, so your database consists of three files: `Beacon.db`, `Beacon.db-wal` and `Beacon.db-shm`. Back up all three together, or use `sqlite3 Beacon.db ".backup copy.db"`.
+
+Turn on database optimization (Settings > System > Enable optimization) to run `VACUUM` and `ANALYZE` on the schedule in `optimizationCron` (default `0 3 * * 0`, UTC). Make sure you have free disk space equal to the database size, as `VACUUM` needs it. Writes wait until `VACUUM` completes. Other providers maintain storage and statistics themselves.
 
 ## Host-based routing
 
-Host-based routing separates public API and admin traffic by subdomain. Use host-based routing with a reverse proxy (nginx, Traefik, Caddy).
+Use host-based routing to separate public API and admin traffic by subdomain, behind a reverse proxy such as nginx, Traefik or Caddy.
 
 | Variable | Purpose | Example |
 |---|---|---|
@@ -58,16 +62,16 @@ Host-based routing separates public API and admin traffic by subdomain. Use host
 | `TRUST_FORWARDED_HEADERS` | Trust `X-Forwarded-*` headers | `true` |
 | `KNOWN_PROXIES` | Trusted proxy IPs or CIDRs. Defaults to private and loopback ranges | `10.0.0.0/8` |
 | `RATE_LIMIT_PER_MINUTE` | Requests per client IP per minute. Sign-in and export endpoints keep a limit of 10. Default: `1500` | `6000` |
-| `PUBLIC_URL` | Base URL of confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry. Outside Development, startup requires `PUBLIC_URL` or `API_HOSTS` | `https://beacon-api.example.com` |
+| `PUBLIC_URL` | Base URL of confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry | `https://beacon-api.example.com` |
 
 ## Port-based routing
 
-If `API_HOSTS` and `ADMIN_HOSTS` are not set: Beacon routes by port.
+No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `API_PORT` | Public API | `5000` |
-| `ADMIN_PORT` | Admin panel and OpenAPI docs | `5001` |
+| `API_PORT` | Public API and OpenAPI docs | `5000` |
+| `ADMIN_PORT` | Admin panel | `5001` |
 
 ## Other settings
 
@@ -79,9 +83,52 @@ If `API_HOSTS` and `ADMIN_HOSTS` are not set: Beacon routes by port.
 | `DEMO_MODE` | Block non-admin users from changing their own password or API key. Not editable in the admin panel | `false` |
 | `ALLOW_PRIVATE_NETWORK` | Allow sign-in providers and object storage on private, loopback or link-local addresses. Off: Beacon refuses to contact a provider or storage endpoint that resolves to such an address | `false` |
 
+## Admin sessions
+
+An admin session is a signed cookie. Sign out, or close the browser, to end it.
+
+| Sign-in | Cookie | Idle time limit | Maximum length |
+|---|---|---|---|
+| Default | Deleted when the browser closes | 1 hour | 8 hours |
+| **Remember me** on | Kept on this device | 1 day | 30 days |
+
+Good to know:
+
+- The cookie name contains a hash of `SIGNING_KEY`. Two Beacon instances on one host name keep separate sessions.
+- Outside Development, the cookie is `Secure` and uses the `__Host-` prefix. Serve the admin panel over HTTPS.
+- A new `SIGNING_KEY` ends every session.
+
+## Roles
+
+Use roles to decide who can change how Beacon works. For instance, give your marketing team the `user` role: they look up subscribers and update consent, while settings stay with you.
+
+| Role | Can do |
+|---|---|
+| `admin` | Everything, including settings, users, API keys, webhooks, workflow approvals, exports and bucket removal |
+| `user` | Look up and update subscribers and consent, archive buckets, edit permissions and forms, and read the audit log |
+
+Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Users, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
+
+## Object storage
+
+Use object storage to keep uploaded logos and exports in an S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO.
+
+1. Open Settings > Email & storage > **Object storage**.
+2. Select a provider and enter the bucket name, access key ID and secret access key.
+3. For Cloudflare R2 and MinIO, enter the endpoint URL. For AWS S3, enter the region.
+4. Enter the public URL that serves the files.
+5. Select **Test connection**, then save.
+
+The test uses your saved keys, so you don't need to enter them again. If the test fails, the message tells you what to fix: a missing field, an unknown bucket, a wrong key or region, or an endpoint that does not respond within 10 seconds.
+
+Good to know:
+
+- Storage on your own network needs `ALLOW_PRIVATE_NETWORK=true`.
+- With object storage on, logo uploads accept PNG, JPEG, WebP and GIF.
+
 ## Data protection
 
-Data protection settings are defined in the admin panel (Settings, Data policies and Connectors). Values are stored in the database.
+Manage data protection in the admin panel (Settings, Data policies and Connectors). Beacon stores these values in the database.
 
 | Setting | Behavior | Default |
 |---|---|---|
@@ -91,10 +138,31 @@ Data protection settings are defined in the admin panel (Settings, Data policies
 | Erasure notices | Sends a deleted subscriber to the bucket webhook with every permission as opted out | on |
 | Include email address | Adds the plaintext email to erasure notices. Off: the notice contains the Beacon ID (`{{emailHash}}`) | off |
 
-If a configuration stored before version 1.9.0 has every policy off: Beacon reads it with every policy on and approval required.
+Upgrading from a version before 1.9.0 with every policy off? Beacon reads that configuration with every policy on and approval required.
 
-The settings apply as follows:
+Good to know:
 
-- Anonymisation retains the email hash and status. An anonymised record stays opted out until the subscriber subscribes again.
-- Erasure notices are sent on record deletion in the admin panel. Purges and bucket deletion send no erasure notice.
-- Access requests: export the subscriber with Contents set to Full copy.
+- Anonymisation keeps the email hash and status. An anonymised record stays opted out until the subscriber subscribes again.
+- Beacon sends an erasure notice when you delete a record in the admin panel. Purges and bucket deletion send no erasure notice.
+- Deleting a subscriber stores a suppression that contains the email hash. The subscriber checks as opted out in every bucket.
+- Deleting a record in one bucket resets that bucket to the default: opted in. If the record is the last one of the email: Beacon stores a suppression. To opt an email out of every bucket, use **Suppress everywhere** or delete the subscriber. Keep `PEPPER` unchanged: a new pepper produces new hashes, and existing suppressions stop matching.
+- Handling an access request? Export the subscriber with Contents set to Full copy.
+
+## Run several instances
+
+Beacon runs as one instance by default. To run several instances behind a load balancer, meet these rules:
+
+| Rule | Reason |
+|---|---|
+| Use SQL Server, PostgreSQL or MySQL | SQLite allows one writer process |
+| Share the `.core` volume between instances | It contains the encryption keys and the keys for preference page forms |
+| Leave **Enable caching** off (Settings) | Each instance caches separately: an opt-out on one instance is not visible on another until the cache expires |
+| Run `migrate` once before you start the new version | Schema changes apply once. See [Command line](/guide/cli) |
+| Use the same `SIGNING_KEY` on every instance | Admin sessions are signed with it |
+| Use sticky sessions for the admin port | Live updates in the admin panel come from the instance you are connected to |
+| Divide `RateLimitPerMinute` by the instance count | Each instance counts requests separately |
+| Skip duplicates with `webhook-id` in your webhook receiver | At startup, each instance sends pending deliveries again |
+
+## What's next?
+
+Before you expose your instance to the internet, double-check your settings. Then you're all set! Next, [set up your first bucket](/guide/buckets).

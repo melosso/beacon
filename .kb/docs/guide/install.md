@@ -5,7 +5,7 @@ description: "Install Beacon with Docker, on Linux or on Windows Server"
 
 # Install
 
-Beacon is distributed as a container image, as Linux packages, and as Linux, macOS and Windows archives. Each release targets x64 and arm64.
+Run Beacon wherever suits you: as a container image, a Linux package, or a Linux, macOS or Windows archive. Every release supports x64 and arm64.
 
 ::: cards 3
 - [Docker](/guide/deployment-docker)
@@ -16,21 +16,22 @@ Beacon is distributed as a container image, as Linux packages, and as Linux, mac
   Release archive as a Windows service.
 :::
 
-Beacon requires four keys (`SIGNING_KEY`, `ENCRYPTION_KEY`, `PEPPER`, `ADMIN_API_KEY`) and a `PUBLIC_URL`. Store them in a `.env` file.
+Beacon needs four keys: `SIGNING_KEY`, `ENCRYPTION_KEY`, `PEPPER` and `ADMIN_API_KEY`. You keep them in the `.env` file.
 
-:::warning
-`ADMIN_API_KEY` grants full access to the API and the admin panel. Store the key in a secret store.
-:::
+> [!IMPORTANT]
+> Keep your `ADMIN_API_KEY` to yourself: by default, it grants full access to both the API and the admin panel. Store it in a secret store.
 
 ## Ports
 
-Beacon listens on all interfaces.
+Beacon listens on all interfaces, on two ports:
 
 | Port | Purpose |
 |---|---|
-| `5000` | Public API and preference pages (`API_PORT`) |
-| `5001` | Admin panel and OpenAPI docs (`ADMIN_PORT`) |
+| `5000` | Public API, preference pages and OpenAPI docs (`API_PORT`) |
+| `5001` | Admin panel (`ADMIN_PORT`) |
 
-Restrict port `5001` to a private network with a firewall rule. HTTPS requires a reverse proxy: [Configuration](/guide/configuration#host-based-routing).
+Keep port `5001` on a private network with a firewall rule. For HTTPS, put a reverse proxy in front of Beacon: see [Configuration](/guide/configuration#host-based-routing).
 
-First token and consent check: [API](/guide/api).
+## What's next?
+
+Create your first preference link and check consent in three steps: [API quick start](/guide/api#quick-start).

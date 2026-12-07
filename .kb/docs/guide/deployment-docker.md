@@ -5,6 +5,8 @@ description: "Run Beacon with Docker Compose"
 
 # Deploying with Docker
 
+Use Docker Compose to get Beacon running in a few minutes.
+
 ## Prerequisites
 
 - [Docker Engine](https://www.docker.com/get-started) with Compose support
@@ -13,10 +15,10 @@ description: "Run Beacon with Docker Compose"
 
 ### 1. Generate the keys
 
-Docker Compose reads `.env` at startup. The command does not overwrite an existing `.env`:
+Create a `.env` file with fresh keys. Docker Compose reads it at startup. Don't worry: the command leaves an existing `.env` untouched.
 
 ```bash
-if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
+if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\nPUBLIC_URL=http://localhost:5000\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
 ```
 
 ### 2. Create the compose file
@@ -32,8 +34,6 @@ services:
       - beacon_data:/app/data    # Database storage
       - beacon_core:/app/.core   # Encryption keys
     env_file: .env
-    environment:
-      - PUBLIC_URL=http://localhost:5000
     restart: unless-stopped
 
 volumes:
@@ -41,7 +41,7 @@ volumes:
   beacon_core:
 ```
 
-Each release includes a `docker-compose.yml` pinned to the release version.
+Prefer a fixed version? Every release includes a `docker-compose.yml` pinned to that release.
 
 ### 3. Start the container
 
@@ -55,4 +55,4 @@ docker compose up -d
 curl http://localhost:5000/health
 ```
 
-The admin panel is available at `http://localhost:5001`. Sign in with `ADMIN_API_KEY`.
+Open the admin panel at `http://localhost:5001` and sign in with your `ADMIN_API_KEY`. Next, [set up your first bucket](/guide/buckets).

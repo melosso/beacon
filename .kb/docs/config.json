@@ -7,42 +7,24 @@
     "items": [
       { "text": "Latest", "link": "/" },
       {
-        "text": "v2.0.0-rc",
-        "link": "/v2.0.0-rc/",
+        "text": "v1.9",
+        "link": "/v1.9/",
         "sidebar": {
           "/guide/": [
             {
-              "title": "Get started",
+              "title": "Introduction",
               "collapsed": false,
               "items": [
                 { "title": "What is Beacon?", "path": "guide/" },
-                { "title": "Install", "path": "guide/install" },
-                { "title": "Configuration", "path": "guide/configuration" }
+                { "title": "Install", "path": "guide/install" }
               ]
             },
             {
-              "title": "Configure",
-              "collapsed": false,
-              "items": [
-                { "title": "Buckets", "path": "guide/buckets" },
-                { "title": "Unsubscribe surveys", "path": "guide/surveys" },
-                { "title": "Brand identities", "path": "guide/brand-identities" }
-              ]
-            },
-            {
-              "title": "Integrate",
+              "title": "Usage",
               "collapsed": false,
               "items": [
                 { "title": "API", "path": "guide/api" },
-                { "title": "Webhooks", "path": "guide/webhooks" },
-                { "title": "Integration recipes", "path": "guide/integrate" },
-                { "title": "Submission forms", "path": "guide/submission-forms" }
-              ]
-            },
-            {
-              "title": "Operate",
-              "collapsed": false,
-              "items": [
+                { "title": "Configuration", "path": "guide/configuration" },
                 { "title": "Command line", "path": "guide/cli" }
               ]
             }
@@ -89,19 +71,37 @@
   "sidebar": {
     "/guide/": [
       {
-        "title": "Introduction",
+        "title": "Get started",
         "collapsed": false,
         "items": [
           { "title": "What is Beacon?", "path": "guide/" },
-          { "title": "Install", "path": "guide/install" }
+          { "title": "Install", "path": "guide/install" },
+          { "title": "Configuration", "path": "guide/configuration" }
         ]
       },
       {
-        "title": "Usage",
+        "title": "Configure",
+        "collapsed": false,
+        "items": [
+          { "title": "Buckets", "path": "guide/buckets" },
+          { "title": "Unsubscribe surveys", "path": "guide/surveys" },
+          { "title": "Brand identities", "path": "guide/brand-identities" }
+        ]
+      },
+      {
+        "title": "Integrate",
         "collapsed": false,
         "items": [
           { "title": "API", "path": "guide/api" },
-          { "title": "Configuration", "path": "guide/configuration" },
+          { "title": "Webhooks", "path": "guide/webhooks" },
+          { "title": "Integration recipes", "path": "guide/integrate" },
+          { "title": "Submission forms", "path": "guide/submission-forms" }
+        ]
+      },
+      {
+        "title": "Operate",
+        "collapsed": false,
+        "items": [
           { "title": "Command line", "path": "guide/cli" }
         ]
       }
