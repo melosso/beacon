@@ -36,6 +36,19 @@
       "Workflow. Admins only.",
     "tooltip keeps label",
   );
+  const calls = [];
+  const realFetch = window.fetch;
+  window.fetch = (url, ...rest) => {
+    calls.push(String(url));
+    return realFetch(url, ...rest);
+  };
+  refreshWorkflow();
+  await new Promise((r) => setTimeout(r, 100));
+  window.fetch = realFetch;
+  check(
+    !calls.some((u) => u.includes("data-policies/tasks")),
+    "live update skips workflow tasks",
+  );
   const pre = document.createElement("pre");
   pre.id = "guardlog";
   pre.textContent = `fails=${fails}\n${out.join("\n")}`;

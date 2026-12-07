@@ -1078,7 +1078,11 @@ function connectSSE() {
 }
 
 function refreshWorkflow() {
-  if (!document.getElementById("navWorkflow")?.hidden) loadWorkflowTasks();
+  if (
+    document.getElementById("navWorkflow")?.getAttribute("aria-disabled") !==
+    "true"
+  )
+    loadWorkflowTasks();
 }
 
 // Events sent while the tab was hidden or the stream was down are not replayed: catch up on return
