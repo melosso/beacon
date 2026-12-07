@@ -135,6 +135,10 @@ function bindActions(root = document) {
         }
         if (attr === "submit") event.preventDefault();
         if (attr === "click") {
+          if (el.getAttribute("aria-disabled") === "true") {
+            event.preventDefault();
+            return;
+          }
           if (el.hasAttribute("data-self") && event.target !== el) return;
           if (el.hasAttribute("data-stop")) event.stopPropagation();
           if (el.matches('a[href="#"]')) event.preventDefault();

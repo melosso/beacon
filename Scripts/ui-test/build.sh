@@ -11,6 +11,9 @@ const DEFAULT_EXPIRY_DAYS = 30;
 const DISABLE_EMAIL_NOTIFICATIONS = false;
 const USER_AUTH_METHOD = "";
 C
+# A test whose first line is "// role: user" runs as a non-admin user.
+USER_ROLE=$(head -1 "$T" | grep -q '^// role: user' && echo user || echo admin)
+[ "$USER_ROLE" = user ] && sed -i 's/USER_AUTH_METHOD = ""/USER_AUTH_METHOD = "local"/' $O/site/admin/config.js
 for p in core sidebar views records tokens webhooks submissions settings data-policies system-modals branding; do cat $W/js/admin/$p.js; echo; done > $O/site/js/admin.js
 {
  sed 's#<script src="/js/theme.js"></script>#<script src="/stub.js"></script><script src="/js/theme.js"></script>#' $W/admin/_shell.html
@@ -22,7 +25,7 @@ cat > $O/site/stub.js <<'J'
 const FAKE = {
   "/api/admin/buckets": [{ name: "newsletter", displayName: "Newsletter", recordCount: 3, isArchived: false }],
   "/api/admin/identities": { records: [], total: 0, page: 1, pageSize: 25 },
-  "/api/admin/auth/me": { role: "admin", username: "admin" },
+  "/api/admin/auth/me": { role: "__ROLE__", username: "admin" },
   "/api/admin/webhooks/buckets": [],
   "/api/admin/brand-identities": [],
   "/api/admin/submissions": [{ id: "f1", name: "Main", bucket: "newsletter", permission: "news", allowedOrigins: ["https://a.test"], submissionCount: 0, isEnabled: true }],
@@ -50,4 +53,5 @@ window.fetch = async (url) => {
 };
 window.EventSource = class { constructor() { this.readyState = 1; } addEventListener() {} close() {} };
 J
+sed -i "s/__ROLE__/$USER_ROLE/" $O/site/stub.js
 cp $T $O/site/test.js

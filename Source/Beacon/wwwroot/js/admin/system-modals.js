@@ -583,32 +583,21 @@ function updateSidebarUser() {
 function setupUserAuthNav(role) {
   const mode = typeof USER_AUTH_METHOD !== "undefined" ? USER_AUTH_METHOD : "";
   const isAdmin = !mode || role === "admin";
-  document.documentElement.toggleAttribute("data-admin", isAdmin);
-  const settingsNavAccount = document.getElementById("settingsNavAccount");
-  const settingsNavDivider = document.getElementById("settingsNavDivider");
-  const settingsNavUsers = document.getElementById("settingsNavUsers");
-  if (settingsNavAccount) settingsNavAccount.hidden = false;
-  if (isAdmin && settingsNavDivider) settingsNavDivider.hidden = false;
-  if (isAdmin && settingsNavUsers) settingsNavUsers.hidden = false;
-  const settingsNavApiKeys = document.getElementById("settingsNavApiKeys");
-  if (isAdmin && settingsNavApiKeys) settingsNavApiKeys.hidden = false;
-  const authNotice = document.getElementById("users-auth-disabled-notice");
-  if (authNotice) authNotice.hidden = mode;
-  const navWorkflow = document.getElementById("navWorkflow");
-  if (navWorkflow) navWorkflow.hidden = !isAdmin;
-  if (!isAdmin) {
-    for (const id of [
-      "settingsNavGeneral",
-      "settingsNavModules",
-      "settingsNavDataPolicies",
-      "settingsNavIntegration",
-      "settingsNavSystem",
-      "settingsNavSystemDivider",
-      "settingsNavConnectors",
-      "settingsNavPersonalisation",
-    ]) {
-      const el = document.getElementById(id);
-      if (el) el.hidden = true;
+  // Admin-only controls stay visible for other roles: disabled, with the reason as tooltip.
+  for (const el of document.querySelectorAll("[data-admin-only]")) {
+    el.dataset.adminTooltip ??= el.dataset.tooltip ?? "";
+    if (isAdmin) {
+      el.removeAttribute("aria-disabled");
+      if (el.dataset.adminTooltip) el.dataset.tooltip = el.dataset.adminTooltip;
+      else delete el.dataset.tooltip;
+    } else {
+      el.setAttribute("aria-disabled", "true");
+      el.dataset.tooltip = el.dataset.adminTooltip
+        ? `${el.dataset.adminTooltip}. Admins only.`
+        : "Admins only";
     }
   }
+  document.getElementById("settingsNavAccount").hidden = false;
+  const authNotice = document.getElementById("users-auth-disabled-notice");
+  if (authNotice) authNotice.hidden = mode;
 }

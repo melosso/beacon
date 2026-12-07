@@ -107,8 +107,9 @@
   display: none !important;
 }
 
-:root:not([data-admin]) [data-admin-only] {
-  display: none !important;
+[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 html {
