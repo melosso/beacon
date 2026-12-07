@@ -18,7 +18,7 @@ Use Docker Compose to get Beacon running in a few minutes.
 Create a `.env` file with fresh keys. Docker Compose reads it at startup. Don't worry: the command leaves an existing `.env` untouched.
 
 ```bash
-if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
+if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\nPUBLIC_URL=http://localhost:5000\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
 ```
 
 ### 2. Create the compose file
@@ -34,8 +34,6 @@ services:
       - beacon_data:/app/data    # Database storage
       - beacon_core:/app/.core   # Encryption keys
     env_file: .env
-    environment:
-      - CONNECTION_STRING=Data Source=/app/data/Beacon.db
     restart: unless-stopped
 
 volumes:
