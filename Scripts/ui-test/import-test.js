@@ -16,11 +16,24 @@
 
     showView("subscriptions", false, true);
     openImportSheet();
-    const options = [...document.getElementById("importTarget").options].map(
-      (o) => o.value,
-    );
+    const bucketInput = document.getElementById("importTarget");
+    const suppressToggle = document.getElementById("importSuppress");
+    const empty = selectedImportTarget() === null;
+    bucketInput.value = "unknown";
+    const unknown = selectedImportTarget() === null;
+    suppressToggle.checked = true;
+    await previewImport();
+    const suppressed =
+      selectedImportTarget() === IMPORT_SUPPRESS && bucketInput.disabled;
+    suppressToggle.checked = false;
+    bucketInput.value = "newsletter";
+    await previewImport();
     const targets =
-      options[0] === "newsletter" && options.at(-1) === IMPORT_SUPPRESS;
+      empty &&
+      unknown &&
+      suppressed &&
+      selectedImportTarget() === "newsletter" &&
+      !bucketInput.disabled;
 
     importRows = rows;
     const { items, rowOf } = buildImportItems("newsletter");

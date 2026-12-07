@@ -1111,14 +1111,18 @@ function importStatusOf(value) {
   return v ? value.trim() : null;
 }
 
+// Returns IMPORT_SUPPRESS, an active bucket name, or null.
+function selectedImportTarget() {
+  if (document.getElementById("importSuppress").checked) return IMPORT_SUPPRESS;
+  const name = document.getElementById("importTarget").value.trim();
+  return buckets.some((b) => b.name === name && !b.isArchived) ? name : null;
+}
+
 function openImportSheet() {
-  const select = document.getElementById("importTarget");
-  select.replaceChildren(
-    ...buckets
-      .filter((b) => !b.isArchived)
-      .map((b) => new Option(formatPermission(b.name), b.name)),
-    new Option("Suppression list (every bucket)", IMPORT_SUPPRESS),
-  );
+  const bucketInput = document.getElementById("importTarget");
+  attachBucketPicker(bucketInput, { onSelect: previewImport });
+  bucketInput.value = "";
+  document.getElementById("importSuppress").checked = false;
   document.getElementById("importFile").value = "";
   document.getElementById("importNotify").checked = false;
   importRows = null;
@@ -1159,15 +1163,21 @@ function buildImportItems(target) {
 }
 
 async function previewImport() {
-  const target = document.getElementById("importTarget").value;
+  const target = selectedImportTarget();
   const file = document.getElementById("importFile").files[0];
   const status = document.getElementById("importStatus");
   const button = document.getElementById("importBtn");
-  document.getElementById("importTargetHint").textContent =
-    target === IMPORT_SUPPRESS
-      ? "Every email in the file is opted out of every bucket. Only the email column is read."
-      : "Stored consent in this bucket is set to the value in each permission column.";
+  const bucketInput = document.getElementById("importTarget");
+  bucketInput.disabled = target === IMPORT_SUPPRESS;
+  document
+    .getElementById("importTargetGroup")
+    .classList.toggle("is-disabled", bucketInput.disabled);
   button.disabled = true;
+  if (!target && bucketInput.value.trim()) {
+    status.textContent =
+      "Bucket not found or archived. Select an active bucket.";
+    return;
+  }
   if (!file) {
     status.textContent = "";
     return;
@@ -1186,15 +1196,17 @@ async function previewImport() {
     return;
   }
   const rows = formatNumber(importRows.length - 1);
-  status.textContent =
-    target === IMPORT_SUPPRESS
+  status.textContent = !target
+    ? `${rows} rows read. Select a bucket.`
+    : target === IMPORT_SUPPRESS
       ? `${rows} rows ready to suppress.`
       : `${rows} rows ready. Permissions: ${permissions.join(", ")}.`;
-  button.disabled = importRows.length < 2;
+  button.disabled = !target || importRows.length < 2;
 }
 
 async function runImport() {
-  const target = document.getElementById("importTarget").value;
+  const target = selectedImportTarget();
+  if (!target) return;
   const notifyWebhooks = document.getElementById("importNotify").checked;
   const status = document.getElementById("importStatus");
   const button = document.getElementById("importBtn");
