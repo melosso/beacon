@@ -308,7 +308,6 @@ td {
   margin-bottom: var(--space-1);
 }
 
-/* Sign-in page: brand panel beside a flat form. Error pages keep the centred card. */
 .auth-split {
   display: grid;
   grid-template-columns: minmax(320px, 2fr) 3fr;
@@ -2767,7 +2766,6 @@ details.advanced > summary:hover {
 .table-fixed .col-actions--buttons {
   width: 12rem;
 }
-/* Row actions stay reachable at the right edge of a scrolled table. */
 .table-fixed .col-actions {
   position: sticky;
   right: 0;
