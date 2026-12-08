@@ -67,7 +67,9 @@
     "pattern": "https://github.com/melosso/beacon/edit/main/.kb/docs/:path",
     "text": "Edit this page on GitHub"
   },
-  "topNav": [],
+  "topNav": [
+    { "text": "Guide", "link": "/guide/" }
+  ],
   "sidebar": {
     "/guide/": [
       {
