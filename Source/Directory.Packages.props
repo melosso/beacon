@@ -3,15 +3,15 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <PropertyGroup>
-    <EfCoreVersion>11.0.0</EfCoreVersion>
+    <EfCoreVersion>11.0.1</EfCoreVersion>
     <SerilogSinksVersion>11.0.1</SerilogSinksVersion>
     <TestcontainersVersion>4.17.0</TestcontainersVersion>
   </PropertyGroup>
   <ItemGroup Label="App">
     <!-- Pinned, not floating: a floating version made every build non-reproducible. -->
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageVersion Include="Serilog" Version="4.4.2" />
     <PackageVersion Include="Serilog.AspNetCore" Version="$(SerilogSinksVersion)" />
