@@ -3,7 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <PropertyGroup>
-    <EfCoreVersion>11.0.0</EfCoreVersion>
+    <EfCoreVersion>11.0.1</EfCoreVersion>
     <SerilogSinksVersion>11.0.1</SerilogSinksVersion>
     <TestcontainersVersion>4.17.0</TestcontainersVersion>
   </PropertyGroup>
