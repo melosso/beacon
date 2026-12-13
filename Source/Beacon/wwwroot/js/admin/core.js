@@ -302,7 +302,7 @@ function restoreViewFromUrl() {
   } else {
     showView("overview", false);
   }
-  if (SHEET_VIEWS[modal]) showView(modal, false);
+  if (Object.hasOwn(SHEET_VIEWS, modal)) showView(modal, false);
 }
 
 // BUCKET PICKER: one bucket field. opts: { onSelect(name), allLabel }; free text is allowed for new buckets.

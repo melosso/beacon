@@ -69,7 +69,7 @@ function closeUrlSheet(id, force) {
 
 function showView(view, pushState = true, skipLoad = false) {
   closeMobileNav();
-  if (SHEET_VIEWS[view]) {
+  if (Object.hasOwn(SHEET_VIEWS, view)) {
     SHEET_VIEWS[view](pushState);
     return;
   }
