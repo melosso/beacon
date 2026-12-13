@@ -19,3 +19,4 @@ Source/Beacon/wwwroot/lib/** linguist-vendored
 *.cmd linguist-vendored=true
 *.pack filter=lfs diff=lfs merge=lfs -text
 *.idx filter=lfs diff=lfs merge=lfs -text
+Source/Beacon/wwwroot/js/** linguist-vendored=false linguist-detectable=true
