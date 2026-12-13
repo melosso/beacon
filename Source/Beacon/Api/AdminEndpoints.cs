@@ -379,17 +379,17 @@ public static class AdminEndpoints
         }
         catch (DbUpdateException ex) when (ConsentRepository.IsUniqueConstraintViolation(ex))
         {
-            logger.LogWarning("Write conflict during consent override for bucket={Bucket}, emailHash={EmailHash}, permission={Permission}", request.Bucket, emailHash, request.Permission);
+            logger.LogWarning("Write conflict during consent override for bucket={Bucket}, id={EmailId}, permission={Permission}", request.Bucket, emailHash[..12], request.Permission);
             return WriteConflict();
         }
         catch (DbUpdateException ex)
         {
-            logger.LogError(ex, "Database update error during consent override for bucket={Bucket}, emailHash={EmailHash}, permission={Permission}", request.Bucket, emailHash, request.Permission);
+            logger.LogError(ex, "Database update error during consent override for bucket={Bucket}, id={EmailId}, permission={Permission}", request.Bucket, emailHash[..12], request.Permission);
             return ApiError.ServerError();
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "An unexpected error occurred during consent override for bucket={Bucket}, emailHash={EmailHash}, permission={Permission}", request.Bucket, emailHash, request.Permission);
+            logger.LogError(ex, "An unexpected error occurred during consent override for bucket={Bucket}, id={EmailId}, permission={Permission}", request.Bucket, emailHash[..12], request.Permission);
             return ApiError.ServerError();
         }
     }
