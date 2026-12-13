@@ -509,8 +509,8 @@ const PASSPHRASE_WORDS = [
 // Typed confirmation for destructive actions; not a secret.
 function makePassphrase() {
   return Array.from(
-    { length: 3 },
-    () => PASSPHRASE_WORDS[Math.floor(Math.random() * PASSPHRASE_WORDS.length)],
+    crypto.getRandomValues(new Uint32Array(3)),
+    (n) => PASSPHRASE_WORDS[n % PASSPHRASE_WORDS.length],
   ).join(" ");
 }
 
