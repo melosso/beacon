@@ -1,9 +1,11 @@
 ![Beacon](.github/images/banner.webp)
 
-[![License](https://img.shields.io/badge/license-EUPL%201.2-blue)](LICENSE)
-[![Las t commit](https://img.shields.io/github/last-commit/melosso/beacon)](https://github.com/melosso/beacon/commits/main)
-[![Release](https://img.shields.io/github/v/release/melosso/beacon)](https://github.com/melosso/beacon/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/melosso/beacon)](https://github.com/melosso/beacon/stargazers)
+<p align="center">
+  <a href="LICENSE"><img src="https://shieldcn.dev/badge/license-EUPL--1.2-003399.svg?logo=europeanunion&logoColor=fff&variant=branded" alt="License: EUPL-1.2"></a>
+  <a href="https://github.com/melosso/beacon/commits/main"><img src="https://shieldcn.dev/github/last-commit/melosso/beacon.svg?label=last%20commit&variant=branded" alt="Last commit"></a>
+  <a href="https://github.com/melosso/beacon/releases/latest"><img src="https://shieldcn.dev/github/release/melosso/beacon.svg?label=release&variant=branded" alt="Latest release"></a>
+  <a href="https://github.com/melosso/beacon/stargazers"><img src="https://shieldcn.dev/github/stars/melosso/beacon.svg?label=stars&variant=branded" alt="GitHub stars"></a>
+</p>
 
 Beacon is a lightweight service for email consent and opt-out management.
 
