@@ -12,7 +12,7 @@ Deployment/* linguist-vendored
 *.yml linguist-vendored=true
 *.sh linguist-vendored=true
 *.sln linguist-vendored=true
-*.js linguist-vendored=true
+Source/Beacon/wwwroot/lib/** linguist-vendored
 *.sql linguist-vendored=true
 *.ps1 linguist-vendored=true
 *.bat linguist-vendored=true
