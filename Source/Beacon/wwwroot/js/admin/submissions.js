@@ -662,6 +662,18 @@ function renderEmbedSnippets(formId) {
   );
 }
 
+const EMBED_SCRIPT_POLICY = window.trustedTypes?.createPolicy("beacon-embed", {
+  createScriptURL: (url) => {
+    if (
+      !/\/api\/submission\/[0-9a-f-]{36}\/embed\.js$/i.test(
+        new URL(url, location.href).pathname,
+      )
+    )
+      throw new TypeError("Only submission embed scripts load here.");
+    return url;
+  },
+});
+
 let submissionToRemove = null;
 let submissionPassphrase = "";
 
@@ -883,7 +895,10 @@ function showPreview(id, mode) {
     const card = buildPreviewCard(wrapper);
     container.appendChild(card);
     const script = document.createElement("script");
-    script.src = `${apiBase}/api/submission/${id}/embed.js`;
+    const src = `${apiBase}/api/submission/${id}/embed.js`;
+    script.src = EMBED_SCRIPT_POLICY
+      ? EMBED_SCRIPT_POLICY.createScriptURL(src)
+      : src;
     card.appendChild(script);
   } else if (mode === "form") {
     const actionUrl = `${apiBase}/api/submission/${id}/subscribe`;

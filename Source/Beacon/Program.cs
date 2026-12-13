@@ -716,7 +716,7 @@ try
     // (favicon, robots.txt, css, fonts, js/*.js) is already served by UseStaticFiles above.
     app.MapGet("/openapi", ctx =>
     {
-        ctx.Response.Headers.ContentSecurityPolicy = AdminCsp(ctx, allowInlineStyles: true);
+        ctx.Response.Headers.ContentSecurityPolicy = AdminCsp(ctx, allowInlineStyles: true, trustedTypes: false);
         return ServeFile(ctx, Path.Combine(webRoot, "openapi.html"), "text/html");
     }).ExcludeFromDescription();
 
@@ -946,7 +946,7 @@ static (string ApiBase, string PublicUrl) ResolveApiOrigins(HttpContext context)
 }
 
 // Scalar injects inline styles; every other admin page renders without them.
-static string AdminCsp(HttpContext context, bool allowInlineStyles = false)
+static string AdminCsp(HttpContext context, bool allowInlineStyles = false, bool trustedTypes = true)
 {
     var (apiBase, publicUrl) = ResolveApiOrigins(context);
     var api = $"{apiBase} {publicUrl}".TrimEnd();
@@ -961,7 +961,8 @@ static string AdminCsp(HttpContext context, bool allowInlineStyles = false)
         $"form-action 'self' {api}",
         "frame-ancestors 'none'",
         "base-uri 'none'",
-        "object-src 'none'");
+        "object-src 'none'") +
+        (trustedTypes ? "; require-trusted-types-for 'script'; trusted-types lit-html beacon-embed" : "");
 }
 
 static Task ServeFile(HttpContext ctx, string path, string contentType, bool noCache = false, CancellationToken ct = default)
