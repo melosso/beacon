@@ -58,3 +58,7 @@ badge[type="info"] {
     font-size: 2.75rem;
   }
 }
+
+.bark-feature-icon {
+  color: var(--accent);
+}

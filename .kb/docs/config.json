@@ -68,7 +68,15 @@
     "text": "Edit this page on GitHub"
   },
   "topNav": [
-    { "text": "Guide", "link": "/guide/" }
+    { "text": "Home", "link": "/" },
+    { "text": "Guide", "link": "/guide/" },
+    {
+      "text": "More",
+      "items": [
+        { "text": "Demo", "link": "https://beacon-demo.melosso.com/" },
+        { "text": "Downloads", "link": "https://github.com/melosso/beacon/releases" }
+      ]
+    }
   ],
   "sidebar": {
     "/guide/": [
