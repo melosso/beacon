@@ -595,28 +595,6 @@ td {
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
-.brand-avatar-bg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  filter: brightness(1.6);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .brand-avatar-bg {
-    filter: none;
-  }
-}
-
-:root[data-theme="dark"] .brand-avatar-bg {
-  filter: none;
-}
-.brand-avatar-icon {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
-}
 
 .brand-name {
   font-size: var(--text-base);
@@ -4434,9 +4412,6 @@ input.appearance-select {
 }
 .select-none {
   user-select: none;
-}
-.blend-hard-light {
-  mix-blend-mode: hard-light;
 }
 
 /* Layout depends on the view width. At 1040px or less the wizard section nav is above the form and the preview stays beside it. */

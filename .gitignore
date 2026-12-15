@@ -57,4 +57,5 @@ appsettings.*.json
 # directory rules
 .*/
 !.github/
+!.identity/
 !.kb/

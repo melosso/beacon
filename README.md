@@ -1,4 +1,4 @@
-![Beacon](.github/images/banner.webp)
+![Beacon](.identity/banner.webp)
 
 <p align="center">
   <a href="LICENSE"><img src="https://shieldcn.dev/badge/license-EUPL--1.2-003399.svg?logo=europeanunion&logoColor=fff&variant=branded" alt="License: EUPL-1.2"></a>
