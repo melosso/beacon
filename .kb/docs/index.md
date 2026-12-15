@@ -5,6 +5,7 @@ hero:
   name: Beacon
   text: Email consent, independent of your CRM.
   tagline: Signed opt-out links and a REST API for consent status. Self-hosted on .NET 11.
+  image: /assets/brand-image.svg
   actions:
     - theme: brand
       text: Get Started

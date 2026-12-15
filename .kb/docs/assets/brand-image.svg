@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 408 300" fill="none" role="img" aria-label="An unsubscribe link in an email reaches Beacon, which records the contact as opted out">
+  <defs>
+    <linearGradient id="g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" class="ga"/>
+      <stop offset="1" class="gb"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" class="gb" stop-opacity=".4"/>
+      <stop offset="1" class="gb" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" class="dot"/></pattern>
+    <radialGradient id="fade" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <mask id="m"><rect width="408" height="300" fill="url(#fade)"/></mask>
+    <filter id="lift" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="3" class="shade"/></filter>
+    <filter id="hub" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy="6" stdDeviation="8" class="hubshade"/></filter>
+    <style>
+      .ga { stop-color: #DB2777 } .gb { stop-color: #F9A8D4 }
+      .dot { fill: #D4D4D8 }
+      .shade { flood-color: #18181B; flood-opacity: .07 }
+      .hubshade { flood-color: #DB2777; flood-opacity: .25 }
+      .orbit { stroke: #F5C6DC; stroke-width: 1; stroke-dasharray: 2 5 }
+      .beam { stroke: #DB2777; stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: beam 3.6s ease-out infinite; opacity: 0 }
+      .b2 { animation-delay: -1.2s } .b3 { animation-delay: -2.4s }
+      .wire { stroke: #E4E4E7; stroke-width: 1.5 }
+      .pulse { stroke: url(#g); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 14 120; animation: flow 2.4s linear infinite }
+      .card { fill: #fff; stroke: #E4E4E7; stroke-width: 1; filter: url(#lift) }
+      .core { fill: #fff; stroke: #E4E4E7; stroke-width: 1; filter: url(#hub) }
+      .line { fill: #E4E4E7 }
+      .avatar { fill: #FCE7F3 }
+      .pill { fill: #FDF2F8; stroke: #F9A8D4; stroke-width: 1 }
+      .pilltext { fill: #BE185D; font: 600 10px ui-sans-serif, system-ui, sans-serif }
+      .chip { fill: url(#g) }
+      .chiptext { fill: #fff; font: 600 10px ui-sans-serif, system-ui, sans-serif }
+      .tick { stroke: #fff; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round }
+      .label { fill: #71717A; font: 600 9px ui-sans-serif, system-ui, sans-serif; }
+      @keyframes beam { 0% { transform: scale(.55); opacity: .55 } 100% { transform: scale(1.25); opacity: 0 } }
+      @keyframes flow { from { stroke-dashoffset: 134 } to { stroke-dashoffset: 0 } }
+      @media (prefers-color-scheme: dark) {
+        .ga { stop-color: #EB88B4 }
+        .dot { fill: #2E3038 }
+        .shade { flood-opacity: 0 }
+        .hubshade { flood-color: #F9A8D4; flood-opacity: .18 }
+        .orbit { stroke: #4A1530 }
+        .beam { stroke: #F9A8D4 }
+        .wire { stroke: #2E3038 }
+        .card { fill: #191A21; stroke: #2E3038 }
+        .core { stroke: #2E3038 }
+        .line { fill: #2E3038 }
+        .avatar { fill: #4A1530 }
+        .pill { fill: #2A0F1D; stroke: #831843 }
+        .pilltext { fill: #F9A8D4 }
+        .chiptext { fill: #2A0F1D }
+        .tick { stroke: #2A0F1D }
+        .label { fill: #A3A5B1 }
+      }
+      @media (prefers-reduced-motion: reduce) { .beam, .pulse { animation: none; opacity: 0 } }
+    </style>
+  </defs>
+
+  <rect width="408" height="300" fill="url(#dots)" mask="url(#m)"/>
+  <circle cx="204" cy="150" r="96" fill="url(#glow)"/>
+  <circle class="orbit" cx="204" cy="150" r="64"/>
+  <circle class="orbit" cx="204" cy="150" r="100"/>
+  <circle class="beam" cx="204" cy="150" r="100"/>
+  <circle class="beam b2" cx="204" cy="150" r="100"/>
+  <circle class="beam b3" cx="204" cy="150" r="100"/>
+
+  <path class="wire" d="M106 183 C140 183 140 150 168 150"/>
+  <path class="wire" d="M240 150 H276"/>
+  <path class="pulse" d="M106 183 C140 183 140 150 168 150"/>
+  <path class="pulse" style="animation-delay: -1.2s" d="M240 150 H276"/>
+
+  <rect class="card" x="16.5" y="88.5" width="116" height="124" rx="12"/>
+  <circle class="avatar" cx="37" cy="109" r="8"/>
+  <rect class="line" x="51" y="103" width="62" height="5" rx="2.5"/>
+  <rect class="line" x="51" y="112" width="40" height="5" rx="2.5"/>
+  <rect class="line" x="29" y="132" width="90" height="4" rx="2"/>
+  <rect class="line" x="29" y="142" width="78" height="4" rx="2"/>
+  <rect class="line" x="29" y="152" width="84" height="4" rx="2"/>
+  <rect class="pill" x="28.5" y="172.5" width="78" height="21" rx="10.5"/>
+  <text class="pilltext" x="67.5" y="186.5" text-anchor="middle">Unsubscribe</text>
+
+  <rect class="core" x="168" y="114" width="72" height="72" rx="18"/>
+  <svg x="178" y="124" width="52" height="52" viewBox="0 0 64 64">
+    <path fill="#DB2777" fill-rule="evenodd" d="M7 8a5 5 0 0 1 5-5h23a17 17 0 0 1 12 29A15 15 0 0 1 41 61H12a5 5 0 0 1-5-5ZM19 14h15a6 6 0 0 1 0 12H19Z"/>
+    <path fill="#F9A8D4" fill-rule="evenodd" d="M7 8a5 5 0 0 1 5-5h23a17 17 0 0 1 15 25L7 40ZM19 14h15a6 6 0 0 1 0 12H19Z"/>
+    <path fill="#831843" d="M7 54V38L38 26a10 10 0 0 1 12 2Z"/>
+  </svg>
+
+  <rect class="card" x="276.5" y="102.5" width="116" height="96" rx="12"/>
+  <text class="label" x="290" y="124">Consent</text>
+  <rect class="chip" x="290" y="134" width="88" height="24" rx="12"/>
+  <path class="tick" d="M301 146l3.5 3.5 6-7"/>
+  <text class="chiptext" x="318" y="149.5">Opted out</text>
+  <rect class="line" x="290" y="172" width="64" height="4" rx="2"/>
+  <rect class="line" x="290" y="181" width="42" height="4" rx="2"/>
+</svg>

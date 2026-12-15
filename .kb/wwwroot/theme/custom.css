@@ -1,0 +1,60 @@
+:root {
+  --search-bg: var(--code-bg);
+  --selection: #fbd5e7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-color: #131419;
+    --sidebar-bg: #191a21;
+    --code-bg: #1a1c24;
+    --search-bg: #1a1c24;
+    --border: #2e3038;
+    --text-color: #ececf1;
+    --text-muted: #a3a5b1;
+    --selection: #6b1d42;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg-color: #131419;
+  --sidebar-bg: #191a21;
+  --code-bg: #1a1c24;
+  --search-bg: #1a1c24;
+  --border: #2e3038;
+  --text-color: #ececf1;
+  --text-muted: #a3a5b1;
+  --selection: #6b1d42;
+}
+
+badge[type="info"] {
+  background-color: color-mix(in srgb, var(--accent) 14%, var(--code-bg));
+  color: var(--accent);
+}
+
+.bark-hero-image img {
+  max-width: 100%;
+  max-height: 260px;
+}
+
+@media (min-width: 769px) {
+  .bark-hero--split .bark-hero-image img {
+    width: 100%;
+    max-height: 420px;
+  }
+}
+
+.bark-hero-action.brand {
+  border-radius: 8px;
+}
+
+.sidebar-tree > .sidebar-group + .sidebar-link {
+  margin-top: 1.5rem;
+}
+
+@media (min-width: 769px) {
+  .bark-hero-name,
+  .bark-hero-text {
+    font-size: 2.75rem;
+  }
+}
