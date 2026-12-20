@@ -39,6 +39,7 @@ desktop.ini
 *.md
 !README.md
 !CONTRIBUTING.md
+!SECURITY.md
 !CONFIGURATION.md
 !.kb/**/*.md
 
