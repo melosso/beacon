@@ -138,6 +138,8 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
                     return AuthenticateResult.Fail("User not found");
                 if (!user.IsEnabled)
                     return AuthenticateResult.Fail("User is disabled");
+                if (user.UpdatedAt is { } updatedAt && new DateTimeOffset(DateTime.SpecifyKind(updatedAt, DateTimeKind.Utc)).ToUnixTimeSeconds() > authTime)
+                    return AuthenticateResult.Fail("Account changed after sign-in");
                 role = user.Role;
             }
 

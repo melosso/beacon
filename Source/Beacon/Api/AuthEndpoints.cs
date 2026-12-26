@@ -245,6 +245,21 @@ public static class AuthEndpoints
         return Results.Ok(new { role, username = subject, expiresAt = expiresAt.ToString("o") });
     }
 
+    /// <summary>Reissues the caller's own session cookie after an account change that ends every earlier session.</summary>
+    internal static void RenewSession(HttpContext httpContext, string username, string role)
+    {
+        var user = httpContext.User;
+        if (!user.HasClaim(c => c.Type == JwtAuthHandler.AuthTimeClaim) || user.HasClaim(JwtAuthHandler.AdminKeyClaim, "true"))
+            return;
+
+        var services = httpContext.RequestServices;
+        var remember = user.HasClaim(JwtAuthHandler.RememberClaim, "true");
+        AppendSessionCookie(httpContext, services.GetRequiredService<IWebHostEnvironment>(),
+            services.GetRequiredService<IOptionsMonitor<JwtAuthOptions>>().Get(JwtAuthExtensions.SchemeName).SigningKey,
+            username, DateTimeOffset.UtcNow + JwtAuthHandler.SessionSlide(remember), role,
+            keyLogin: user.HasClaim(JwtAuthHandler.KeyLoginClaim, "true"), remember: remember);
+    }
+
     internal static void AppendSessionCookie(
         HttpContext httpContext,
         IWebHostEnvironment env,

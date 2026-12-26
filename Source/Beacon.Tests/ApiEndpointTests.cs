@@ -459,6 +459,67 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Contains("/api/consent/check/batch", paths);
         Assert.DoesNotContain(paths, p => p.StartsWith("/api/admin", StringComparison.Ordinal));
     }
+
+    private async Task<(Guid Id, string Username)> CreateUserAsync(string role = "admin")
+    {
+        var username = $"u{Guid.NewGuid():N}"[..20];
+        var (status, body) = await PostAsync("/api/admin/users", new { username, password = "First-password-1", role });
+        Assert.Equal(HttpStatusCode.OK, status);
+        return (body.GetProperty("id").GetGuid(), username);
+    }
+
+    private string SessionCookie(string username, DateTimeOffset signIn)
+    {
+        var key = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Beacon.Security.JwtAuthOptions>>().Get(Beacon.Security.JwtAuthExtensions.SchemeName).SigningKey;
+        return $"{Beacon.Security.JwtAuthHandler.CookieName}={Beacon.Security.JwtAuthHandler.CreateToken(key, username, DateTimeOffset.UtcNow.AddHours(1), "admin", authTime: signIn)}";
+    }
+
+    private async Task<HttpResponseMessage> SendWithCookieAsync(HttpMethod method, string path, string cookie, object? body = null, string? origin = "http://localhost", string? apiKey = null)
+    {
+        using var client = app.Client(authenticated: false);
+        using var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.Add("Cookie", cookie);
+        if (origin is not null) request.Headers.Add("Origin", origin);
+        if (apiKey is not null) request.Headers.Add("X-Api-Key", apiKey);
+        return await client.SendAsync(request, Ct);
+    }
+
+    [Theory]
+    [InlineData("password")]
+    [InlineData("api-key")]
+    public async Task OwnCredentialChange_EndsEarlierSessionsAndRenewsTheCaller(string change)
+    {
+        var (id, username) = await CreateUserAsync();
+        var cookie = SessionCookie(username, DateTimeOffset.UtcNow.AddMinutes(-5));
+        using var before = await SendWithCookieAsync(HttpMethod.Get, "/api/admin/auth/me", cookie);
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+
+        using var changed = change == "password"
+            ? await SendWithCookieAsync(HttpMethod.Patch, $"/api/admin/users/{id}/password", cookie, new { currentPassword = "First-password-1", newPassword = "Second-password-2" })
+            : await SendWithCookieAsync(HttpMethod.Post, $"/api/admin/users/{id}/api-key", cookie);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        using var old = await SendWithCookieAsync(HttpMethod.Get, "/api/admin/auth/me", cookie);
+        using var renewed = await SendWithCookieAsync(HttpMethod.Get, "/api/admin/auth/me", changed.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+        Assert.Equal(HttpStatusCode.Unauthorized, old.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminPasswordReset_EndsTheUsersSessionAndNewLoginWorks()
+    {
+        var (id, username) = await CreateUserAsync();
+        var cookie = SessionCookie(username, DateTimeOffset.UtcNow.AddMinutes(-5));
+
+        using var reset = await _client.PatchAsJsonAsync($"/api/admin/users/{id}/password", new { newPassword = "Second-password-2" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+        Assert.False(reset.Headers.Contains("Set-Cookie"));
+
+        using var old = await SendWithCookieAsync(HttpMethod.Get, "/api/admin/auth/me", cookie);
+        var (login, _) = await PostAsync("/api/admin/auth", new { username, password = "Second-password-2" });
+        Assert.Equal(HttpStatusCode.Unauthorized, old.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, login);
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]

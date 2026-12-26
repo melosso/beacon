@@ -483,4 +483,18 @@ public class SecurityAuditTests : IDisposable
         public T Get(string? name) => value;
         public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
+
+    [Theory]
+    [InlineData(60, false)]
+    [InlineData(-60, true)]
+    public async Task Jwt_AccountChange_EndsEarlierSessions(int changedSecondsAfterSignIn, bool expected)
+    {
+        var signIn = DateTimeOffset.UtcNow.AddMinutes(-10);
+        _db.Users.Add(new User { Username = "ops", PasswordHash = "x", Salt = "x", ApiKeyHash = "x", Role = "admin", UpdatedAt = signIn.UtcDateTime.AddSeconds(changedSecondsAfterSignIn) });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+        var token = JwtAuthHandler.CreateToken(SigningKey, "ops", DateTimeOffset.UtcNow.AddHours(1), "admin", authTime: signIn);
+
+        Assert.Equal(expected, (await AuthenticateAsync(token)).Succeeded);
+    }
 }
