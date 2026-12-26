@@ -2541,6 +2541,7 @@ public static class AdminEndpoints
         [FromBody] ExportBucketTokensRequest request,
         [FromServices] IConsentRepository repository,
         [FromServices] TokenGenerator generator,
+        [FromServices] TokenValidator validator,
         [FromServices] Encryptor encryptor,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
         [FromServices] ISystemConfigurationService configService,
@@ -2548,6 +2549,9 @@ public static class AdminEndpoints
         HttpContext context,
         CancellationToken ct)
     {
+        if (request.ExpiryDays > MaxExpiryDays)
+            return ApiError.BadRequest(ApiErrorCode.InvalidExpiry, $"expiryDays must be between 1 and {MaxExpiryDays}.");
+
         var normalized = bucket.Trim().ToLowerInvariant();
         var records = await repository.GetAllBucketRecordsAsync(normalized, ct);
 
@@ -2598,7 +2602,7 @@ public static class AdminEndpoints
                 { "beaconId", record.EmailHash },
                 { "email", email },
                 { "name", TryDecrypt(encryptor, record.EncryptedName) },
-                { "tracking", TrackingGroup(normalized, $"{baseUrl}/u/{token}{qs}", TryDecodeTokenExpiry(token)) }
+                { "tracking", TrackingGroup(normalized, $"{baseUrl}/u/{token}{qs}", validator.Validate(token).Payload?.ExpiresAtUtc) }
             });
         }
 
@@ -2678,6 +2682,7 @@ public static class AdminEndpoints
         [FromServices] IConsentRepository repository,
         [FromServices] Encryptor encryptor,
         [FromServices] TokenGenerator generator,
+        [FromServices] TokenValidator validator,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
         [FromServices] ISystemConfigurationService configService,
         [FromServices] HostRoutingOptions routingOptions,
@@ -2696,6 +2701,9 @@ public static class AdminEndpoints
         // Tracking links are replayable preference tokens: minting them is a consent write.
         if (request?.IncludeTracking == true && !(await authorization.AuthorizeAsync(context.User, "TokensWrite")).Succeeded)
             return Results.Forbid();
+
+        if (request?.ExpiryDays > MaxExpiryDays)
+            return ApiError.BadRequest(ApiErrorCode.InvalidExpiry, $"expiryDays must be between 1 and {MaxExpiryDays}.");
 
         if (request?.Hashes is { Count: > 10_000 })
             return Results.BadRequest(new { error = "Too many hashes selected. Maximum is 10,000." });
@@ -2769,7 +2777,7 @@ public static class AdminEndpoints
                 }
                 if (permNames.Length == 0) continue;
                 var tok = generator.Generate(normalized, rec.Email, permNames, tokenOpts, context.User.Identity?.Name);
-                trackingByHash[rec.EmailHash] = ($"{baseUrl}/u/{tok}{qs}", TryDecodeTokenExpiry(tok));
+                trackingByHash[rec.EmailHash] = ($"{baseUrl}/u/{tok}{qs}", validator.Validate(tok).Payload?.ExpiresAtUtc);
             }
         }
 
@@ -2800,22 +2808,6 @@ public static class AdminEndpoints
         }).ToList();
 
         return ExportWriter.Write(context, $"beacon-records-{normalized}-{DateTime.UtcNow:yyyyMMdd}", format, "records", "record", rows);
-    }
-
-    private static DateTime? TryDecodeTokenExpiry(string token)
-    {
-        var parts = token.Split('.');
-        if (parts.Length < 2) return null;
-        try
-        {
-            var padded = parts[1].Replace('-', '+').Replace('_', '/');
-            padded += (padded.Length % 4) switch { 2 => "==", 3 => "=", _ => "" };
-            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(padded)));
-            if (doc.RootElement.TryGetProperty("exp", out var expEl) && expEl.TryGetInt64(out var exp))
-                return DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
-        }
-        catch { }
-        return null;
     }
 
     internal sealed record ExportBucketTokensRequest(

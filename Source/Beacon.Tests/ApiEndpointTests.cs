@@ -599,6 +599,25 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(webhooks.Completed);
     }
+
+    [Theory]
+    [InlineData("tokens/export")]
+    [InlineData("records/export")]
+    public async Task BucketExport_ReportsLinkExpiryAndLimitsIt(string route)
+    {
+        var (bucket, email) = (Bucket(), Email());
+        await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
+        var path = $"/api/admin/buckets/{bucket}/{route}";
+
+        using var response = await _client.PostAsJsonAsync(path, new { format = "json", includeTracking = true, expiryDays = 3650 }, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var expiresAt = System.Text.RegularExpressions.Regex.Match(body, "\"expiresAt\": ?\"([^\"]+)\"").Groups[1].Value;
+        Assert.InRange(DateTimeOffset.Parse(expiresAt, System.Globalization.CultureInfo.InvariantCulture), DateTimeOffset.UtcNow.AddDays(3649), DateTimeOffset.UtcNow.AddDays(3651));
+        AssertError(HttpStatusCode.BadRequest, "invalid_expiry_days", await PostAsync(path, new { format = "json", includeTracking = true, expiryDays = 3651 }));
+        AssertError(HttpStatusCode.BadRequest, "invalid_expiry_days", await PostAsync(path, new { format = "json", includeTracking = true, expiryDays = int.MaxValue }));
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
