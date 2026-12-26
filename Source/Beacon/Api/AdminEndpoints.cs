@@ -847,7 +847,7 @@ public static class AdminEndpoints
 
                 if (hasChanges)
                 {
-                    _ = TriggerWebhookSafe(webhookService, consentRepository, logger, request.Bucket, request.Email, emailHash, customFieldsJson);
+                    await TriggerWebhookSafe(webhookService, consentRepository, logger, request.Bucket, request.Email, emailHash, customFieldsJson);
                     await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(request.Bucket));
                 }
 
@@ -1803,7 +1803,8 @@ public static class AdminEndpoints
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Webhook trigger failed for bucket {Bucket}; non-fatal", bucket);
+            logger.LogWarning("Webhook trigger failed for bucket {Bucket}, id={EmailId}", bucket, emailHash[..12]);
+            logger.LogDebug(ex, "Webhook trigger failure detail");
         }
     }
 

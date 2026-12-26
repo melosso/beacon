@@ -574,6 +574,31 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         request.Path = "/api/admin/cache";
         Assert.False(Beacon.Security.OriginGuard.Allows(request, []));
     }
+
+    private sealed class SlowWebhookService : SubmissionFormServiceTests.InMemoryWebhookService, Beacon.Core.Services.IWebhookService
+    {
+        public bool Completed { get; private set; }
+
+        async Task Beacon.Core.Services.IWebhookService.TriggerWebhookAsync(string bucket, WebhookTriggerData data)
+        {
+            await Task.Delay(300, Ct);
+            Completed = true;
+        }
+    }
+
+    [Fact]
+    public async Task GenerateToken_QueuesTheWebhookBeforeTheResponse()
+    {
+        var webhooks = new SlowWebhookService();
+        await using var factory = app.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddScoped<Beacon.Core.Services.IWebhookService>(_ => webhooks)));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", BeaconApp.ApiKey);
+
+        using var response = await client.PostAsJsonAsync("/api/tokens/generate", new[] { new { bucket = Bucket(), email = Email(), permissions = new { newsletter = true } } }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(webhooks.Completed);
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
