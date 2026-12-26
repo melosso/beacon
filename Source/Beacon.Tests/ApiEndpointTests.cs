@@ -527,6 +527,19 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         using var response = await SendWithCookieAsync(HttpMethod.Get, "/api/admin/settings", $"{Beacon.Security.JwtAuthHandler.CookieName}=junk", apiKey: BeaconApp.ApiKey);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("evil.example", HttpStatusCode.BadRequest)]
+    [InlineData("beacon-api.example.com", HttpStatusCode.OK)]
+    [InlineData("localhost:5000", HttpStatusCode.OK)]
+    [InlineData("127.0.0.1", HttpStatusCode.OK)]
+    public async Task HostHeader_AcceptsConfiguredHostsOnly(string host, HttpStatusCode expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/health");
+        request.Headers.Host = host;
+        using var response = await _client.SendAsync(request, Ct);
+        Assert.Equal(expected, response.StatusCode);
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
