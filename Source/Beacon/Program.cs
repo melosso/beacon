@@ -61,10 +61,10 @@ try
 
     // Read only; nothing is written back until the keys below pass validation.
     var config = builder.Configuration.GetSection("Beacon");
-    var decryptedConfig = ConfigurationEncryptor.ReadSensitiveValues(builder.Configuration, encryptionService);
+    var databaseProvider = config["DatabaseProvider"] ?? "sqlite";
+    var decryptedConfig = ConfigurationEncryptor.ReadSensitiveValues(builder.Configuration, encryptionService, databaseProvider);
 
     // Read configuration values (use decrypted values where available)
-    var databaseProvider = config["DatabaseProvider"] ?? "sqlite";
     var connectionString = decryptedConfig.GetValueOrDefault("ConnectionString", config["ConnectionString"] ?? "Data Source=Beacon.db");
     if (isCli)
         return await Beacon.Cli.BeaconCli.RunAsync(args, databaseProvider, connectionString);
@@ -99,13 +99,18 @@ try
     };
     builder.Services.AddSingleton(instanceOptions);
 
+    var hasPlaceholderKeys = new[] { signingKey, encryptionKey, pepper, adminApiKey }.Any(IsInsecureDefault);
+
     // Configure Kestrel to listen on both API and Admin ports
     builder.WebHost.ConfigureKestrel(options =>
     {
         // The Server header discloses the web server.
         options.AddServerHeader = false;
-        options.ListenAnyIP(hostOptions.ApiPort);
-        options.ListenAnyIP(hostOptions.AdminPort);
+        foreach (var port in new[] { hostOptions.ApiPort, hostOptions.AdminPort })
+        {
+            if (hasPlaceholderKeys) options.ListenLocalhost(port);
+            else options.ListenAnyIP(port);
+        }
     });
 
     // Security validation
@@ -136,21 +141,22 @@ try
             return 1;
         }
     }
-    else
+    else if (hasPlaceholderKeys)
     {
-        if (IsInsecureDefault(signingKey) || IsInsecureDefault(encryptionKey) ||
-            IsInsecureDefault(pepper) || IsInsecureDefault(adminApiKey))
-        {
-            Log.Warning("Keys contain placeholder values. Production refuses to start with placeholder keys.");
-        }
+        Log.Warning("Keys contain placeholder values. Beacon accepts connections from this machine only. Set the keys in .env to allow other machines.");
     }
 
-    // Host-based routing defines every valid host. Reject other hosts before a handler reads Request.Host.
-    if (hostOptions.UseHostBasedRouting && builder.Configuration["AllowedHosts"] is null or "*")
-        builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
-            o.AllowedHosts = [.. hostOptions.ApiHosts, .. hostOptions.AdminHosts, "localhost", "127.0.0.1", "[::1]"]);
-    // The default rejection page is an ASP.NET signature: rejected hosts get an empty 400.
-    builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o => o.IncludeFailureMessage = false);
+    string[] publicUrlHost = Uri.TryCreate(resolvedPublicUrl, UriKind.Absolute, out var publicUri) ? [publicUri.Host] : [];
+    string[] allowedHosts = builder.Configuration["AllowedHosts"] is { Length: > 0 } configuredHosts and not "*"
+        ? configuredHosts.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        : [.. hostOptions.ApiHosts.Concat(hostOptions.AdminHosts).Concat(publicUrlHost).Concat(["localhost", "127.0.0.1", "[::1]"]).Distinct(StringComparer.OrdinalIgnoreCase)];
+    // Reject other hosts before a handler reads Request.Host.
+    builder.Services.PostConfigure<Microsoft.AspNetCore.HostFiltering.HostFilteringOptions>(o =>
+    {
+        o.AllowedHosts = allowedHosts;
+        // The default rejection page is an ASP.NET signature: rejected hosts get an empty 400.
+        o.IncludeFailureMessage = false;
+    });
 
     // Encryption at rest is a production concern; in Development it only dirties the working tree.
     if (!builder.Environment.IsDevelopment())
@@ -446,6 +452,7 @@ try
                                     ForwardedHeaders.XForwardedProto |
                                     ForwardedHeaders.XForwardedHost;
 
+            options.AllowedHosts = allowedHosts;
             options.KnownProxies.Clear();
             options.KnownIPNetworks.Clear();
 
@@ -584,6 +591,15 @@ try
         }
     });
     app.UseAuthentication();
+    var trustedOrigins = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>>()
+        .Value.GetPolicy("Default")!.Origins;
+    app.Use((context, next) =>
+    {
+        if (OriginGuard.Allows(context.Request, trustedOrigins))
+            return next(context);
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return context.Response.WriteAsJsonAsync(ApiError.ForStatus(StatusCodes.Status403Forbidden));
+    });
     app.UseAuthorization();
 
     app.UseAntiforgery();
@@ -780,6 +796,7 @@ try
         Log.Information("API hosts: {ApiHosts}", string.Join(", ", hostOptions.ApiHosts));
         Log.Information("Admin hosts: {AdminHosts}", string.Join(", ", hostOptions.AdminHosts));
     }
+    Log.Information("Accepted Host headers: {AllowedHosts}. Set PUBLIC_URL, API_HOSTS, ADMIN_HOSTS or AllowedHosts to accept others.", string.Join(", ", allowedHosts));
     if (!app.Environment.IsProduction())
         Log.Warning("Application environment: {Environment}", app.Environment.EnvironmentName);
     if (!app.Environment.IsDevelopment() && !enforceHttps && !trustForwardedHeaders)

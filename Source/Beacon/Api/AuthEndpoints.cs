@@ -45,14 +45,17 @@ public static class AuthEndpoints
         var expiresAt = DateTimeOffset.UtcNow + JwtAuthHandler.SessionSlide(request.Remember);
 
         // Key on the account when one is named, otherwise on the caller: an API-key login has no subject.
-        var lockKey = !string.IsNullOrEmpty(request.Username)
+        var ipKey = $"ip:{httpContext.Connection.RemoteIpAddress}";
+        var lockKey = !string.IsNullOrEmpty(request.Username) && userAuthentication is "user" or "both"
             ? $"user:{request.Username}"
-            : $"ip:{httpContext.Connection.RemoteIpAddress}";
+            : ipKey;
+        var keyOffered = userAuthentication == "both" && !string.IsNullOrEmpty(request.ApiKey) && !configService.Get().RequireUserSignIn;
 
         // `accounts unlock` and other account changes set UpdatedAt: a lock older than that is released.
-        if (lockout.IsLocked(lockKey, out var retryAfter)
+        var accountLocked = lockout.IsLocked(lockKey, out var retryAfter)
             && (userRepo is null || string.IsNullOrEmpty(request.Username)
-                || lockout.IsLocked(lockKey, out retryAfter, (await userRepo.FindByUsernameAsync(request.Username))?.UpdatedAt)))
+                || lockout.IsLocked(lockKey, out retryAfter, (await userRepo.FindByUsernameAsync(request.Username))?.UpdatedAt));
+        if (keyOffered ? lockout.IsLocked(ipKey, out retryAfter) : accountLocked)
         {
             httpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
             return Results.Json(
@@ -67,7 +70,7 @@ public static class AuthEndpoints
 
         IResult Granted(string subject, string role, bool adminKey = false, bool keyLogin = false)
         {
-            lockout.Reset(lockKey);
+            lockout.Reset(adminKey || keyLogin ? ipKey : lockKey);
             return OkWithCookie(httpContext, env, signingKey, subject, expiresAt, role, adminKey, keyLogin: keyLogin, remember: request.Remember);
         }
 
@@ -122,7 +125,7 @@ public static class AuthEndpoints
             if (userRepo == null)
                 return Results.Json(new { error = "User authentication not configured." }, statusCode: 500);
 
-            if (!string.IsNullOrEmpty(request.Username) && !string.IsNullOrEmpty(request.Password))
+            if (!accountLocked && !string.IsNullOrEmpty(request.Username) && !string.IsNullOrEmpty(request.Password))
             {
                 var user = await userRepo.FindByUsernameAsync(request.Username);
                 if (VerifyPassword(user, request.Password))
@@ -130,6 +133,8 @@ public static class AuthEndpoints
                     await userRepo.SetLastLoginAsync(user.Id);
                     return Granted(user.Username, user.Role);
                 }
+                if (keyOffered)
+                    lockout.RecordFailure(lockKey);
             }
 
             if (!string.IsNullOrEmpty(request.ApiKey))
@@ -145,6 +150,8 @@ public static class AuthEndpoints
                     await userRepo.SetLastLoginAsync(userByKey.Id);
                     return Granted(userByKey.Username, userByKey.Role, keyLogin: true);
                 }
+
+                lockKey = ipKey;
             }
 
             return Denied();
@@ -243,6 +250,21 @@ public static class AuthEndpoints
     {
         AppendSessionCookie(httpContext, env, signingKey, subject, expiresAt, role, adminKey, authTime, keyLogin, remember);
         return Results.Ok(new { role, username = subject, expiresAt = expiresAt.ToString("o") });
+    }
+
+    /// <summary>Reissues the caller's own session cookie after an account change that ends every earlier session.</summary>
+    internal static void RenewSession(HttpContext httpContext, string username, string role)
+    {
+        var user = httpContext.User;
+        if (!user.HasClaim(c => c.Type == JwtAuthHandler.AuthTimeClaim) || user.HasClaim(JwtAuthHandler.AdminKeyClaim, "true"))
+            return;
+
+        var services = httpContext.RequestServices;
+        var remember = user.HasClaim(JwtAuthHandler.RememberClaim, "true");
+        AppendSessionCookie(httpContext, services.GetRequiredService<IWebHostEnvironment>(),
+            services.GetRequiredService<IOptionsMonitor<JwtAuthOptions>>().Get(JwtAuthExtensions.SchemeName).SigningKey,
+            username, DateTimeOffset.UtcNow + JwtAuthHandler.SessionSlide(remember), role,
+            keyLogin: user.HasClaim(JwtAuthHandler.KeyLoginClaim, "true"), remember: remember);
     }
 
     internal static void AppendSessionCookie(

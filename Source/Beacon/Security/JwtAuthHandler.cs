@@ -138,6 +138,8 @@ public class JwtAuthHandler : AuthenticationHandler<JwtAuthOptions>
                     return AuthenticateResult.Fail("User not found");
                 if (!user.IsEnabled)
                     return AuthenticateResult.Fail("User is disabled");
+                if (user.UpdatedAt is { } updatedAt && new DateTimeOffset(DateTime.SpecifyKind(updatedAt, DateTimeKind.Utc)).ToUnixTimeSeconds() > authTime)
+                    return AuthenticateResult.Fail("Account changed after sign-in");
                 role = user.Role;
             }
 
@@ -285,9 +287,11 @@ public static class JwtAuthExtensions
 {
     public const string SchemeName = "Jwt";
 
-    /// <summary>Session JWT (Bearer or cookie) to the JWT handler; an API key (Bearer or X-Api-Key) to the API key handler.</summary>
+    /// <summary>X-Api-Key, else an API key as Bearer, to the API key handler; a session JWT (Bearer or cookie) to the JWT handler.</summary>
     public static string SelectScheme(HttpContext context)
     {
+        if (!string.IsNullOrEmpty(context.Request.Headers[ApiKeyAuthHandler.ApiKeyHeader]))
+            return ApiKeyAuthExtensions.SchemeName;
         var bearer = JwtAuthHandler.BearerValue(context.Request);
         if (bearer is not null)
             return JwtAuthHandler.IsSessionToken(bearer) ? SchemeName : ApiKeyAuthExtensions.SchemeName;

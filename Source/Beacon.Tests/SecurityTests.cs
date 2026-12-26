@@ -397,4 +397,60 @@ public class SecurityTests
             CleanupTestDir(testDir);
         }
     }
+
+    [Fact]
+    public void ReadSensitiveValues_UndecryptableConnectionString_DefaultsForSqliteOnly()
+    {
+        var testDir = Path.Combine(Path.GetTempPath(), $"beacon-test-{Guid.NewGuid()}");
+        try
+        {
+            var foreign = CreateEncryptionService(testDir).Encrypt("Data Source=/other/Beacon.db");
+            var service = new EncryptionService(testDir, "different-encryption-key");
+            Microsoft.Extensions.Configuration.IConfiguration Config(string key) => new Microsoft.Extensions.Configuration.ConfigurationManager { [$"Beacon:{key}"] = foreign };
+
+            var values = Beacon.Configuration.ConfigurationEncryptor.ReadSensitiveValues(Config("ConnectionString"), service, "sqlite");
+
+            Assert.Equal("Data Source=Beacon.db", values["ConnectionString"]);
+            Assert.Contains("CONNECTION_STRING", Assert.Throws<InvalidOperationException>(() =>
+                Beacon.Configuration.ConfigurationEncryptor.ReadSensitiveValues(Config("ConnectionString"), service, "postgres")).Message);
+            Assert.Throws<System.Security.Cryptography.CryptographicException>(() =>
+                Beacon.Configuration.ConfigurationEncryptor.ReadSensitiveValues(Config("SigningKey"), service, "sqlite"));
+        }
+        finally
+        {
+            CleanupTestDir(testDir);
+        }
+    }
+
+    [Fact]
+    public void EncryptionService_DecryptsLegacyRsaValues()
+    {
+        var testDir = Path.Combine(Path.GetTempPath(), $"beacon-test-{Guid.NewGuid()}");
+        try
+        {
+            var service = CreateEncryptionService(testDir);
+            using var rsa = System.Security.Cryptography.RSA.Create(2048);
+            byte[] Bytes(int count) => System.Security.Cryptography.RandomNumberGenerator.GetBytes(count);
+            byte[] Cbc(string text, byte[] key, byte[] iv)
+            {
+                using var aes = System.Security.Cryptography.Aes.Create();
+                aes.Key = key;
+                return aes.EncryptCbc(System.Text.Encoding.UTF8.GetBytes(text), iv);
+            }
+
+            var keyIv = Bytes(16);
+            var masterKey = System.Security.Cryptography.SHA256.HashData("test-encryption-key-for-unit-tests"u8);
+            File.WriteAllText(Path.Combine(service.CertificatesPath, "recovery.baklz4"),
+                Convert.ToBase64String([.. keyIv, .. Cbc(rsa.ExportPkcs8PrivateKeyPem(), masterKey, keyIv)]));
+            var (dataKey, dataIv) = (Bytes(32), Bytes(16));
+            var legacy = "BENC:" + Convert.ToBase64String(rsa.Encrypt([.. dataKey, .. dataIv], System.Security.Cryptography.RSAEncryptionPadding.OaepSHA256))
+                + "::" + Convert.ToBase64String(Cbc("Data Source=legacy.db", dataKey, dataIv));
+
+            Assert.Equal("Data Source=legacy.db", service.Decrypt(legacy));
+        }
+        finally
+        {
+            CleanupTestDir(testDir);
+        }
+    }
 }

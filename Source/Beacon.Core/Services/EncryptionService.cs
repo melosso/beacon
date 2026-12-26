@@ -199,10 +199,7 @@ public class EncryptionService {
     /// </summary>
     private static string DecryptWithPrivateKey(string encryptedContent, string privateKeyPem)
     {
-        if (!encryptedContent.StartsWith(EncryptedHeader))
-            throw new InvalidOperationException("Content is not encrypted");
-
-        var payload = encryptedContent[EncryptedHeader.Length..];
+        var payload = encryptedContent[LegacyHeader.Length..];
         var parts = payload.Split("::", StringSplitOptions.None);
         if (parts.Length != 2)
             throw new FormatException("Invalid encrypted format");

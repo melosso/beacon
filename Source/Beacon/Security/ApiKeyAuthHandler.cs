@@ -12,7 +12,7 @@ namespace Beacon.Security;
 
 public class ApiKeyAuthHandler : AuthenticationHandler<ApiKeyAuthOptions>
 {
-    private const string ApiKeyHeader = "X-Api-Key";
+    internal const string ApiKeyHeader = "X-Api-Key";
     private static readonly TimeSpan LoginWriteCooldown = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<Guid, DateTime> _lastLoginWrite = new();
     private static readonly ConcurrentDictionary<Guid, DateTime> _lastKeyUsedWrite = new();

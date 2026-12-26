@@ -149,15 +149,18 @@ public static class UserEndpoints
         if (user == null)
             return Results.Json(new { error = "User not found." }, statusCode: 404);
 
+        var isSelf = string.Equals(user.Username, currentUsername, StringComparison.OrdinalIgnoreCase);
+
         // Users can only regenerate their own key; admins can regenerate any
-        if (currentRole != "admin" &&
-            !string.Equals(user.Username, currentUsername, StringComparison.OrdinalIgnoreCase))
+        if (currentRole != "admin" && !isSelf)
         {
             return Results.Json(new { error = "Forbidden." }, statusCode: 403);
         }
 
         var (apiKey, apiKeyHash) = ApiKeyGenerator.Generate();
         await repo.UpdateApiKeyAsync(id, apiKeyHash);
+        if (isSelf)
+            AuthEndpoints.RenewSession(ctx, user.Username, user.Role);
 
         return Results.Ok(new { apiKey }); // shown once
     }
@@ -193,6 +196,8 @@ public static class UserEndpoints
 
         var (newHash, newSalt) = PasswordHasher.HashPassword(request.NewPassword!);
         await repo.UpdatePasswordAsync(id, newHash, newSalt);
+        if (isSelf)
+            AuthEndpoints.RenewSession(ctx, user.Username, user.Role);
 
         return Results.Ok(new { success = true });
     }
