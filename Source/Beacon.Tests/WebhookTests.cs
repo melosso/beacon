@@ -386,6 +386,27 @@ public class WebhookTests
         Assert.Contains("newsletter", result);
     }
 
+    [Theory]
+    [InlineData("a$$b")]
+    [InlineData("a$&b")]
+    [InlineData("a$'b")]
+    [InlineData("a$0b${1}")]
+    [InlineData("a`b\\c$`")]
+    public void SubstituteVariables_KeepsReplacementTokensLiteral(string value)
+    {
+        var data = new WebhookTriggerData
+        {
+            Bucket = value, Email = value, EmailHash = value, CustomFields = value,
+            Permissions = [new PermissionState { Permission = value, Status = ConsentStatus.OptedIn }]
+        };
+        var template = """{"bucket":"{{bucket}}","email":"{{email}}","hash":"{{emailHash}}","fields":"{{customFields}}","permissions":{{permissions}},"changes":{{changes}}}""";
+
+        using var body = System.Text.Json.JsonDocument.Parse(WebhookService.SubstituteVariables(template, data)!);
+
+        Assert.All(new[] { "bucket", "email", "hash", "fields" }, name => Assert.Equal(value, body.RootElement.GetProperty(name).GetString()));
+        Assert.All(new[] { "permissions", "changes" }, name => Assert.Equal(value, body.RootElement.GetProperty(name)[0].GetProperty("permission").GetString()));
+    }
+
     [Fact]
     public void SubstituteVariables_NullTemplate_ReturnsNull()
     {

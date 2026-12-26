@@ -290,10 +290,10 @@ public sealed class WebhookService : IWebhookService
         }
 
         var result = template;
-        result = Regex.Replace(result, @"\{\{bucket\}\}", JsonEscape(data.Bucket), RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{\{email\}\}", JsonEscape(data.Email), RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{\{emailHash\}\}", JsonEscape(data.EmailHash), RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"\{\{timestamp\}\}", JsonEscape(data.Timestamp.ToString("O")), RegexOptions.IgnoreCase);
+        result = Regex.Replace(result, @"\{\{bucket\}\}", _ => JsonEscape(data.Bucket), RegexOptions.IgnoreCase);
+        result = Regex.Replace(result, @"\{\{email\}\}", _ => JsonEscape(data.Email), RegexOptions.IgnoreCase);
+        result = Regex.Replace(result, @"\{\{emailHash\}\}", _ => JsonEscape(data.EmailHash), RegexOptions.IgnoreCase);
+        result = Regex.Replace(result, @"\{\{timestamp\}\}", _ => JsonEscape(data.Timestamp.ToString("O")), RegexOptions.IgnoreCase);
 
         // {{permissions}} outputs the raw JSON array of all permission states
         var permissionsJson = JsonSerializer.Serialize(data.Permissions.Select(p => new
@@ -301,13 +301,13 @@ public sealed class WebhookService : IWebhookService
             permission = p.Permission,
             status = p.Status.ToString()
         }));
-        result = Regex.Replace(result, @"\{\{permissions\}\}", permissionsJson, RegexOptions.IgnoreCase);
+        result = Regex.Replace(result, @"\{\{permissions\}\}", _ => permissionsJson, RegexOptions.IgnoreCase);
         // Backwards compat alias
-        result = Regex.Replace(result, @"\{\{changes\}\}", permissionsJson, RegexOptions.IgnoreCase);
+        result = Regex.Replace(result, @"\{\{changes\}\}", _ => permissionsJson, RegexOptions.IgnoreCase);
 
         if (!string.IsNullOrEmpty(data.CustomFields))
         {
-            result = Regex.Replace(result, @"\{\{customFields\}\}", JsonEscape(data.CustomFields), RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"\{\{customFields\}\}", _ => JsonEscape(data.CustomFields), RegexOptions.IgnoreCase);
         }
 
         return result;
