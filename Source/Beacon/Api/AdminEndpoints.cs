@@ -33,6 +33,7 @@ public static class AdminEndpoints
 
     internal const int MaxBatchItems = 1000;
     internal const int MaxExpiryDays = 3650;
+    internal const int MaxExportIdentities = 50_000;
     internal const int PreferenceLinkExpiryDays = 1;
     internal const int MaxPageSize = 1000;
     internal const int DefaultPageSize = 100;
@@ -1714,6 +1715,14 @@ public static class AdminEndpoints
         [FromServices] AdminNotificationService notifications,
         [FromServices] IHostApplicationLifetime lifetime)
     {
+        if (!notifications.TryOpenStream())
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            context.Response.Headers.RetryAfter = "60";
+            await context.Response.WriteAsJsonAsync(ApiError.ForStatus(StatusCodes.Status503ServiceUnavailable));
+            return;
+        }
+
         context.Response.Headers.ContentType = "text/event-stream";
         context.Response.Headers.CacheControl = "no-cache";
         context.Response.Headers.Connection = "keep-alive";
@@ -1764,6 +1773,10 @@ public static class AdminEndpoints
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return; // client disconnected or app stopping; expected for SSE
+        }
+        finally
+        {
+            notifications.CloseStream();
         }
     }
 
@@ -2008,10 +2021,14 @@ public static class AdminEndpoints
         // to-do: whole export in memory, matches bucket export; stream rows if memory becomes the limit.
         var records = scope switch
         {
-            null => (await repository.GetIdentitiesAsync(1, int.MaxValue, "lastchanged", "desc", ct: ct)).Records.ToList(),
+            null => (await repository.GetIdentitiesAsync(1, MaxExportIdentities + 1, "lastchanged", "desc", ct: ct)).Records.ToList(),
             { Count: 0 } => [],
+            { Count: > MaxExportIdentities } => null,
             _ => (await repository.GetIdentitiesByHashesAsync(scope, 1, scope.Count, "lastchanged", "desc", ct)).Records.ToList()
         };
+
+        if (records is null or { Count: > MaxExportIdentities })
+            return Results.UnprocessableEntity(new ApiError(ApiErrorCode.TooManyRows, $"The export exceeds {MaxExportIdentities} subscribers. Export one bucket or a selection."));
 
         if (records.Count > 0)
         {
@@ -3317,6 +3334,7 @@ public static class ApiErrorCode
     public const string InvalidLimit = "invalid_limit";
     public const string InvalidCursor = "invalid_cursor";
     public const string TooManyItems = "too_many_items";
+    public const string TooManyRows = "too_many_rows";
     public const string BucketArchived = "bucket_archived";
     public const string WriteConflict = "write_conflict";
     public const string Unauthorized = "unauthorized";
@@ -3339,6 +3357,7 @@ public static class ApiErrorCode
         [403] = "`forbidden`, `origin_not_allowed`",
         [404] = "`not_found`",
         [409] = "`bucket_archived`, `write_conflict` (safe to retry)",
+        [422] = "`too_many_rows`",
         [429] = "`rate_limited`",
         [500] = "`server_error`"
     };

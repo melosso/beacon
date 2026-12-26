@@ -310,8 +310,7 @@ try
         return new NullBeaconCacheService();
     });
 
-    if (builder.Services.All(s => s.ServiceType != typeof(IMemoryCache)))
-        builder.Services.AddMemoryCache();
+    builder.Services.AddMemoryCache(options => options.SizeLimit = 10_000);
 
     // Object storage: factory selects provider based on SystemConfiguration
     builder.Services.AddSingleton<IObjectStorageService>(sp =>

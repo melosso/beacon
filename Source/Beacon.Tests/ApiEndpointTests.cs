@@ -681,6 +681,45 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
 
         Assert.Equal((settings, buckets), (settingsResponse.StatusCode, bucketsResponse.StatusCode));
     }
+
+    [Fact]
+    public async Task EventStream_OverTheLimit_Returns503()
+    {
+        var notifications = app.Services.GetRequiredService<Beacon.Core.Services.AdminNotificationService>();
+        var opened = 0;
+        while (notifications.TryOpenStream()) opened++;
+        try
+        {
+            using var response = await _client.GetAsync("/api/admin/events", Ct);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.NotNull(response.Headers.RetryAfter);
+        }
+        finally
+        {
+            while (opened-- > 0) notifications.CloseStream();
+        }
+
+        using var accepted = await _client.GetAsync("/api/admin/events", HttpCompletionOption.ResponseHeadersRead, Ct);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+    }
+
+    [Fact]
+    public async Task IdentityExport_OverTheLimit_Returns422()
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>();
+        await db.Database.ExecuteSqlRawAsync("""
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50001)
+                INSERT INTO ConsentRecords (Id, Bucket, EmailHash, Permission, Status, Source, ChangedAt)
+                SELECT printf('%08X-0000-0000-0000-000000000000', i), 'bulk', printf('%064x', i), 'newsletter', 1, 0, '2026-01-01 00:00:00' FROM n
+                """, Ct);
+
+        using var response = await _client.PostAsJsonAsync("/api/admin/identities/export", new { format = "csv" }, Ct);
+        await db.ConsentRecords.Where(r => r.Bucket == "bulk").ExecuteDeleteAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("too_many_rows", await response.Content.ReadAsStringAsync(Ct));
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
