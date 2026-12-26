@@ -351,7 +351,8 @@ try
     builder.Services.AddAntiforgery();
     builder.Services.AddAuthorization(options =>
     {
-        options.AddPolicy("Admin", policy => policy.RequireRole("admin"));
+        options.AddPolicy("Admin", policy => policy.RequireAssertion(ctx =>
+            ctx.User.IsInRole("admin") || ctx.User.HasClaim("beacon:permission", "_all")));
 
         foreach (var (policyName, scope) in new[]
         {

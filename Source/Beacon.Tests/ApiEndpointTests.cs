@@ -663,6 +663,24 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         var entry = await scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>().ConsentAuditEntries.SingleAsync(e => e.Bucket == bucket && e.Kind == AuditKind.ConsentChange, Ct);
         Assert.Equal("form:" + new string('f', 95), entry.ActorId);
     }
+
+    [Theory]
+    [InlineData("_all", HttpStatusCode.OK, HttpStatusCode.OK)]
+    [InlineData("buckets:read", HttpStatusCode.Forbidden, HttpStatusCode.OK)]
+    [InlineData("consent:read", HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    [InlineData("_none", HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized)]
+    public async Task NamedKey_ReachesRoutesOfItsScope(string permission, HttpStatusCode settings, HttpStatusCode buckets)
+    {
+        var (status, key) = await PostAsync("/api/admin/api-keys", new { name = Bucket(), permissions = new[] { permission } });
+        Assert.Equal(HttpStatusCode.OK, status);
+        using var client = app.Client(authenticated: false);
+        client.DefaultRequestHeaders.Add("X-Api-Key", key.GetProperty("apiKey").GetString());
+
+        using var settingsResponse = await client.GetAsync("/api/admin/settings", Ct);
+        using var bucketsResponse = await client.GetAsync("/api/admin/buckets", Ct);
+
+        Assert.Equal((settings, buckets), (settingsResponse.StatusCode, bucketsResponse.StatusCode));
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
