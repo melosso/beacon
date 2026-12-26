@@ -591,6 +591,15 @@ try
         }
     });
     app.UseAuthentication();
+    var trustedOrigins = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>>()
+        .Value.GetPolicy("Default")!.Origins;
+    app.Use((context, next) =>
+    {
+        if (OriginGuard.Allows(context.Request, trustedOrigins))
+            return next(context);
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return context.Response.WriteAsJsonAsync(ApiError.ForStatus(StatusCodes.Status403Forbidden));
+    });
     app.UseAuthorization();
 
     app.UseAntiforgery();

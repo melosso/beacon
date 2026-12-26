@@ -540,6 +540,40 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         using var response = await _client.SendAsync(request, Ct);
         Assert.Equal(expected, response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("https://evil.example.com", false, HttpStatusCode.Forbidden)]
+    [InlineData("null", false, HttpStatusCode.Forbidden)]
+    [InlineData(null, false, HttpStatusCode.Forbidden)]
+    [InlineData("http://localhost", false, HttpStatusCode.OK)]
+    [InlineData("http://localhost:5001", false, HttpStatusCode.OK)]
+    [InlineData("https://evil.example.com", true, HttpStatusCode.OK)]
+    public async Task CookieRequest_RequiresATrustedOrigin(string? origin, bool apiKey, HttpStatusCode expected)
+    {
+        var (bucket, email) = (Bucket(), Email());
+        await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
+        var (_, username) = await CreateUserAsync();
+
+        using var response = await SendWithCookieAsync(HttpMethod.Post, $"/api/admin/buckets/{bucket}/archive", SessionCookie(username, DateTimeOffset.UtcNow), origin: origin, apiKey: apiKey ? BeaconApp.ApiKey : null);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/u/token/one-click")]
+    [InlineData("/confirm/token")]
+    [InlineData("/api/submission/00000000-0000-0000-0000-000000000000/subscribe")]
+    public void PublicRoutes_AreExemptFromTheOriginCheck(string path)
+    {
+        var request = new Microsoft.AspNetCore.Http.DefaultHttpContext().Request;
+        (request.Method, request.Path) = ("POST", path);
+        request.Headers.Cookie = $"{Beacon.Security.JwtAuthHandler.CookieName}=x";
+        request.Headers.Origin = "https://customer.example.com";
+
+        Assert.True(Beacon.Security.OriginGuard.Allows(request, []));
+        request.Path = "/api/admin/cache";
+        Assert.False(Beacon.Security.OriginGuard.Allows(request, []));
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
