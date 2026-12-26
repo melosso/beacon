@@ -339,6 +339,8 @@ public class SecurityAuditTests : IDisposable
         Assert.Equal(ApiKeyAuthExtensions.SchemeName, Select(r => r.Headers.Authorization = $"Bearer {key}"));
         Assert.Equal(JwtAuthExtensions.SchemeName, Select(r => r.Headers.Cookie = $"{JwtAuthHandler.CookieName}={jwt}"));
         Assert.Equal(ApiKeyAuthExtensions.SchemeName, Select(r => r.Headers["X-Api-Key"] = key));
+        Assert.Equal(ApiKeyAuthExtensions.SchemeName, Select(r => { r.Headers["X-Api-Key"] = key; r.Headers.Cookie = $"{JwtAuthHandler.CookieName}={jwt}"; }));
+        Assert.Equal(JwtAuthExtensions.SchemeName, Select(r => { r.Headers["X-Api-Key"] = ""; r.Headers.Cookie = $"{JwtAuthHandler.CookieName}={jwt}"; }));
     }
 
     [Fact]

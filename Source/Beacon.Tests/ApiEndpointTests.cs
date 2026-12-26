@@ -520,6 +520,13 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal(HttpStatusCode.Unauthorized, old.StatusCode);
         Assert.Equal(HttpStatusCode.OK, login);
     }
+
+    [Fact]
+    public async Task ApiKeyHeader_TakesPrecedenceOverTheSessionCookie()
+    {
+        using var response = await SendWithCookieAsync(HttpMethod.Get, "/api/admin/settings", $"{Beacon.Security.JwtAuthHandler.CookieName}=junk", apiKey: BeaconApp.ApiKey);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]
