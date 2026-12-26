@@ -499,4 +499,42 @@ public class SecurityAuditTests : IDisposable
 
         Assert.Equal(expected, (await AuthenticateAsync(token)).Succeeded);
     }
+
+    private async Task<int> LoginStatusAsync(LoginLockout lockout, AuthEndpoints.LoginRequest request, string userAuthentication = "both") =>
+        ((IStatusCodeHttpResult)await AuthEndpoints.Login(
+            request,
+            new DefaultHttpContext(),
+            new FakeWebHostEnvironment(),
+            new StaticOptionsMonitor<ApiKeyAuthOptions>(new ApiKeyAuthOptions { AdminApiKey = "admin-key", UserAuthentication = userAuthentication }),
+            new StaticOptionsMonitor<JwtAuthOptions>(new JwtAuthOptions { SigningKey = SigningKey }),
+            lockout,
+            new StubSystemConfigurationService(new SystemConfig()),
+            new UserRepository(_db))).StatusCode ?? 200;
+
+    [Fact]
+    public async Task Login_ValidKeyDoesNotClearPasswordFailures()
+    {
+        var (hash, salt) = PasswordHasher.HashPassword("correct-password-1");
+        await new UserRepository(_db).CreateAsync("ops", hash, salt, "admin", ApiKeyGenerator.Generate().apiKeyHash);
+        var lockout = new LoginLockout();
+
+        for (var i = 0; i < 11; i++)
+            Assert.Equal(200, await LoginStatusAsync(lockout, new(ApiKey: "admin-key", Username: "ops", Password: "wrong")));
+
+        Assert.Equal(429, await LoginStatusAsync(lockout, new(Username: "ops", Password: "correct-password-1")));
+        Assert.Equal(401, await LoginStatusAsync(lockout, new(ApiKey: "wrong-key", Username: "ops", Password: "correct-password-1")));
+    }
+
+    [Theory]
+    [InlineData("both")]
+    [InlineData("api")]
+    public async Task Login_InvalidKeysLockTheCallerForEveryUsername(string userAuthentication)
+    {
+        var lockout = new LoginLockout();
+
+        for (var i = 0; i < 10; i++)
+            Assert.Equal(401, await LoginStatusAsync(lockout, new(ApiKey: "wrong-key", Username: $"user{i}"), userAuthentication));
+
+        Assert.Equal(429, await LoginStatusAsync(lockout, new(ApiKey: "admin-key", Username: "other"), userAuthentication));
+    }
 }
