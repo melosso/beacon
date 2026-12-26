@@ -618,6 +618,25 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         AssertError(HttpStatusCode.BadRequest, "invalid_expiry_days", await PostAsync(path, new { format = "json", includeTracking = true, expiryDays = 3651 }));
         AssertError(HttpStatusCode.BadRequest, "invalid_expiry_days", await PostAsync(path, new { format = "json", includeTracking = true, expiryDays = int.MaxValue }));
     }
+
+    private static object Form(string permission = "newsletter", object? customFields = null, string? name = null) => new
+    {
+        name = name ?? "Signup", bucket = Bucket(), permission, allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, customFields
+    };
+
+    [Fact]
+    public async Task SubmissionForm_ValidatesCustomFields()
+    {
+        var (status, form) = await PostAsync("/api/admin/submissions", Form(customFields: new Dictionary<string, string> { ["source"] = "web" }));
+        Assert.Equal(HttpStatusCode.OK, status);
+
+        foreach (var invalid in new Dictionary<string, string>[] { new() { [""] = "x" }, new() { ["k"] = new('v', 1001) }, Enumerable.Range(0, 51).ToDictionary(i => $"k{i}", _ => "v") })
+        {
+            AssertError(HttpStatusCode.BadRequest, "invalid_custom_fields", await PostAsync("/api/admin/submissions", Form(customFields: invalid)));
+            using var update = await _client.PutAsJsonAsync($"/api/admin/submissions/{form.GetProperty("id").GetGuid()}", new { customFields = invalid }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        }
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]

@@ -220,6 +220,9 @@ public static class SubmissionEndpoints
         if (!string.IsNullOrWhiteSpace(request.NameLabel) && request.NameLabel.Length > 100)
             return Results.BadRequest(new { error = "Name label must be 100 characters or fewer" });
 
+        if (InputValidator.ValidateCustomFields(request.CustomFields) is { IsValid: false } customFields)
+            return ApiError.BadRequest(ApiErrorCode.InvalidCustomFields, customFields.Error);
+
         var form = new SubmissionForm
         {
             Name = request.Name.Trim(),
@@ -395,6 +398,9 @@ public static class SubmissionEndpoints
 
         if (request.NameLabel != null)
             existing.NameLabel = string.IsNullOrWhiteSpace(request.NameLabel) ? null : request.NameLabel.Trim();
+
+        if (InputValidator.ValidateCustomFields(request.CustomFields) is { IsValid: false } customFields)
+            return ApiError.BadRequest(ApiErrorCode.InvalidCustomFields, customFields.Error);
 
         if (request.CustomFields != null)
             existing.CustomFields = request.CustomFields.Count > 0 ? JsonSerializer.Serialize(request.CustomFields) : null;
