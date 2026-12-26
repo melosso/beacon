@@ -71,6 +71,9 @@ public static class SubmissionEndpoints
             .Produces<SubmissionError>(StatusCodes.Status429TooManyRequests);
     }
 
+    private const int MaxPermissionListLength = 100;
+    private static readonly string PermissionListError = $"Permissions accept at most {MaxPermissionListLength} characters in total. Remove or shorten permissions.";
+
     // Admin endpoints
     private static async Task<IResult> GetAllForms(
         [FromServices] SubmissionFormService service)
@@ -172,6 +175,10 @@ public static class SubmissionEndpoints
                 return Results.BadRequest(new { error = permissionValidation.Error });
         }
 
+        var permissionList = string.Join(", ", permissions);
+        if (permissionList.Length > MaxPermissionListLength)
+            return Results.BadRequest(new { error = PermissionListError });
+
         // Validate origins
         if (request.AllowedOrigins == null || request.AllowedOrigins.Count == 0)
             return Results.BadRequest(new { error = "At least one allowed origin is required" });
@@ -227,7 +234,7 @@ public static class SubmissionEndpoints
         {
             Name = request.Name.Trim(),
             Bucket = request.Bucket.Trim().ToLowerInvariant(),
-            Permission = string.Join(", ", permissions),
+            Permission = permissionList,
             AllowedOrigins = JsonSerializer.Serialize(request.AllowedOrigins.Select(o => o.TrimEnd('/'))),
             FormConfig = request.FormConfig != null ? JsonSerializer.Serialize(request.FormConfig) : null,
             EncryptedApiToken = "", // Will be set by service
@@ -304,7 +311,10 @@ public static class SubmissionEndpoints
                 if (!permissionValidation.IsValid)
                     return Results.BadRequest(new { error = permissionValidation.Error });
             }
-            existing.Permission = string.Join(", ", perms);
+            var permissionList = string.Join(", ", perms);
+            if (permissionList.Length > MaxPermissionListLength)
+                return Results.BadRequest(new { error = PermissionListError });
+            existing.Permission = permissionList;
         }
 
         if (request.AllowedOrigins != null)

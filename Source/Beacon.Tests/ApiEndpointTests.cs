@@ -637,6 +637,32 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
             Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
         }
     }
+
+    [Fact]
+    public async Task SubmissionForm_LimitsThePermissionListToTheColumnLength()
+    {
+        var limit = $"{new string('a', 49)}, {new string('b', 49)}";
+        var (status, form) = await PostAsync("/api/admin/submissions", Form(permission: limit));
+        var (over, _) = await PostAsync("/api/admin/submissions", Form(permission: limit + "b"));
+        using var update = await _client.PutAsJsonAsync($"/api/admin/submissions/{form.GetProperty("id").GetGuid()}", new { permission = limit + "b" }, Ct);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (status, over, update.StatusCode));
+    }
+
+    [Fact]
+    public async Task Subscribe_LongFormName_StoresATrimmedActor()
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", Form(name: new string('f', 200)));
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/submission/{form.GetProperty("id").GetGuid()}/subscribe") { Content = JsonContent.Create(new { email = Email(), consent = "true" }) };
+        request.Headers.Add("Origin", "https://example.com");
+        using var response = await _client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = app.Services.CreateScope();
+        var bucket = form.GetProperty("bucket").GetString();
+        var entry = await scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>().ConsentAuditEntries.SingleAsync(e => e.Bucket == bucket && e.Kind == AuditKind.ConsentChange, Ct);
+        Assert.Equal("form:" + new string('f', 95), entry.ActorId);
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]

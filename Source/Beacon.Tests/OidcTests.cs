@@ -218,6 +218,17 @@ public sealed class OidcTests : IDisposable
     }
 
     [Fact]
+    public void Apply_LimitsScopesAndClaimsToTheColumnLength()
+    {
+        string? Apply(string scopes, string claim) => OidcEndpoints.Apply(new OidcEndpoints.ProviderRequest("idp", "IdP", "https://idp.example.test", "beacon", null, scopes, claim, claim, null, null, null),
+            new OidcProvider(), _encryptor, isNew: true);
+
+        Assert.Null(Apply("openid ".PadRight(255, 'x'), new('c', 100)));
+        Assert.Contains("255", Apply("openid ".PadRight(256, 'x'), "email"));
+        Assert.Contains("100", Apply("openid", new('c', 101)));
+    }
+
+    [Fact]
     public void Apply_EncryptsSecretAndEmptyClearsIt()
     {
         var provider = new OidcProvider();

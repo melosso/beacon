@@ -96,7 +96,7 @@ public sealed class SubmissionFormService {
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         var resolvedCustomFields = ResolveCustomFieldVariables(form.CustomFields, form, origin);
-        var actorId = $"form:{form.Name}";
+        var actorId = ConsentAuditEntry.TrimActor($"form:{form.Name}");
 
         foreach (var permission in permissions)
         {

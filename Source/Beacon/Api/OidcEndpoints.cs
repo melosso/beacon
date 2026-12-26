@@ -378,10 +378,12 @@ public static partial class OidcEndpoints
         if (request.Scopes is { } scopes && scopes.Trim().Length > 0)
         {
             if (!scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("openid")) return "Scopes must include openid.";
+            if (scopes.Trim().Length > 255) return "Scopes accept at most 255 characters.";
             provider.Scopes = scopes.Trim();
         }
         if (request.UsernameClaim is { } usernameClaim && usernameClaim.Trim().Length > 0) provider.UsernameClaim = usernameClaim.Trim();
         if (request.EmailClaim is { } emailClaim && emailClaim.Trim().Length > 0) provider.EmailClaim = emailClaim.Trim();
+        if (provider.UsernameClaim.Length > 100 || provider.EmailClaim.Length > 100) return "Claim names accept at most 100 characters.";
 
         if (request.CreatedRole is { } role)
         {

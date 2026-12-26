@@ -10,6 +10,11 @@ public enum AuditKind
 
 public sealed class ConsentAuditEntry
 {
+    public const int MaxActorLength = 100;
+
+    /// <summary>Actor name cut to <see cref="MaxActorLength"/>, the column limit.</summary>
+    public static string TrimActor(string actor) => actor.Length <= MaxActorLength ? actor : actor[..MaxActorLength];
+
     public AuditKind Kind { get; set; }
     /// <summary>Id of the audit entry this entry refers to, such as the opt-out of a feedback answer.</summary>
     public Guid? ParentId { get; set; }

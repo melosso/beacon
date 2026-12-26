@@ -537,4 +537,15 @@ public class SecurityAuditTests : IDisposable
 
         Assert.Equal(429, await LoginStatusAsync(lockout, new(ApiKey: "admin-key", Username: "other"), userAuthentication));
     }
+
+    [Fact]
+    public async Task ApiKey_LongName_FitsTheAuditActorColumn()
+    {
+        var (key, keyHash) = ApiKeyGenerator.Generate();
+        await new ApiKeyRepository(_db).CreateAsync(new string('n', 200), keyHash, ["consent:read"], true, null, null);
+
+        var result = await ApiKeyAuthAsync(r => r.Headers["X-Api-Key"] = key);
+
+        Assert.Equal("key:" + new string('n', 96), result.Principal!.Identity!.Name);
+    }
 }
