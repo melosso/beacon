@@ -99,6 +99,8 @@ public abstract class DatabaseProviderTests
             var sql = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
 #pragma warning disable EF1002
             await db.Database.ExecuteSqlRawAsync($"DROP TABLE {sql.DelimitIdentifier(providers!)}", TestContext.Current.CancellationToken);
+            var onTable = db.Database.ProviderName!.Contains("SqlServer") || db.Database.ProviderName.Contains("MySQL", StringComparison.OrdinalIgnoreCase) ? $" ON {sql.DelimitIdentifier(users!)}" : "";
+            await db.Database.ExecuteSqlRawAsync($"DROP INDEX {sql.DelimitIdentifier("IX_Users_Email")}{onTable}", TestContext.Current.CancellationToken);
             await db.Database.ExecuteSqlRawAsync($"ALTER TABLE {sql.DelimitIdentifier(users!)} DROP COLUMN {sql.DelimitIdentifier("Email")}", TestContext.Current.CancellationToken);
 #pragma warning restore EF1002
         }

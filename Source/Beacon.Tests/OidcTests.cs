@@ -150,6 +150,47 @@ public sealed class OidcTests : IDisposable
         Assert.Equal("sub-1", account.ExternalId);
     }
 
+    [Theory]
+    [InlineData("email", true, true)]
+    [InlineData("email", "true", true)]
+    [InlineData("email", false, false)]
+    [InlineData("email", null, false)]
+    [InlineData("upn", true, false)]
+    public void IsEmailVerified_RequiresTheStandardEmailClaim(string emailClaim, object? verified, bool expected)
+    {
+        var claims = new Dictionary<string, object> { [emailClaim] = "alice@example.com" };
+        if (verified is not null) claims["email_verified"] = verified;
+
+        Assert.Equal(expected, OidcClient.IsEmailVerified(new OidcProvider { EmailClaim = emailClaim }, claims));
+    }
+
+    [Fact]
+    public async Task Resolve_SeveralMatches_LinksTheOldestAccount()
+    {
+        var newer = await AddUser("alice@example.com");
+        var older = await AddUser("alice");
+        (older.Email, older.CreatedAt) = ("alice@example.com", newer.CreatedAt.AddDays(-1));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (account, _) = await OidcEndpoints.ResolveAccountAsync(_db, _provider, new OidcIdentity("sub-1", "alice", "alice@example.com", true), TestContext.Current.CancellationToken);
+
+        Assert.Equal(older.Id, account!.Id);
+    }
+
+    [Fact]
+    public async Task Resolve_CreateAccounts_StoresEachEmailOnce()
+    {
+        _provider.CreateAccounts = true;
+        var ct = TestContext.Current.CancellationToken;
+
+        var (first, _) = await OidcEndpoints.ResolveAccountAsync(_db, _provider, new OidcIdentity("sub-1", "alice", "Alice@Example.com", true), ct);
+        await _db.SaveChangesAsync(ct);
+        var (second, _) = await OidcEndpoints.ResolveAccountAsync(_db, _provider, new OidcIdentity("sub-2", "alicia", "alice@example.com", true), ct);
+        await _db.SaveChangesAsync(ct);
+
+        Assert.Equal(("alice@example.com", null), (first!.Email, second!.Email));
+    }
+
     [Fact]
     public async Task Resolve_UnverifiedEmailOrOtherProvider_IsRefused()
     {

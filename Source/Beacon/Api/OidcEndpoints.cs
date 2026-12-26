@@ -135,7 +135,7 @@ public static partial class OidcEndpoints
 
         account.Provider = provider.Slug;
         account.ExternalId = identity.Subject;
-        if (account.Email is null && identity.EmailVerified && identity.Email.Length > 0) account.Email = identity.Email;
+        account.Email ??= await UnclaimedEmailAsync(db, identity, ct);
         await db.SaveChangesAsync(ct);
         return OidcFlow.Linked;
     }
@@ -231,9 +231,10 @@ public static partial class OidcEndpoints
         if (account is null && identity.EmailVerified && identity.Email.Length > 0)
         {
             var email = identity.Email.ToLowerInvariant();
-            account = await db.Users.FirstOrDefaultAsync(u =>
-                u.Provider == null
-                && ((u.Email != null && u.Email.ToLower() == email) || u.Username.ToLower() == email), ct);
+            account = await db.Users
+                .Where(u => u.Provider == null && ((u.Email != null && u.Email.ToLower() == email) || u.Username.ToLower() == email))
+                .OrderBy(u => u.CreatedAt).ThenBy(u => u.Id)
+                .FirstOrDefaultAsync(ct);
             if (account is not null)
             {
                 account.Provider = provider.Slug;
@@ -248,6 +249,13 @@ public static partial class OidcEndpoints
         }
 
         return account.IsEnabled ? (account, "") : (null, OidcFlow.Inactive);
+    }
+
+    private static async Task<string?> UnclaimedEmailAsync(BeaconDbContext db, OidcIdentity identity, CancellationToken ct)
+    {
+        if (!identity.EmailVerified || identity.Email.Length == 0) return null;
+        var email = identity.Email.ToLowerInvariant();
+        return await db.Users.AnyAsync(u => u.Email != null && u.Email.ToLower() == email, ct) ? null : email;
     }
 
     private static async Task<User> ProvisionAsync(BeaconDbContext db, OidcProvider provider, OidcIdentity identity, CancellationToken ct)
@@ -274,7 +282,7 @@ public static partial class OidcEndpoints
             CreatedAt = DateTime.UtcNow,
             Provider = provider.Slug,
             ExternalId = identity.Subject,
-            Email = identity.EmailVerified && identity.Email.Length > 0 ? identity.Email : null
+            Email = await UnclaimedEmailAsync(db, identity, ct)
         };
         db.Users.Add(user);
         return user;

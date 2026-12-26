@@ -206,6 +206,7 @@ public class BeaconDbContext : DbContext
             entity.Property(e => e.ExternalId).HasMaxLength(255);
             entity.Property(e => e.Email).HasMaxLength(320);
             entity.HasIndex(e => new { e.Provider, e.ExternalId });
+            entity.HasIndex(e => e.Email).IsUnique();
         });
 
         modelBuilder.Entity<OidcProvider>(entity =>
