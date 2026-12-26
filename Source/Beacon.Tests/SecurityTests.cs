@@ -397,4 +397,28 @@ public class SecurityTests
             CleanupTestDir(testDir);
         }
     }
+
+    [Fact]
+    public void ReadSensitiveValues_UndecryptableConnectionString_DefaultsForSqliteOnly()
+    {
+        var testDir = Path.Combine(Path.GetTempPath(), $"beacon-test-{Guid.NewGuid()}");
+        try
+        {
+            var foreign = CreateEncryptionService(testDir).Encrypt("Data Source=/other/Beacon.db");
+            var service = new EncryptionService(testDir, "different-encryption-key");
+            Microsoft.Extensions.Configuration.IConfiguration Config(string key) => new Microsoft.Extensions.Configuration.ConfigurationManager { [$"Beacon:{key}"] = foreign };
+
+            var values = Beacon.Configuration.ConfigurationEncryptor.ReadSensitiveValues(Config("ConnectionString"), service, "sqlite");
+
+            Assert.Equal("Data Source=Beacon.db", values["ConnectionString"]);
+            Assert.Contains("CONNECTION_STRING", Assert.Throws<InvalidOperationException>(() =>
+                Beacon.Configuration.ConfigurationEncryptor.ReadSensitiveValues(Config("ConnectionString"), service, "postgres")).Message);
+            Assert.Throws<System.Security.Cryptography.CryptographicException>(() =>
+                Beacon.Configuration.ConfigurationEncryptor.ReadSensitiveValues(Config("SigningKey"), service, "sqlite"));
+        }
+        finally
+        {
+            CleanupTestDir(testDir);
+        }
+    }
 }

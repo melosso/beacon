@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Beacon.Core.Services;
@@ -28,7 +29,8 @@ public static class ConfigurationEncryptor
     /// </summary>
     public static Dictionary<string, string> ReadSensitiveValues(
         IConfiguration configuration,
-        EncryptionService encryptionService)
+        EncryptionService encryptionService,
+        string databaseProvider)
     {
         var values = new Dictionary<string, string>();
         var config = configuration.GetSection("Beacon");
@@ -39,9 +41,18 @@ public static class ConfigurationEncryptor
             if (string.IsNullOrEmpty(value))
                 continue;
 
-            values[key] = encryptionService.IsEncrypted(value)
-                ? encryptionService.Decrypt(value)
-                : value;
+            try
+            {
+                values[key] = encryptionService.DecryptIfEncrypted(value);
+            }
+            catch (CryptographicException ex) when (key == "ConnectionString")
+            {
+                if (!databaseProvider.Equals("sqlite", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("ConnectionString cannot be decrypted with the current ENCRYPTION_KEY. Set CONNECTION_STRING.", ex);
+
+                values[key] = "Data Source=Beacon.db";
+                Log.Warning("{Key} cannot be decrypted with the current ENCRYPTION_KEY. Using {Default}. Set CONNECTION_STRING to use another database.", key, values[key]);
+            }
         }
 
         return values;

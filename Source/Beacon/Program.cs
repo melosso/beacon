@@ -61,10 +61,10 @@ try
 
     // Read only; nothing is written back until the keys below pass validation.
     var config = builder.Configuration.GetSection("Beacon");
-    var decryptedConfig = ConfigurationEncryptor.ReadSensitiveValues(builder.Configuration, encryptionService);
+    var databaseProvider = config["DatabaseProvider"] ?? "sqlite";
+    var decryptedConfig = ConfigurationEncryptor.ReadSensitiveValues(builder.Configuration, encryptionService, databaseProvider);
 
     // Read configuration values (use decrypted values where available)
-    var databaseProvider = config["DatabaseProvider"] ?? "sqlite";
     var connectionString = decryptedConfig.GetValueOrDefault("ConnectionString", config["ConnectionString"] ?? "Data Source=Beacon.db");
     if (isCli)
         return await Beacon.Cli.BeaconCli.RunAsync(args, databaseProvider, connectionString);
