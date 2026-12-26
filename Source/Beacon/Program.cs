@@ -99,13 +99,18 @@ try
     };
     builder.Services.AddSingleton(instanceOptions);
 
+    var hasPlaceholderKeys = new[] { signingKey, encryptionKey, pepper, adminApiKey }.Any(IsInsecureDefault);
+
     // Configure Kestrel to listen on both API and Admin ports
     builder.WebHost.ConfigureKestrel(options =>
     {
         // The Server header discloses the web server.
         options.AddServerHeader = false;
-        options.ListenAnyIP(hostOptions.ApiPort);
-        options.ListenAnyIP(hostOptions.AdminPort);
+        foreach (var port in new[] { hostOptions.ApiPort, hostOptions.AdminPort })
+        {
+            if (hasPlaceholderKeys) options.ListenLocalhost(port);
+            else options.ListenAnyIP(port);
+        }
     });
 
     // Security validation
@@ -136,13 +141,9 @@ try
             return 1;
         }
     }
-    else
+    else if (hasPlaceholderKeys)
     {
-        if (IsInsecureDefault(signingKey) || IsInsecureDefault(encryptionKey) ||
-            IsInsecureDefault(pepper) || IsInsecureDefault(adminApiKey))
-        {
-            Log.Warning("Keys contain placeholder values. Production refuses to start with placeholder keys.");
-        }
+        Log.Warning("Keys contain placeholder values. Beacon accepts connections from this machine only. Set the keys in .env to allow other machines.");
     }
 
     // Host-based routing defines every valid host. Reject other hosts before a handler reads Request.Host.
