@@ -45,7 +45,7 @@ public static class AuthEndpoints
         var expiresAt = DateTimeOffset.UtcNow + JwtAuthHandler.SessionSlide(request.Remember);
 
         // Key on the account when one is named, otherwise on the caller: an API-key login has no subject.
-        var ipKey = $"ip:{httpContext.Connection.RemoteIpAddress}";
+        var ipKey = $"ip:{SubmissionRateLimiter.GetClientIp(httpContext)}";
         var lockKey = !string.IsNullOrEmpty(request.Username) && userAuthentication is "user" or "both"
             ? $"user:{request.Username}"
             : ipKey;

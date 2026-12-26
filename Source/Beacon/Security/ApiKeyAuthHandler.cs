@@ -152,7 +152,7 @@ public class ApiKeyAuthHandler : AuthenticationHandler<ApiKeyAuthOptions>
     {
         var claims = new List<Claim>
         {
-            new(ClaimTypes.Name, KeyPrincipalPrefix + name),
+            new(ClaimTypes.Name, Beacon.Core.Models.ConsentAuditEntry.TrimActor(KeyPrincipalPrefix + name)),
             new(ClaimTypes.Role, "apikey")
         };
         foreach (var p in permissions)

@@ -33,6 +33,7 @@ public static class AdminEndpoints
 
     internal const int MaxBatchItems = 1000;
     internal const int MaxExpiryDays = 3650;
+    internal const int MaxExportIdentities = 50_000;
     internal const int PreferenceLinkExpiryDays = 1;
     internal const int MaxPageSize = 1000;
     internal const int DefaultPageSize = 100;
@@ -847,7 +848,7 @@ public static class AdminEndpoints
 
                 if (hasChanges)
                 {
-                    _ = TriggerWebhookSafe(webhookService, consentRepository, logger, request.Bucket, request.Email, emailHash, customFieldsJson);
+                    await TriggerWebhookSafe(webhookService, consentRepository, logger, request.Bucket, request.Email, emailHash, customFieldsJson);
                     await notifications.PublishConsentUpdateAsync(new ConsentUpdateNotification(request.Bucket));
                 }
 
@@ -1714,6 +1715,14 @@ public static class AdminEndpoints
         [FromServices] AdminNotificationService notifications,
         [FromServices] IHostApplicationLifetime lifetime)
     {
+        if (!notifications.TryOpenStream())
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            context.Response.Headers.RetryAfter = "60";
+            await context.Response.WriteAsJsonAsync(ApiError.ForStatus(StatusCodes.Status503ServiceUnavailable));
+            return;
+        }
+
         context.Response.Headers.ContentType = "text/event-stream";
         context.Response.Headers.CacheControl = "no-cache";
         context.Response.Headers.Connection = "keep-alive";
@@ -1765,6 +1774,10 @@ public static class AdminEndpoints
         {
             return; // client disconnected or app stopping; expected for SSE
         }
+        finally
+        {
+            notifications.CloseStream();
+        }
     }
 
     private static async Task TriggerWebhookSafe(
@@ -1803,7 +1816,8 @@ public static class AdminEndpoints
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "Webhook trigger failed for bucket {Bucket}; non-fatal", bucket);
+            logger.LogWarning("Webhook trigger failed for bucket {Bucket}, id={EmailId}", bucket, emailHash[..12]);
+            logger.LogDebug(ex, "Webhook trigger failure detail");
         }
     }
 
@@ -2007,10 +2021,14 @@ public static class AdminEndpoints
         // to-do: whole export in memory, matches bucket export; stream rows if memory becomes the limit.
         var records = scope switch
         {
-            null => (await repository.GetIdentitiesAsync(1, int.MaxValue, "lastchanged", "desc", ct: ct)).Records.ToList(),
+            null => (await repository.GetIdentitiesAsync(1, MaxExportIdentities + 1, "lastchanged", "desc", ct: ct)).Records.ToList(),
             { Count: 0 } => [],
+            { Count: > MaxExportIdentities } => null,
             _ => (await repository.GetIdentitiesByHashesAsync(scope, 1, scope.Count, "lastchanged", "desc", ct)).Records.ToList()
         };
+
+        if (records is null or { Count: > MaxExportIdentities })
+            return Results.UnprocessableEntity(new ApiError(ApiErrorCode.TooManyRows, $"The export exceeds {MaxExportIdentities} subscribers. Export one bucket or a selection."));
 
         if (records.Count > 0)
         {
@@ -2540,6 +2558,7 @@ public static class AdminEndpoints
         [FromBody] ExportBucketTokensRequest request,
         [FromServices] IConsentRepository repository,
         [FromServices] TokenGenerator generator,
+        [FromServices] TokenValidator validator,
         [FromServices] Encryptor encryptor,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
         [FromServices] ISystemConfigurationService configService,
@@ -2547,6 +2566,9 @@ public static class AdminEndpoints
         HttpContext context,
         CancellationToken ct)
     {
+        if (request.ExpiryDays > MaxExpiryDays)
+            return ApiError.BadRequest(ApiErrorCode.InvalidExpiry, $"expiryDays must be between 1 and {MaxExpiryDays}.");
+
         var normalized = bucket.Trim().ToLowerInvariant();
         var records = await repository.GetAllBucketRecordsAsync(normalized, ct);
 
@@ -2597,7 +2619,7 @@ public static class AdminEndpoints
                 { "beaconId", record.EmailHash },
                 { "email", email },
                 { "name", TryDecrypt(encryptor, record.EncryptedName) },
-                { "tracking", TrackingGroup(normalized, $"{baseUrl}/u/{token}{qs}", TryDecodeTokenExpiry(token)) }
+                { "tracking", TrackingGroup(normalized, $"{baseUrl}/u/{token}{qs}", validator.Validate(token).Payload?.ExpiresAtUtc) }
             });
         }
 
@@ -2677,6 +2699,7 @@ public static class AdminEndpoints
         [FromServices] IConsentRepository repository,
         [FromServices] Encryptor encryptor,
         [FromServices] TokenGenerator generator,
+        [FromServices] TokenValidator validator,
         [FromServices] Beacon.Core.Services.InstanceOptions instanceOptions,
         [FromServices] ISystemConfigurationService configService,
         [FromServices] HostRoutingOptions routingOptions,
@@ -2695,6 +2718,9 @@ public static class AdminEndpoints
         // Tracking links are replayable preference tokens: minting them is a consent write.
         if (request?.IncludeTracking == true && !(await authorization.AuthorizeAsync(context.User, "TokensWrite")).Succeeded)
             return Results.Forbid();
+
+        if (request?.ExpiryDays > MaxExpiryDays)
+            return ApiError.BadRequest(ApiErrorCode.InvalidExpiry, $"expiryDays must be between 1 and {MaxExpiryDays}.");
 
         if (request?.Hashes is { Count: > 10_000 })
             return Results.BadRequest(new { error = "Too many hashes selected. Maximum is 10,000." });
@@ -2768,7 +2794,7 @@ public static class AdminEndpoints
                 }
                 if (permNames.Length == 0) continue;
                 var tok = generator.Generate(normalized, rec.Email, permNames, tokenOpts, context.User.Identity?.Name);
-                trackingByHash[rec.EmailHash] = ($"{baseUrl}/u/{tok}{qs}", TryDecodeTokenExpiry(tok));
+                trackingByHash[rec.EmailHash] = ($"{baseUrl}/u/{tok}{qs}", validator.Validate(tok).Payload?.ExpiresAtUtc);
             }
         }
 
@@ -2799,22 +2825,6 @@ public static class AdminEndpoints
         }).ToList();
 
         return ExportWriter.Write(context, $"beacon-records-{normalized}-{DateTime.UtcNow:yyyyMMdd}", format, "records", "record", rows);
-    }
-
-    private static DateTime? TryDecodeTokenExpiry(string token)
-    {
-        var parts = token.Split('.');
-        if (parts.Length < 2) return null;
-        try
-        {
-            var padded = parts[1].Replace('-', '+').Replace('_', '/');
-            padded += (padded.Length % 4) switch { 2 => "==", 3 => "=", _ => "" };
-            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(padded)));
-            if (doc.RootElement.TryGetProperty("exp", out var expEl) && expEl.TryGetInt64(out var exp))
-                return DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
-        }
-        catch { }
-        return null;
     }
 
     internal sealed record ExportBucketTokensRequest(
@@ -3324,6 +3334,7 @@ public static class ApiErrorCode
     public const string InvalidLimit = "invalid_limit";
     public const string InvalidCursor = "invalid_cursor";
     public const string TooManyItems = "too_many_items";
+    public const string TooManyRows = "too_many_rows";
     public const string BucketArchived = "bucket_archived";
     public const string WriteConflict = "write_conflict";
     public const string Unauthorized = "unauthorized";
@@ -3346,6 +3357,7 @@ public static class ApiErrorCode
         [403] = "`forbidden`, `origin_not_allowed`",
         [404] = "`not_found`",
         [409] = "`bucket_archived`, `write_conflict` (safe to retry)",
+        [422] = "`too_many_rows`",
         [429] = "`rate_limited`",
         [500] = "`server_error`"
     };

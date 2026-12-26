@@ -9,7 +9,7 @@ public static class ApiKeyEndpoints
 {
     private static readonly string[] KnownPermissions =
     [
-        "_all", "consent:read", "consent:write", "consent:export", "tokens:write",
+        "_all", "_none", "consent:read", "consent:write", "consent:export", "tokens:write",
         "buckets:read", "buckets:write", "submissions:read", "submissions:write",
         "audit:read", "webhooks:read", "webhooks:write"
     ];

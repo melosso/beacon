@@ -13,6 +13,19 @@ public sealed class AdminNotificationService
     // Used as a set: ConcurrentDictionary gives lock-free add, remove and iteration.
     private readonly ConcurrentDictionary<Channel<object>, byte> _subscribers = new();
 
+    internal const int MaxStreams = 100;
+    private int _streams;
+
+    /// <summary>Reserves an event stream. Returns false at the limit; pair each true with <see cref="CloseStream"/>.</summary>
+    public bool TryOpenStream()
+    {
+        if (Interlocked.Increment(ref _streams) <= MaxStreams) return true;
+        Interlocked.Decrement(ref _streams);
+        return false;
+    }
+
+    public void CloseStream() => Interlocked.Decrement(ref _streams);
+
     internal int SubscriberCount => _subscribers.Count;
 
     public Task PublishAsync(WebhookErrorNotification notification) => Publish(notification);

@@ -36,7 +36,7 @@ internal sealed class MemoryBeaconCacheService : IBeaconCacheService, IDisposabl
 
         var value = await factory(ct);
         var expiry = ttl ?? _defaultTtl;
-        _cache.Set(key, value, expiry);
+        _cache.Set(key, value, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = expiry, Size = 1 });
         _keys.TryAdd(key, 0);
         return value;
     }

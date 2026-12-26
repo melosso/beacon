@@ -574,6 +574,152 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         request.Path = "/api/admin/cache";
         Assert.False(Beacon.Security.OriginGuard.Allows(request, []));
     }
+
+    private sealed class SlowWebhookService : SubmissionFormServiceTests.InMemoryWebhookService, Beacon.Core.Services.IWebhookService
+    {
+        public bool Completed { get; private set; }
+
+        async Task Beacon.Core.Services.IWebhookService.TriggerWebhookAsync(string bucket, WebhookTriggerData data)
+        {
+            await Task.Delay(300, Ct);
+            Completed = true;
+        }
+    }
+
+    [Fact]
+    public async Task GenerateToken_QueuesTheWebhookBeforeTheResponse()
+    {
+        var webhooks = new SlowWebhookService();
+        await using var factory = app.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddScoped<Beacon.Core.Services.IWebhookService>(_ => webhooks)));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", BeaconApp.ApiKey);
+
+        using var response = await client.PostAsJsonAsync("/api/tokens/generate", new[] { new { bucket = Bucket(), email = Email(), permissions = new { newsletter = true } } }, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(webhooks.Completed);
+    }
+
+    [Theory]
+    [InlineData("tokens/export")]
+    [InlineData("records/export")]
+    public async Task BucketExport_ReportsLinkExpiryAndLimitsIt(string route)
+    {
+        var (bucket, email) = (Bucket(), Email());
+        await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
+        var path = $"/api/admin/buckets/{bucket}/{route}";
+
+        using var response = await _client.PostAsJsonAsync(path, new { format = "json", includeTracking = true, expiryDays = 3650 }, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var expiresAt = System.Text.RegularExpressions.Regex.Match(body, "\"expiresAt\": ?\"([^\"]+)\"").Groups[1].Value;
+        Assert.InRange(DateTimeOffset.Parse(expiresAt, System.Globalization.CultureInfo.InvariantCulture), DateTimeOffset.UtcNow.AddDays(3649), DateTimeOffset.UtcNow.AddDays(3651));
+        AssertError(HttpStatusCode.BadRequest, "invalid_expiry_days", await PostAsync(path, new { format = "json", includeTracking = true, expiryDays = 3651 }));
+        AssertError(HttpStatusCode.BadRequest, "invalid_expiry_days", await PostAsync(path, new { format = "json", includeTracking = true, expiryDays = int.MaxValue }));
+    }
+
+    private static object Form(string permission = "newsletter", object? customFields = null, string? name = null) => new
+    {
+        name = name ?? "Signup", bucket = Bucket(), permission, allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, customFields
+    };
+
+    [Fact]
+    public async Task SubmissionForm_ValidatesCustomFields()
+    {
+        var (status, form) = await PostAsync("/api/admin/submissions", Form(customFields: new Dictionary<string, string> { ["source"] = "web" }));
+        Assert.Equal(HttpStatusCode.OK, status);
+
+        foreach (var invalid in new Dictionary<string, string>[] { new() { [""] = "x" }, new() { ["k"] = new('v', 1001) }, Enumerable.Range(0, 51).ToDictionary(i => $"k{i}", _ => "v") })
+        {
+            AssertError(HttpStatusCode.BadRequest, "invalid_custom_fields", await PostAsync("/api/admin/submissions", Form(customFields: invalid)));
+            using var update = await _client.PutAsJsonAsync($"/api/admin/submissions/{form.GetProperty("id").GetGuid()}", new { customFields = invalid }, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, update.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task SubmissionForm_LimitsThePermissionListToTheColumnLength()
+    {
+        var limit = $"{new string('a', 49)}, {new string('b', 49)}";
+        var (status, form) = await PostAsync("/api/admin/submissions", Form(permission: limit));
+        var (over, _) = await PostAsync("/api/admin/submissions", Form(permission: limit + "b"));
+        using var update = await _client.PutAsJsonAsync($"/api/admin/submissions/{form.GetProperty("id").GetGuid()}", new { permission = limit + "b" }, Ct);
+
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (status, over, update.StatusCode));
+    }
+
+    [Fact]
+    public async Task Subscribe_LongFormName_StoresATrimmedActor()
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", Form(name: new string('f', 200)));
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/submission/{form.GetProperty("id").GetGuid()}/subscribe") { Content = JsonContent.Create(new { email = Email(), consent = "true" }) };
+        request.Headers.Add("Origin", "https://example.com");
+        using var response = await _client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = app.Services.CreateScope();
+        var bucket = form.GetProperty("bucket").GetString();
+        var entry = await scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>().ConsentAuditEntries.SingleAsync(e => e.Bucket == bucket && e.Kind == AuditKind.ConsentChange, Ct);
+        Assert.Equal("form:" + new string('f', 95), entry.ActorId);
+    }
+
+    [Theory]
+    [InlineData("_all", HttpStatusCode.OK, HttpStatusCode.OK)]
+    [InlineData("buckets:read", HttpStatusCode.Forbidden, HttpStatusCode.OK)]
+    [InlineData("consent:read", HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)]
+    [InlineData("_none", HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized)]
+    public async Task NamedKey_ReachesRoutesOfItsScope(string permission, HttpStatusCode settings, HttpStatusCode buckets)
+    {
+        var (status, key) = await PostAsync("/api/admin/api-keys", new { name = Bucket(), permissions = new[] { permission } });
+        Assert.Equal(HttpStatusCode.OK, status);
+        using var client = app.Client(authenticated: false);
+        client.DefaultRequestHeaders.Add("X-Api-Key", key.GetProperty("apiKey").GetString());
+
+        using var settingsResponse = await client.GetAsync("/api/admin/settings", Ct);
+        using var bucketsResponse = await client.GetAsync("/api/admin/buckets", Ct);
+
+        Assert.Equal((settings, buckets), (settingsResponse.StatusCode, bucketsResponse.StatusCode));
+    }
+
+    [Fact]
+    public async Task EventStream_OverTheLimit_Returns503()
+    {
+        var notifications = app.Services.GetRequiredService<Beacon.Core.Services.AdminNotificationService>();
+        var opened = 0;
+        while (notifications.TryOpenStream()) opened++;
+        try
+        {
+            using var response = await _client.GetAsync("/api/admin/events", Ct);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.NotNull(response.Headers.RetryAfter);
+        }
+        finally
+        {
+            while (opened-- > 0) notifications.CloseStream();
+        }
+
+        using var accepted = await _client.GetAsync("/api/admin/events", HttpCompletionOption.ResponseHeadersRead, Ct);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+    }
+
+    [Fact]
+    public async Task IdentityExport_OverTheLimit_Returns422()
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>();
+        await db.Database.ExecuteSqlRawAsync("""
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50001)
+                INSERT INTO ConsentRecords (Id, Bucket, EmailHash, Permission, Status, Source, ChangedAt)
+                SELECT printf('%08X-0000-0000-0000-000000000000', i), 'bulk', printf('%064x', i), 'newsletter', 1, 0, '2026-01-01 00:00:00' FROM n
+                """, Ct);
+
+        using var response = await _client.PostAsJsonAsync("/api/admin/identities/export", new { format = "csv" }, Ct);
+        await db.ConsentRecords.Where(r => r.Bucket == "bulk").ExecuteDeleteAsync(Ct);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("too_many_rows", await response.Content.ReadAsStringAsync(Ct));
+    }
 }
 
 [Collection(nameof(BeaconAppCollection))]

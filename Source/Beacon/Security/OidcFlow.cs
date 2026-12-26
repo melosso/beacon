@@ -185,17 +185,19 @@ public sealed class OidcClient(bool allowPrivateNetwork) : IDisposable
         var subject = Text(result.Claims, "sub");
         if (string.IsNullOrEmpty(subject)) return null;
 
-        var verified = result.Claims.TryGetValue("email_verified", out var v) && v switch
+        return new OidcIdentity(subject, Text(result.Claims, provider.UsernameClaim), Text(result.Claims, provider.EmailClaim), IsEmailVerified(provider, result.Claims));
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    /// <summary>Whether the provider vouches for the configured email claim. <c>email_verified</c> applies to the standard <c>email</c> claim.</summary>
+    internal static bool IsEmailVerified(OidcProvider provider, IDictionary<string, object> claims) =>
+        provider.EmailClaim == "email" && claims.TryGetValue("email_verified", out var value) && value switch
         {
             bool flag => flag,
             string text => text.Equals("true", StringComparison.OrdinalIgnoreCase),
             _ => false
         };
-
-        return new OidcIdentity(subject, Text(result.Claims, provider.UsernameClaim), Text(result.Claims, provider.EmailClaim), verified);
-    }
-
-    public void Dispose() => _http.Dispose();
 
     private static bool PrefersBasic(OpenIdConnectConfiguration document)
     {

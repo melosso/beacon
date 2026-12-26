@@ -252,7 +252,7 @@ try
             return RateLimitPartition.GetNoLimiter($"{scope}:loopback");
 
         return RateLimitPartition.GetFixedWindowLimiter(
-            $"{scope}:{clientIp}",
+            $"{scope}:{SubmissionRateLimiter.GetClientIp(context)}",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = permitLimit,
@@ -310,8 +310,7 @@ try
         return new NullBeaconCacheService();
     });
 
-    if (builder.Services.All(s => s.ServiceType != typeof(IMemoryCache)))
-        builder.Services.AddMemoryCache();
+    builder.Services.AddMemoryCache(options => options.SizeLimit = 10_000);
 
     // Object storage: factory selects provider based on SystemConfiguration
     builder.Services.AddSingleton<IObjectStorageService>(sp =>
@@ -351,7 +350,8 @@ try
     builder.Services.AddAntiforgery();
     builder.Services.AddAuthorization(options =>
     {
-        options.AddPolicy("Admin", policy => policy.RequireRole("admin"));
+        options.AddPolicy("Admin", policy => policy.RequireAssertion(ctx =>
+            ctx.User.IsInRole("admin") || ctx.User.HasClaim("beacon:permission", "_all")));
 
         foreach (var (policyName, scope) in new[]
         {
@@ -543,6 +543,16 @@ try
     if (trustForwardedHeaders)
     {
         app.UseForwardedHeaders();
+    }
+    else
+    {
+        var proxyWarned = 0;
+        app.Use((context, next) =>
+        {
+            if (context.Request.Headers.ContainsKey("X-Forwarded-For") && Interlocked.Exchange(ref proxyWarned, 1) == 0)
+                Log.Warning("Requests include X-Forwarded-For and TRUST_FORWARDED_HEADERS is off. Clients behind a proxy share one rate limit. Set TRUST_FORWARDED_HEADERS=true and KNOWN_PROXIES.");
+            return next(context);
+        });
     }
 
     // Baseline security headers. Admin UI pages add AdminCsp; the submission embed sets its own frame-ancestors.

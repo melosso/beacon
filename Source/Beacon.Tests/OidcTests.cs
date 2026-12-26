@@ -150,6 +150,47 @@ public sealed class OidcTests : IDisposable
         Assert.Equal("sub-1", account.ExternalId);
     }
 
+    [Theory]
+    [InlineData("email", true, true)]
+    [InlineData("email", "true", true)]
+    [InlineData("email", false, false)]
+    [InlineData("email", null, false)]
+    [InlineData("upn", true, false)]
+    public void IsEmailVerified_RequiresTheStandardEmailClaim(string emailClaim, object? verified, bool expected)
+    {
+        var claims = new Dictionary<string, object> { [emailClaim] = "alice@example.com" };
+        if (verified is not null) claims["email_verified"] = verified;
+
+        Assert.Equal(expected, OidcClient.IsEmailVerified(new OidcProvider { EmailClaim = emailClaim }, claims));
+    }
+
+    [Fact]
+    public async Task Resolve_SeveralMatches_LinksTheOldestAccount()
+    {
+        var newer = await AddUser("alice@example.com");
+        var older = await AddUser("alice");
+        (older.Email, older.CreatedAt) = ("alice@example.com", newer.CreatedAt.AddDays(-1));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (account, _) = await OidcEndpoints.ResolveAccountAsync(_db, _provider, new OidcIdentity("sub-1", "alice", "alice@example.com", true), TestContext.Current.CancellationToken);
+
+        Assert.Equal(older.Id, account!.Id);
+    }
+
+    [Fact]
+    public async Task Resolve_CreateAccounts_StoresEachEmailOnce()
+    {
+        _provider.CreateAccounts = true;
+        var ct = TestContext.Current.CancellationToken;
+
+        var (first, _) = await OidcEndpoints.ResolveAccountAsync(_db, _provider, new OidcIdentity("sub-1", "alice", "Alice@Example.com", true), ct);
+        await _db.SaveChangesAsync(ct);
+        var (second, _) = await OidcEndpoints.ResolveAccountAsync(_db, _provider, new OidcIdentity("sub-2", "alicia", "alice@example.com", true), ct);
+        await _db.SaveChangesAsync(ct);
+
+        Assert.Equal(("alice@example.com", null), (first!.Email, second!.Email));
+    }
+
     [Fact]
     public async Task Resolve_UnverifiedEmailOrOtherProvider_IsRefused()
     {
@@ -215,6 +256,17 @@ public sealed class OidcTests : IDisposable
             new OidcProvider(), _encryptor, isNew: true);
 
         Assert.Contains(expected, problem);
+    }
+
+    [Fact]
+    public void Apply_LimitsScopesAndClaimsToTheColumnLength()
+    {
+        string? Apply(string scopes, string claim) => OidcEndpoints.Apply(new OidcEndpoints.ProviderRequest("idp", "IdP", "https://idp.example.test", "beacon", null, scopes, claim, claim, null, null, null),
+            new OidcProvider(), _encryptor, isNew: true);
+
+        Assert.Null(Apply("openid ".PadRight(255, 'x'), new('c', 100)));
+        Assert.Contains("255", Apply("openid ".PadRight(256, 'x'), "email"));
+        Assert.Contains("100", Apply("openid", new('c', 101)));
     }
 
     [Fact]

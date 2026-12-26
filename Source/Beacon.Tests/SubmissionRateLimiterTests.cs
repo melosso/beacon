@@ -117,4 +117,46 @@ public class SubmissionRateLimiterTests
 
         Assert.True(lastResult);
     }
+
+    [Theory]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:2:ffff::9", true)]
+    [InlineData("2001:db8:1:2::1", "2001:db8:1:3::1", false)]
+    [InlineData("::ffff:10.0.0.1", "10.0.0.1", true)]
+    [InlineData("::ffff:10.0.0.1", "::ffff:10.0.0.2", false)]
+    public void ClientKey_GroupsIpv6ByNetwork(string a, string b, bool same) =>
+        Assert.Equal(same, SubmissionRateLimiter.ClientKey(System.Net.IPAddress.Parse(a)) == SubmissionRateLimiter.ClientKey(System.Net.IPAddress.Parse(b)));
+
+    [Fact]
+    public void IsRateLimited_ParallelBurst_AllowsExactlyTheLimit()
+    {
+        var limiter = new SubmissionRateLimiter();
+        var formId = Guid.NewGuid();
+        var allowed = 0;
+
+        Parallel.For(0, 5000, _ => { if (!limiter.IsRateLimited(formId, "10.0.0.1", 100)) Interlocked.Increment(ref allowed); });
+
+        Assert.Equal(100, allowed);
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public void IsRateLimited_ExpiredWindows_AreRemovedAndReset()
+    {
+        var time = new ManualTime();
+        var limiter = new SubmissionRateLimiter(time);
+        var formId = Guid.NewGuid();
+        for (var i = 0; i < 500; i++) limiter.IsRateLimited(formId, $"client{i}", 1);
+        Assert.True(limiter.IsRateLimited(formId, "client0", 1));
+
+        time.Now += TimeSpan.FromMinutes(1);
+        Assert.False(limiter.IsRateLimited(formId, "client0", 1));
+        for (var i = 0; i < 5000; i++) limiter.IsRateLimited(formId, "client0", 1);
+
+        Assert.Equal(1, limiter.TrackedClients);
+    }
 }
