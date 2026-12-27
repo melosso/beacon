@@ -1816,7 +1816,7 @@ public static class AdminEndpoints
         }
         catch (Exception ex)
         {
-            logger.LogWarning("Webhook trigger failed for bucket {Bucket}, id={EmailId}", bucket, emailHash[..12]);
+            logger.LogWarning("Webhook trigger failed for bucket {Bucket}", bucket);
             logger.LogDebug(ex, "Webhook trigger failure detail");
         }
     }
