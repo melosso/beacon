@@ -10,7 +10,7 @@ CHROME=${CHROME:-$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 
 DUPES=$(cat "$WWW"/js/*.js "$WWW"/js/admin/*.js | grep -oE "^(async )?function [A-Za-z0-9_]+|^(const|let|var) [A-Za-z0-9_]+" | awk '{print $NF}' | sort | uniq -d)
 if [ -n "$DUPES" ]; then echo "Duplicate globals: $DUPES"; exit 1; fi
 "$DIR/build.sh" "$WWW" "$OUT" "$TEST"
-PORT=$((20000 + RANDOM % 20000))
+PORT=$(python3 -c "import socket; s = socket.socket(); s.bind(('', 0)); print(s.getsockname()[1])")
 (cd "$OUT/site" && exec python3 -m http.server "$PORT" >/dev/null 2>&1) &
 SERVER=$!
 trap 'kill $SERVER; rm -rf "$OUT"' EXIT
