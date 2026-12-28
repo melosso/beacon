@@ -1007,7 +1007,8 @@ public static class AdminEndpoints
 
         var normalizedBucket = bucket.Trim().ToLowerInvariant();
 
-        var contactSearch = !string.IsNullOrWhiteSpace(search) && searchType is "email" or "name";
+        searchType = ResolveSearchType(searchType, search);
+        var contactSearch = !string.IsNullOrWhiteSpace(search) && searchType is "any" or "email" or "name";
         if (contactSearch || IsContactSort(sortBy))
             return Results.Ok(await GetBucketRecordsSortedByContactAsync(normalizedBucket, page, pageSize, sortBy, sortDir, search, searchType, repository!, encryptor!, ct));
 
@@ -1034,8 +1035,20 @@ public static class AdminEndpoints
     private static bool IsContactSort(string? sortBy) =>
         sortBy is not null && (sortBy.Equals("email", StringComparison.OrdinalIgnoreCase) || sortBy.Equals("name", StringComparison.OrdinalIgnoreCase));
 
-    private static string? SearchField(string? searchType, string? email, string? name, string hash) =>
-        searchType switch { "email" => email, "name" => name, _ => hash };
+    // Shorter hexadecimal text can be a name, such as "Ada".
+    private static readonly Regex HashSearchPattern = new(@"^[a-f0-9]{8,64}$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    internal static string? ResolveSearchType(string? searchType, string? search) =>
+        searchType == "any" && HashSearchPattern.IsMatch(search?.Trim() ?? "") ? "id" : searchType;
+
+    private static bool MatchesContact(string? searchType, string? email, string? name, string hash, string pattern) =>
+        searchType switch
+        {
+            "any" => MatchesWildcard(email, pattern) || MatchesWildcard(name, pattern),
+            "email" => MatchesWildcard(email, pattern),
+            "name" => MatchesWildcard(name, pattern),
+            _ => MatchesWildcard(hash, pattern)
+        };
 
     // Email and name are encrypted: load the bucket, decrypt, sort and page in memory.
     internal static async Task<object> GetBucketRecordsSortedByContactAsync(
@@ -1053,7 +1066,7 @@ public static class AdminEndpoints
         if (!string.IsNullOrWhiteSpace(search))
         {
             var searchLower = search.Trim().ToLowerInvariant();
-            filtered = all.Where(r => MatchesWildcard(SearchField(searchType, r.Email, r.Name, r.EmailHash), searchLower));
+            filtered = all.Where(r => MatchesContact(searchType, r.Email, r.Name, r.EmailHash, searchLower));
         }
 
         var ascending = sortDir?.ToLowerInvariant() == "asc";
@@ -1867,8 +1880,9 @@ public static class AdminEndpoints
 
         if (search != null && search.Length > 200)
             return Results.BadRequest(new { error = "Search query too long" });
-        if (searchType != null && searchType is not ("id" or "email" or "name"))
+        if (searchType != null && searchType is not ("any" or "id" or "email" or "name"))
             return Results.BadRequest(new { error = "Invalid searchType" });
+        searchType = ResolveSearchType(searchType, search);
         if (sortDir != null && sortDir is not ("asc" or "desc"))
             return Results.BadRequest(new { error = "Invalid sortDir" });
         if (sortBy != null && !ValidIdentitySortFields.Contains(sortBy))
@@ -1882,7 +1896,7 @@ public static class AdminEndpoints
             result = await GetIdentitiesSortedByContactAsync(
                 page, pageSize, sortBy!, sortDir, search, searchType, repository, encryptor, ct);
         }
-        else if (searchType is "email" or "name" && !string.IsNullOrWhiteSpace(search))
+        else if (searchType is "any" or "email" or "name" && !string.IsNullOrWhiteSpace(search))
         {
             var searchLower = search.Trim().ToLowerInvariant();
             var mappings = await repository.GetEmailHashMappingsAsync();
@@ -1891,8 +1905,9 @@ public static class AdminEndpoints
                 new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct },
                 (mapping, token) =>
                 {
-                    var value = TryDecrypt(encryptor, searchType == "name" ? mapping.EncryptedName : mapping.EncryptedEmail);
-                    if (MatchesWildcard(value, searchLower))
+                    var email = searchType == "name" ? null : TryDecrypt(encryptor, mapping.EncryptedEmail);
+                    var name = searchType == "email" ? null : TryDecrypt(encryptor, mapping.EncryptedName);
+                    if (MatchesContact(searchType, email, name, mapping.EmailHash, searchLower))
                         matchingHashes.Add(mapping.EmailHash);
                     return ValueTask.CompletedTask;
                 });
@@ -1941,7 +1956,7 @@ public static class AdminEndpoints
         if (!string.IsNullOrWhiteSpace(search))
         {
             var searchLower = search.Trim().ToLowerInvariant();
-            filtered = decrypted.Where(x => MatchesWildcard(SearchField(searchType, x.Email, x.Name, x.Hash), searchLower));
+            filtered = decrypted.Where(x => MatchesContact(searchType, x.Email, x.Name, x.Hash, searchLower));
         }
 
         Func<(string Hash, string? Email, string? Name), string> key = sortBy.Equals("name", StringComparison.OrdinalIgnoreCase)
@@ -3008,6 +3023,7 @@ public static class AdminEndpoints
         [FromQuery] string? bucket,
         [FromQuery] string? emailHash,
         [FromQuery] string? emailSearch,
+        [FromQuery] string? search,
         [FromQuery] string? actor,
         [FromQuery] string? type,
         [FromQuery] int page = 1,
@@ -3022,6 +3038,8 @@ public static class AdminEndpoints
 
         if (!string.IsNullOrWhiteSpace(emailHash) && !PartialHashPattern.IsMatch(emailHash.Trim()))
             return Results.BadRequest(new { error = "Invalid emailHash format" });
+        if (search is { Length: > 200 })
+            return Results.BadRequest(new { error = "Search query too long" });
         if (actor is { Length: > 100 })
             return Results.BadRequest(new { error = "Invalid actor" });
         AuditKind? kind = null;
@@ -3041,21 +3059,20 @@ public static class AdminEndpoints
         string? normalizedHash = null;
 
         IReadOnlyList<string>? matchedHashes = null;
-        if (!string.IsNullOrWhiteSpace(emailSearch))
+        if (ResolveSearchType("any", search) == "id")
+            (emailHash, search) = (search, null);
+        var (contactSearch, contactType) = string.IsNullOrWhiteSpace(search) ? (emailSearch, "email") : (search, "any");
+        if (!string.IsNullOrWhiteSpace(contactSearch))
         {
             // Resolve email pattern to matching hashes (supports * wildcards)
-            var searchLower = emailSearch.Trim().ToLowerInvariant();
+            var searchLower = contactSearch.Trim().ToLowerInvariant();
             var mappings = await repository.GetEmailHashMappingsAsync();
             var found = new List<string>();
             foreach (var m in mappings)
             {
-                if (m.EncryptedEmail is null) continue;
-                try
-                {
-                    if (MatchesWildcard(encryptor.Decrypt(m.EncryptedEmail), searchLower))
-                        found.Add(m.EmailHash);
-                }
-                catch { }
+                var name = contactType == "email" ? null : TryDecrypt(encryptor, m.EncryptedName);
+                if (MatchesContact(contactType, TryDecrypt(encryptor, m.EncryptedEmail), name, m.EmailHash, searchLower))
+                    found.Add(m.EmailHash);
             }
             if (found.Count == 0)
                 return Results.Ok(new { records = Array.Empty<object>(), total = 0, page, pageSize = size });

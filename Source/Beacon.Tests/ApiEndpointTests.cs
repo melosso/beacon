@@ -360,6 +360,31 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
+    public async Task AdminSearch_FindsSubscriberByEmailOrId()
+    {
+        var bucket = Bucket();
+        var email = Email();
+        await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
+        await PostAsync("/api/consent/override", new { bucket, email = Email(), permission = "newsletter", status = "opted_in" });
+
+        var byEmail = await SearchAsync(email);
+        var hash = byEmail.GetProperty("emailHash").GetString()!;
+        Assert.Equal(email, byEmail.GetProperty("email").GetString());
+        Assert.Equal(hash, (await SearchAsync(hash)).GetProperty("emailHash").GetString());
+
+        async Task<JsonElement> SearchAsync(string text)
+        {
+            JsonElement match = default;
+            foreach (var path in new[] { "identities?searchType=any&", $"buckets/{bucket}/records?searchType=any&", $"audit?bucket={bucket}&" })
+            {
+                var found = await _client.GetFromJsonAsync<JsonElement>($"/api/admin/{path}search={Uri.EscapeDataString(text)}", Ct);
+                match = Assert.Single(found.GetProperty("records").EnumerateArray().ToArray());
+            }
+            return match;
+        }
+    }
+
+    [Fact]
     public async Task BucketChanges_AreAudited_AndBucketDeletionKeepsConsentHistory()
     {
         var bucket = Bucket();

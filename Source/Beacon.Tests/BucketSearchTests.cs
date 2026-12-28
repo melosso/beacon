@@ -32,6 +32,8 @@ public sealed class BucketSearchTests : IDisposable
     [InlineData("name", "bob", "Bob Ray")]
     [InlineData("name", "jane*", "Jane Doe")]
     [InlineData("email", "bob@", "Bob Ray")]
+    [InlineData("any", "bob@", "Bob Ray")]
+    [InlineData("any", "bob r", "Bob Ray")]
     public async Task Search_MatchesAcrossPages(string searchType, string search, string expectedName)
     {
         var repository = new ConsentRepository(_db);
@@ -44,6 +46,15 @@ public sealed class BucketSearchTests : IDisposable
         Assert.Equal(1, result.GetProperty("total").GetInt32());
         Assert.Equal(expectedName, result.GetProperty("records")[0].GetProperty("Name").GetString());
     }
+
+    [Theory]
+    [InlineData("any", "ada", "any")]
+    [InlineData("any", "bob@example.com", "any")]
+    [InlineData("any", "0123ABCD", "id")]
+    [InlineData("name", "0123abcd", "name")]
+    [InlineData(null, "0123abcd", null)]
+    public void ResolveSearchType_TreatsLongHexadecimalTextAsId(string? searchType, string search, string? expected) =>
+        Assert.Equal(expected, AdminEndpoints.ResolveSearchType(searchType, search));
 
     private ConsentRecord Record(string hash, string email, string name, DateTime changedAt) => new()
     {
