@@ -934,33 +934,11 @@ h1 {
   margin-left: var(--space-1);
 }
 
-.status-badge--brand {
-  background: var(--badge-bg);
-  color: var(--badge-fg);
-}
-
 .status-badge-muted {
   background: hsl(var(--muted) / 0.5);
   color: hsl(var(--muted-foreground));
 }
 
-.status-badge.completed {
-  background: hsl(var(--success) / 0.12);
-  color: hsl(var(--success));
-}
-.status-badge.failed {
-  background: hsl(var(--destructive) / 0.12);
-  color: hsl(var(--destructive));
-}
-.status-badge.pending-approval {
-  background: hsl(var(--warning) / 0.12);
-  color: hsl(var(--warning));
-}
-.status-badge.rejected {
-  background: hsl(var(--muted));
-  color: hsl(var(--muted-foreground));
-  text-decoration: line-through;
-}
 .status-badge.archived {
   background: hsl(var(--warning) / 0.12);
   color: hsl(var(--warning));
@@ -2663,9 +2641,6 @@ details.advanced > summary:hover {
 .table-fixed .col-actions--pair {
   width: 5rem;
 }
-.table-fixed .col-actions--wide {
-  width: 6.5rem;
-}
 .table-fixed .col-actions--buttons {
   width: 12rem;
 }
@@ -4099,10 +4074,6 @@ input.appearance-select {
   pointer-events: none;
 }
 
-.is-flipped {
-  transform: scaleY(-1);
-}
-
 #tokenFormFields.frozen {
   opacity: 0.45;
   pointer-events: none;
@@ -4257,9 +4228,6 @@ input.appearance-select {
 }
 .text-success {
   color: hsl(var(--success));
-}
-.text-warning {
-  color: hsl(var(--warning));
 }
 .cursor-pointer {
   cursor: pointer;

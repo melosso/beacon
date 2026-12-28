@@ -398,10 +398,10 @@ async function loadWorkflowTasks() {
 }
 
 const WORKFLOW_BADGES = {
-  PendingApproval: html`<span class="status-badge pending-approval">Pending approval</span>`,
-  Completed: html`<span class="status-badge completed">Completed</span>`,
-  Failed: html`<span class="status-badge failed">Failed</span>`,
-  Rejected: html`<span class="status-badge rejected">Rejected</span>`,
+  PendingApproval: html`<span class="status-chip pending">Pending approval</span>`,
+  Completed: html`<span class="status-chip opted-in">Completed</span>`,
+  Failed: html`<span class="status-chip opted-out">Failed</span>`,
+  Rejected: html`<span class="status-chip unset">Rejected</span>`,
 };
 const SHORT_DATE = {
   month: "short",

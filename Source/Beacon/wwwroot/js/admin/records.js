@@ -306,7 +306,7 @@ function renderOverview() {
       ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"), "col-count")}
       ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"), "col-count")}
       <th>Permissions</th>
-      <th class="col-actions col-actions--wide"></th>`,
+      <th class="col-actions col-actions--pair"></th>`,
   );
 
   const body = document.getElementById("overviewBody");

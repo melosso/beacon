@@ -74,22 +74,21 @@ function renderApiKeysPagination() {
   });
 }
 
-function renderPermissionBadges(permissions) {
-  if (!permissions?.length) return html`<span class="text-muted">—</span>`;
-  return permissions.map(
-    (p) =>
-      html`<span class="status-badge status-badge--sm${p === "_all" ? "" : " status-badge-muted"}">${p}</span>`,
+function apiKeyPermissions(permissions) {
+  const names = (permissions ?? []).map((p) =>
+    p === "_all" ? "Full access" : p,
   );
+  return names.join(", ") || "—";
 }
 
 function apiKeyStatus(k) {
-  if (!k.isEnabled) return { label: "Disabled", tone: "text-muted" };
+  if (!k.isEnabled) return { label: "Disabled", tone: "unset" };
   const now = new Date();
   if (k.activeFrom && now < parseServerDate(k.activeFrom))
-    return { label: "Pending", tone: "text-warning" };
+    return { label: "Pending", tone: "pending" };
   if (k.activeUntil && now > parseServerDate(k.activeUntil))
-    return { label: "Expired", tone: "text-danger" };
-  return { label: "Active", tone: "text-success" };
+    return { label: "Expired", tone: "opted-out" };
+  return { label: "Active", tone: "opted-in" };
 }
 
 function renderApiKeysTable(keys) {
@@ -111,9 +110,9 @@ function renderApiKeysTable(keys) {
       const st = apiKeyStatus(k);
       return html`
         <tr>
-          <td><strong>${k.name}</strong>${k.user ? html` <span class="status-badge status-badge--sm status-badge-muted">User</span>` : nothing}</td>
-          <td>${renderPermissionBadges(k.permissions)}</td>
-          <td><span class=${st.tone}>${st.label}</span></td>
+          <td><strong>${k.name}</strong>${k.user ? html` <span class="muted">User</span>` : nothing}</td>
+          <td class="muted" data-tooltip=${apiKeyPermissions(k.permissions)}>${apiKeyPermissions(k.permissions)}</td>
+          <td><span class="status-chip ${st.tone}">${st.label}</span></td>
           <td>${k.activeUntil ? parseServerDate(k.activeUntil).toLocaleDateString(UI_LOCALE, { timeZone: "UTC" }) : html`<span class="text-muted">—</span>`}</td>
           <td>${k.createdAt ? parseServerDate(k.createdAt).toLocaleDateString(UI_LOCALE) : "-"}</td>
           <td>${k.lastUsedAt ? formatRelativeTime(k.lastUsedAt) : html`<span class="text-muted">${k.user ? "—" : "Never"}</span>`}</td>
