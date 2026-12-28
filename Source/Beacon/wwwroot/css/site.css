@@ -2904,20 +2904,8 @@ th .row-check input[type="checkbox"] {
   container: view / inline-size;
 }
 
-@keyframes viewIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .view.active {
   display: flex;
-  animation: viewIn var(--duration) var(--ease-out);
 }
 
 /* Single tooltip element from /js/tooltip.js. A manual popover: resets the UA popover box. */
@@ -3402,21 +3390,6 @@ input.appearance-select {
 }
 .passphrase-box.key-copied {
   animation: copyFlash 0.55s ease-out;
-}
-
-@keyframes rowEntry {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-#apiKeysBody tr,
-#usersBody tr {
-  animation: rowEntry 0.15s ease-out backwards;
 }
 
 @keyframes cbPulse {

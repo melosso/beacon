@@ -138,7 +138,6 @@ function renderApiKeysTable(keys) {
         </tr>`;
     })}`,
   );
-  staggerRows(tbody);
 }
 
 function buildPermissionCheckboxes(containerId, selected) {

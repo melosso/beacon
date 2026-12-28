@@ -192,13 +192,6 @@ function rowMenu(menuId, items) {
     </div>`;
 }
 
-// Staggers the row entrance animation.
-function staggerRows(tbody) {
-  tbody.querySelectorAll("tr").forEach((row, i) => {
-    row.style.animationDelay = `${Math.min(i * 30, 150)}ms`;
-  });
-}
-
 function renderUsersTable(users) {
   const tbody = document.getElementById("usersBody");
   if (!users.length) {
@@ -235,7 +228,6 @@ function renderUsersTable(users) {
         </tr>`,
     )}`,
   );
-  staggerRows(tbody);
 }
 
 let userActionTargetId = null;

@@ -52,6 +52,31 @@ let refreshInterval = null;
 let _redirectingToLogout = false;
 
 // CENTRALIZED API REQUESTS
+// Last answers in memory, never in browser storage: they contain personal data.
+const pageCache = new Map();
+const PAGE_CACHE_SIZE = 30;
+
+// Renders the last known answers at once, then again if the server returns different data.
+async function loadPage(urls, isCurrent, render) {
+  const key = urls.join("\n");
+  const cached = pageCache.get(key);
+  if (cached) render(...JSON.parse(cached));
+  const results = await Promise.all(urls.map((url) => apiRequest(url)));
+  if (results.some((r) => !r.ok)) {
+    pageCache.delete(key);
+    return false;
+  }
+  if (!isCurrent()) return false;
+  const data = results.map((r) => r.data);
+  const text = JSON.stringify(data);
+  if (text !== cached) render(...data);
+  pageCache.delete(key);
+  pageCache.set(key, text);
+  if (pageCache.size > PAGE_CACHE_SIZE)
+    pageCache.delete(pageCache.keys().next().value);
+  return true;
+}
+
 async function apiRequest(endpoint, options = {}) {
   const config = {
     ...options,
@@ -79,6 +104,8 @@ async function apiRequest(endpoint, options = {}) {
       }
       return { ok: false, status: 401, data: null };
     }
+
+    if (config.method && config.method !== "GET") pageCache.clear();
 
     let data = null;
     const contentType = res.headers.get("content-type");

@@ -674,6 +674,7 @@ async function loadIdentities(pushState = true) {
   badge.classList.remove("cursor-pointer");
   badge.onclick = null;
   badge.ondblclick = null;
+  const leavingDetails = subDetailHash !== "";
   subDetailHash = "";
   setSuppressedState(false, true);
   document.getElementById("subCrumb").hidden = true;
@@ -723,10 +724,11 @@ async function loadIdentities(pushState = true) {
   if (subSearchQuery)
     url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=any`;
 
-  const result = await apiRequest(url);
-  if (!result.ok || !isCurrent()) return;
+  if (leavingDetails && !pageCache.has(url)) paint(body, nothing);
+  await loadPage([url], isCurrent, (data) => renderIdentities(body, data));
+}
 
-  const data = result.data;
+function renderIdentities(body, data) {
   subTotalRecords = data.total;
 
   if (data.records.length === 0) {
@@ -872,15 +874,17 @@ async function showIdentityDetails(emailHash, pushState = true) {
   setSuppressedState(false, true);
   renderDetailSubscriptions();
 
-  const result = await apiRequest(
-    `/api/admin/identities/${encodeURIComponent(emailHash)}`,
-  );
-  if (!result.ok || !isCurrent()) return;
-
   if (pushState) syncSubUrl(emailHash);
 
-  const details = result.data;
+  await loadPage(
+    [`/api/admin/identities/${encodeURIComponent(emailHash)}`],
+    isCurrent,
+    renderIdentityDetails,
+  );
+}
 
+function renderIdentityDetails(details) {
+  const badge = document.getElementById("subBadge");
   // Now that we have the email, update the badge label and wire copy target
   if (details.email) {
     badge.dataset.email = details.email;

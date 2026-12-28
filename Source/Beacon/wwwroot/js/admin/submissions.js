@@ -378,7 +378,7 @@ function showSubmissionPanel(panel) {
     ? "View and share"
     : nlEditId
       ? "Edit form"
-      : "New form";
+      : "Add form";
   const toggle = document.getElementById("nlPanelToggle");
   toggle.hidden = !nlEditId;
   toggle.textContent = share ? "Edit form" : "View and share";

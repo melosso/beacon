@@ -241,6 +241,7 @@ async function loadOverview(refresh = false) {
     renderBucketSwitch();
   }
 
+  renderOverview();
   loadEmailPause();
 
   // Refresh brand identities if needed
@@ -451,15 +452,21 @@ const permissionGrid = () =>
 // BUCKET RECORDS
 async function loadBucket(bucket = currentBucket) {
   const isCurrent = latestCall("bucket");
+  let url = `/api/admin/buckets/${encodeURIComponent(bucket)}/records?page=${currentPage}&pageSize=${pageSize}&sortBy=${sortBy}&sortDir=${sortDir}`;
+  if (searchQuery) {
+    url += `&search=${encodeURIComponent(searchQuery)}&searchType=any`;
+  }
+  const shown = await loadPage(
+    [`/api/admin/buckets/${encodeURIComponent(bucket)}`, url],
+    isCurrent,
+    renderBucket,
+  );
+  if (shown) loadWebhookErrors(bucket);
+}
+
+function renderBucket(details, data) {
   const thead = document.getElementById("bucketTableHead");
   const body = document.getElementById("bucketBody");
-
-  const detailsResult = await apiRequest(
-    `/api/admin/buckets/${encodeURIComponent(bucket)}`,
-  );
-  if (!detailsResult.ok || !isCurrent()) return;
-
-  const details = detailsResult.data;
   currentBucketPermissions = details.permissions || [];
   currentBucketArchived = details.isArchived || false;
   const archivedBadge = document.getElementById("archivedBadge");
@@ -475,9 +482,6 @@ async function loadBucket(bucket = currentBucket) {
       ? ""
       : "Archive the bucket to enable removal";
   }
-
-  // Fetch webhook errors for this bucket
-  loadWebhookErrors(bucket);
 
   syncTableSearch("record", searchQuery);
   paintHead(
@@ -530,14 +534,6 @@ async function loadBucket(bucket = currentBucket) {
       permissionGrid() ? currentBucketPermissions.length : 2,
     );
 
-  let url = `/api/admin/buckets/${encodeURIComponent(bucket)}/records?page=${currentPage}&pageSize=${pageSize}&sortBy=${sortBy}&sortDir=${sortDir}`;
-  if (searchQuery) {
-    url += `&search=${encodeURIComponent(searchQuery)}&searchType=any`;
-  }
-  const recordsResult = await apiRequest(url);
-  if (!recordsResult.ok || !isCurrent()) return;
-
-  const data = recordsResult.data;
   totalRecords = data.total;
 
   if (data.records.length === 0) {
