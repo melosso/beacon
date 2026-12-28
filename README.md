@@ -34,7 +34,7 @@ Beacon serves as a **single source of truth** for consent and communication pref
 
 ## Getting Started
 
-Beacon runs as a container, a Linux package or a Windows service. Releases support x64 and arm64.
+Beacon runs as a container, a Linux package or a Windows service. Releases support x64 and arm64. In this page, we'll only cover the Docker example:
 
 ### Docker Compose (Recommended)
 
@@ -69,48 +69,6 @@ Start the container:
 
 ```bash
 docker compose up -d
-```
-
-Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
-
-### Linux
-
-Download the `.deb` or `.rpm` package from [Releases](https://github.com/melosso/beacon/releases). The package includes the .NET runtime and generates the keys.
-
-```bash
-sudo apt install ./beacon_<version>_amd64.deb        # Debian, Ubuntu
-sudo dnf install ./beacon-<version>-1.x86_64.rpm     # RHEL, Fedora
-
-sudo grep ADMIN_API_KEY /opt/beacon/.env
-sudo systemctl enable --now beacon
-```
-
-Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
-
-### Windows Server
-
-1. Download `Beacon-<tag>-win-x64.zip` from [Releases](https://github.com/melosso/beacon/releases) and extract it.
-2. Install the ASP.NET Core 11 runtime:
-
-```powershell
-winget install --id Microsoft.DotNet.AspNetCore.11 -e
-```
-
-3. Generate the keys in the Beacon folder:
-
-```powershell
-if (Test-Path .env) { throw ".env already exists" }
-function New-Key { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) }
-$adminKey = New-Key
-"SIGNING_KEY=$(New-Key)", "ENCRYPTION_KEY=$(New-Key)", "PEPPER=$(New-Key)", "ADMIN_API_KEY=$adminKey", "PUBLIC_URL=http://localhost:5000" | Set-Content .env
-Write-Host "Your API key is: $adminKey"
-```
-
-4. Install and start the service as Administrator:
-
-```powershell
-.\Beacon.bat install
-.\Beacon.bat start
 ```
 
 Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
@@ -238,9 +196,7 @@ curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
 
 ## Documentation
 
-The [documentation](https://melosso.github.io/beacon/) covers installation, configuration, buckets, webhooks and submission forms.
-
-Every instance also includes an API reference on the API port. It requires no API key.
+The [documentation](https://melosso.github.io/beacon/) covers the essentials: from installation, configuration, buckets, webhooks to submission forms. For your developers or AI-agents building with Beacon: every instance also includes an API reference on the API port. It requires no API key.
 
 ![A brief preview of Beacon](.github/images/beacon.gif)
 
