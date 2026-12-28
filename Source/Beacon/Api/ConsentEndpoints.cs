@@ -548,7 +548,8 @@ public static class ConsentEndpoints
         "<svg width=\"1em\" height=\"1em\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">"
         + kind switch
         {
-            "success" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>",
+            "success" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path pathLength=\"1\" d=\"m9 12 2 2 4-4\"/>",
+            "declined" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path pathLength=\"1\" d=\"m9 9 6 6\"/><path pathLength=\"1\" d=\"m15 9-6 6\"/>",
             "error" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m15 9-6 6M9 9l6 6\"/>",
             "warning" => "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4M12 17h.01\"/>",
             _ => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4M12 8h.01\"/>"
@@ -641,6 +642,22 @@ public static class ConsentEndpoints
         .icon.warning { color: var(--warning); }
         .icon.error { color: var(--error); }
         .icon.info { color: var(--info); }
+        .icon.declined { color: color-mix(in srgb, var(--fg) 65%, transparent); }
+
+        @media (prefers-reduced-motion: no-preference) {
+          .card:has(.status-body) { animation: rise 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+          .icon:is(.success, .declined) path { animation: draw 320ms cubic-bezier(0.22, 1, 0.36, 1) 100ms backwards; }
+          .icon.declined path + path { animation-delay: 200ms; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::after { transition: none !important; }
+        }
+        @keyframes rise { from { opacity: 0; translate: 0 1rem; } }
+        @keyframes draw {
+          from { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+          20% { opacity: 1; }
+          to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+        }
 
         .status-brand { margin: 0; padding: 0; }
         .status-brand:not(:empty) { margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
@@ -1056,9 +1073,9 @@ public static class ConsentEndpoints
             "invalid" => ("error", t.InvalidTitle, t.InvalidMsg),
             "already_processed" => ("info", t.ProcessedTitle, t.ProcessedMsg),
             "archived" => ("info", t.ArchivedTitle, t.ArchivedMsg),
-            "unsubscribed" when optedOut is null => ("success", t.UnsubTitle, ""),
+            "unsubscribed" when optedOut is null => ("declined", t.UnsubTitle, ""),
             "unsubscribed" when optedOut.Length == 0 => ("success", t.UpdatedTitle, ""),
-            "unsubscribed" => ("success", t.UnsubTitle, $"{t.UnsubMsgPrefix} {FormatList(optedOut)}"),
+            "unsubscribed" => ("declined", t.UnsubTitle, $"{t.UnsubMsgPrefix} {FormatList(optedOut)}"),
             "updated" => ("success", t.UpdatedTitle, BuildUpdateMessage(t, optedOut, keptIn)),
             // ConfirmMsg is operator-supplied free text, not markup — encode it.
             "confirmed" => ("success",

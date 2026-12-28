@@ -307,6 +307,18 @@ public class StatusLocalizationTests
         Assert.DoesNotContain("ℹ", html);
     }
 
+    [Fact]
+    public void StatusPage_AnimatesTheChoiceIfMotionIsAllowed()
+    {
+        var approved = Beacon.Api.ConsentEndpoints.GetStatusPage("updated", keptIn: ["news"]);
+        var rejected = Beacon.Api.ConsentEndpoints.GetStatusPage("unsubscribed", optedOut: ["news"]);
+
+        Assert.Contains("class=\"icon success\"", approved);
+        Assert.Contains("class=\"icon declined\"", rejected);
+        Assert.True(approved.IndexOf("prefers-reduced-motion: no-preference", StringComparison.Ordinal) < approved.IndexOf("animation: draw", StringComparison.Ordinal));
+        Assert.DoesNotContain("<script", approved);
+    }
+
     [Theory]
     [InlineData("#112233", null, "--accent: #112233;", "--switch: var(--accent);")]
     [InlineData(null, "#fafafa", "--accent: var(--fg);", "--bg: #fafafa;")]
