@@ -246,7 +246,7 @@ Every instance also includes an API reference on the API port. It requires no AP
 
 ## License
 
-Beacon is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted. Distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
+Beacon is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted, as long as distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
 
 ## Contributing
 
