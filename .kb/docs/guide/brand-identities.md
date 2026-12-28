@@ -13,7 +13,7 @@ Every bucket uses the **Default** identity until you assign another one. The def
 
 ## Create an identity
 
-1. Open Settings → Personalisation.
+1. Open Settings → Branding.
 2. Select **Add identity** and give it a name, e.g. `Acme Corp`.
 3. Set your logo, theme and font under **Appearance**.
 4. Adjust headings and body text under **Copy**, and add a **Footer**.

@@ -48,7 +48,7 @@ In Production, Beacon encrypts the required keys and `CONNECTION_STRING` in `app
 
 SQLite runs in WAL mode, so your database consists of three files: `Beacon.db`, `Beacon.db-wal` and `Beacon.db-shm`. Back up all three together, or use `sqlite3 Beacon.db ".backup copy.db"`.
 
-Turn on database optimization (Settings > System > Enable optimization) to run `VACUUM` and `ANALYZE` on the schedule in `optimizationCron` (default `0 3 * * 0`, UTC). Make sure you have free disk space equal to the database size, as `VACUUM` needs it. Writes wait until `VACUUM` completes. Other providers maintain storage and statistics themselves.
+Turn on database optimization (Settings > Maintenance > **Optimization**) to run `VACUUM` and `ANALYZE` on the schedule in `optimizationCron` (default `0 3 * * 0`, UTC). Make sure you have free disk space equal to the database size, as `VACUUM` needs it. Writes wait until `VACUUM` completes. Other providers maintain storage and statistics themselves.
 
 ## Host-based routing
 
@@ -83,6 +83,8 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 | `DEMO_MODE` | Block non-admin users from changing their own password or API key. Not editable in the admin panel | `false` |
 | `ALLOW_PRIVATE_NETWORK` | Allow sign-in providers and object storage on private, loopback or link-local addresses. Off: Beacon refuses to contact a provider or storage endpoint that resolves to such an address | `false` |
 
+Beacon pauses email after 10 failed emails in a row and keeps the queue. Fix the email settings, then select **Resume sending** in the admin panel. Change the limit under Settings > Connections > **Error limit**; `0` never pauses.
+
 ## Admin sessions
 
 An admin session is a signed cookie. Sign out, or close the browser, to end it.
@@ -107,13 +109,13 @@ Use roles to decide who can change how Beacon works. For instance, give your mar
 | `admin` | Everything, including settings, users, API keys, webhooks, workflow approvals, exports and bucket removal |
 | `user` | Look up and update subscribers and consent, archive buckets, edit permissions and forms, and read the audit log |
 
-Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Users, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
+Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Access, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
 
 ## Object storage
 
 Use object storage to keep uploaded logos and exports in an S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO.
 
-1. Open Settings > Email & storage > **Object storage**.
+1. Open Settings > Connections > **Object storage**.
 2. Select a provider and enter the bucket name, access key ID and secret access key.
 3. For Cloudflare R2 and MinIO, enter the endpoint URL. For AWS S3, enter the region.
 4. Enter the public URL that serves the files.
@@ -128,7 +130,7 @@ Good to know:
 
 ## Data protection
 
-Manage data protection in the admin panel (Settings, Data policies and Connectors). Beacon stores these values in the database.
+Manage data protection in the admin panel (Settings > Maintenance and Settings > Connections). Beacon stores these values in the database.
 
 | Setting | Behavior | Default |
 |---|---|---|

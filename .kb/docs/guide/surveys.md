@@ -9,7 +9,7 @@ Use unsubscribe surveys to learn why subscribers leave. After an opt-out on the 
 
 ## Set up
 
-1. Turn on **Enable unsubscribe surveys** in Settings → Modules.
+1. Turn on **Unsubscribe surveys** in Settings → General.
 2. Open the bucket, select **Options** and open **Unsubscribe survey**.
 3. Enter a reason and select **Add**. Add at least two reasons.
 
