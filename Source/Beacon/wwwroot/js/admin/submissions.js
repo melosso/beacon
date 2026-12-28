@@ -168,23 +168,15 @@ async function loadSubmissionForms() {
 }
 
 function toggleRedirectFields() {
-  const disabled = document.getElementById("nlDisableRedirects").checked;
-  document.getElementById("nlRedirectSuccess").disabled = disabled;
-  document.getElementById("nlRedirectError").disabled = disabled;
-  document.getElementById("nlRedirectFormPost").disabled = disabled;
-  document.getElementById("nlRedirectJsEmbed").disabled = disabled;
-  const ids = [
-    "nlRedirectSuccess",
-    "nlRedirectError",
-    "nlRedirectFormPost",
-    "nlRedirectJsEmbed",
-  ];
-  ids.forEach((id) => {
-    const el = document.getElementById(id);
-    const wrapper =
-      el.closest(".form-group") || el.closest(".settings-item-card");
-    wrapper?.classList.toggle("is-disabled", disabled);
-  });
+  document.getElementById("nlRedirectUrls").hidden =
+    document.getElementById("nlRedirectMode").value === "none";
+}
+
+function redirectMode({ disableRedirects, redirectFormPost, redirectJsEmbed }) {
+  const formPost = redirectFormPost !== false;
+  if (disableRedirects || (!formPost && !redirectJsEmbed)) return "none";
+  if (formPost && redirectJsEmbed) return "all";
+  return formPost ? "form" : "embed";
 }
 
 function toggleNlNameLabel() {
@@ -298,9 +290,9 @@ function initSubmissionWizard(editData) {
   toggleNlTextColor();
   document.getElementById("nlRedirectSuccess").value = "";
   document.getElementById("nlRedirectError").value = "";
-  document.getElementById("nlRedirectFormPost").checked = true;
-  document.getElementById("nlRedirectJsEmbed").checked = false;
-  document.getElementById("nlDisableRedirects").checked = false;
+  document.getElementById("nlRedirectMode").value = editData
+    ? redirectMode(editData)
+    : "none";
   toggleRedirectFields();
   document.getElementById("nlLanguage").value =
     appSettings.defaultLanguage || "en";
@@ -315,11 +307,13 @@ function initSubmissionWizard(editData) {
   paint(document.getElementById("nlCustomFieldsList"), nothing);
   document.getElementById("nlApiTokenDisplay").hidden = true;
   document.getElementById("nlBucketArchivedWarning").hidden = true;
+  document.getElementById("nlNewOrigin").value = "";
+  document.getElementById("nlEnabledGroup").hidden = !editData;
+  for (const el of document.querySelectorAll("#nlFormPanel details"))
+    el.open = false;
 
   if (editData) {
     nlEditId = editData.id;
-    document.getElementById("submissionWizardTitle").textContent =
-      "Edit submission form";
     document.getElementById("nlSaveBtn").textContent = "Save changes";
     document.getElementById("nlName").value = editData.name || "";
     document.getElementById("nlBucket").value = editData.bucket || "";
@@ -330,13 +324,6 @@ function initSubmissionWizard(editData) {
       editData.redirectSuccess || "";
     document.getElementById("nlRedirectError").value =
       editData.redirectError || "";
-    document.getElementById("nlRedirectFormPost").checked =
-      editData.redirectFormPost !== false;
-    document.getElementById("nlRedirectJsEmbed").checked =
-      !!editData.redirectJsEmbed;
-    document.getElementById("nlDisableRedirects").checked =
-      !!editData.disableRedirects;
-    toggleRedirectFields();
     document.getElementById("nlLanguage").value =
       editData.language || appSettings.defaultLanguage || "en";
     document.getElementById("nlIsEnabled").checked =
@@ -374,58 +361,66 @@ function initSubmissionWizard(editData) {
       toggleNlTextColor();
     }
   } else {
-    document.getElementById("submissionWizardTitle").textContent =
-      "New submission form";
     document.getElementById("nlSaveBtn").textContent = "Create form";
   }
   renderNlOrigins();
   ensurePreviewListener();
   updateNlLocale();
-  submissionWizardShowStep(1);
+  showSubmissionPanel("form");
   guardReset("view-submission-create");
 }
 
-function submissionWizardShowStep(step) {
-  for (let i = 1; i <= 5; i++) {
-    document.getElementById(`nlStep${i}`).hidden = i !== step;
-    const nav = document.getElementById(`nlStep${i}Nav`);
-    nav.classList.toggle("active", i === step);
-    if (i === step) nav.setAttribute("aria-current", "step");
-    else nav.removeAttribute("aria-current");
-  }
-  document.getElementById("nlStep5Nav").hidden = !nlEditId;
-  if (step === 5) renderEmbedSnippets(nlEditId);
+function showSubmissionPanel(panel) {
+  const share = panel === "share";
+  document.getElementById("nlFormPanel").hidden = share;
+  document.getElementById("nlSharePanel").hidden = !share;
+  document.getElementById("submissionWizardTitle").textContent = share
+    ? "View and share"
+    : nlEditId
+      ? "Edit submission form"
+      : "New submission form";
+  const toggle = document.getElementById("nlPanelToggle");
+  toggle.hidden = !nlEditId;
+  toggle.textContent = share ? "Edit form" : "View and share";
+  if (share) renderEmbedSnippets(nlEditId);
 }
 
-function submissionWizardNext(step) {
-  if (step >= 2) {
-    const name = document.getElementById("nlName").value.trim();
-    const bucket = document.getElementById("nlBucket").value.trim();
-    const permission = document.getElementById("nlPermission").value.trim();
-    if (!name) {
-      notify("warning", "Form name required", "Enter a form name.");
-      return;
-    }
-    if (!bucket) {
-      notify("warning", "Bucket name required", "Enter a bucket name.");
-      return;
-    }
-    if (!permission) {
-      notify(
-        "warning",
-        "Permission required",
-        "Enter at least one permission.",
-      );
-      return;
-    }
-  }
-  if (step >= 3) {
-    if (nlOrigins.length === 0) {
-      notify("warning", "Origin required", "Add at least one allowed origin.");
-      return;
-    }
-  }
-  submissionWizardShowStep(step);
+function toggleSubmissionPanel() {
+  showSubmissionPanel(
+    document.getElementById("nlSharePanel").hidden ? "share" : "form",
+  );
+}
+
+// Returns the first problem as [field id, title, message].
+function submissionFormProblem() {
+  const empty = (id) => !document.getElementById(id).value.trim();
+  if (empty("nlName"))
+    return ["nlName", "Form name required", "Enter a form name."];
+  if (empty("nlBucket"))
+    return ["nlBucket", "Bucket name required", "Enter a bucket name."];
+  if (empty("nlPermission"))
+    return [
+      "nlPermission",
+      "Permission required",
+      "Enter at least one permission.",
+    ];
+  if (nlOrigins.length === 0)
+    return [
+      "nlNewOrigin",
+      "Origin required",
+      "Add at least one allowed origin.",
+    ];
+  if (
+    document.getElementById("nlRedirectMode").value !== "none" &&
+    empty("nlRedirectSuccess") &&
+    empty("nlRedirectError")
+  )
+    return [
+      "nlRedirectSuccess",
+      "Redirect URL required",
+      "Enter a success or error URL, or show a message instead.",
+    ];
+  return null;
 }
 
 function addSubmissionOrigin() {
@@ -542,6 +537,20 @@ function showNlPermissionSuggestions() {
 }
 
 async function saveSubmissionForm() {
+  // An origin typed without Add is included. addSubmissionOrigin keeps the text if it is invalid.
+  addSubmissionOrigin();
+  if (document.getElementById("nlNewOrigin").value.trim()) return;
+  const problem = submissionFormProblem();
+  if (problem) {
+    const [id, title, message] = problem;
+    const field = document.getElementById(id);
+    const section = field.closest("details");
+    if (section) section.open = true;
+    field.focus();
+    notify("warning", title, message);
+    return;
+  }
+  const mode = document.getElementById("nlRedirectMode").value;
   const data = {
     name: document.getElementById("nlName").value.trim(),
     bucket: document.getElementById("nlBucket").value.trim(),
@@ -551,9 +560,9 @@ async function saveSubmissionForm() {
       document.getElementById("nlRedirectSuccess").value.trim() || null,
     redirectError:
       document.getElementById("nlRedirectError").value.trim() || null,
-    redirectFormPost: document.getElementById("nlRedirectFormPost").checked,
-    redirectJsEmbed: document.getElementById("nlRedirectJsEmbed").checked,
-    disableRedirects: document.getElementById("nlDisableRedirects").checked,
+    redirectFormPost: mode === "form" || mode === "all",
+    redirectJsEmbed: mode === "embed" || mode === "all",
+    disableRedirects: mode === "none",
     language: document.getElementById("nlLanguage").value,
     isEnabled: document.getElementById("nlIsEnabled").checked,
     consentRequired: document.getElementById("nlConsentRequired").checked,
@@ -608,7 +617,7 @@ async function saveSubmissionForm() {
     document.getElementById("nlApiToken").textContent = result.data.apiToken;
   }
 
-  submissionWizardShowStep(5);
+  showSubmissionPanel("share");
 
   // Warn if the form's bucket is archived
   const savedBucket = data.bucket;
@@ -636,9 +645,7 @@ async function showEmbedCode(id = previewFormId) {
   showView("submission-edit", false);
   updateUrl({ view: "submission-embed", id });
   initSubmissionWizard(result.data);
-  document.getElementById("submissionWizardTitle").textContent =
-    "View and share";
-  submissionWizardShowStep(5);
+  showSubmissionPanel("share");
 }
 
 function embedBase() {
@@ -734,7 +741,7 @@ function buildFormPostSnippet(apiBase, formId) {
     document.getElementById("nlConsentText").value.trim() || _t.consent;
   const privacyUrl = document.getElementById("nlPrivacyPolicyUrl").value.trim();
   const disableRedirects =
-    document.getElementById("nlDisableRedirects").checked;
+    document.getElementById("nlRedirectMode").value === "none";
   const collectName = document.getElementById("nlCollectName")?.checked;
   const t = getNlI18n();
   const nameLabel =
@@ -876,7 +883,7 @@ function showPreview(id, mode) {
       .getElementById("nlPrivacyPolicyUrl")
       ?.value.trim();
     const disableRedirects =
-      document.getElementById("nlDisableRedirects")?.checked;
+      document.getElementById("nlRedirectMode").value === "none";
     const collectName = document.getElementById("nlCollectName")?.checked;
     const nameLabel =
       document.getElementById("nlNameLabel")?.value.trim() || t.namePlaceholder;

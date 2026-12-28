@@ -2220,11 +2220,6 @@ textarea.input,
   border-top: 1px solid hsl(var(--border));
 }
 
-.form-section-title {
-  font-weight: 600;
-  margin-bottom: var(--space-3);
-}
-
 .audit-survey {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -3098,12 +3093,6 @@ details.advanced > summary:hover {
   flex-shrink: 0;
   padding-right: var(--space-6);
   overflow-y: auto;
-}
-
-.settings-subnav-sep {
-  border: 0;
-  border-top: 1px solid hsl(var(--border));
-  margin: var(--space-2) var(--space-3);
 }
 
 .settings-subnav-nav {
@@ -4419,7 +4408,7 @@ input.appearance-select {
   user-select: none;
 }
 
-/* Layout depends on the view width. At 1040px or less the wizard section nav is above the form and the preview stays beside it. */
+/* Layout depends on the view width. */
 @container view (max-width: 760px) {
   .settings-layout {
     flex-direction: column;
@@ -4434,9 +4423,6 @@ input.appearance-select {
   .settings-subnav-nav {
     flex-direction: row;
   }
-  .settings-subnav-sep {
-    display: none;
-  }
   .wizard-layout {
     flex-direction: column;
   }
@@ -4445,21 +4431,6 @@ input.appearance-select {
     flex: none;
     width: 100%;
     position: static;
-  }
-}
-
-@container view (min-width: 761px) and (max-width: 1040px) {
-  #view-submission-create .settings-layout {
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-  #view-submission-create .settings-subnav {
-    width: 100%;
-    padding: 0 0 var(--space-2);
-    border-bottom: 1px solid hsl(var(--border));
-  }
-  #view-submission-create .settings-subnav-nav {
-    flex-direction: row;
   }
 }
 
