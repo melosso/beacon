@@ -32,7 +32,7 @@ public sealed class ConsentAuditBackfillService : BackgroundService
         }
     }
 
-    private async Task BackfillAsync(CancellationToken stoppingToken)
+    internal async Task BackfillAsync(CancellationToken stoppingToken)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
@@ -67,7 +67,7 @@ public sealed class ConsentAuditBackfillService : BackgroundService
 
         await db.Database.ExecuteSqlRawAsync("""
             INSERT INTO ConsentAuditEntries
-                (Id, Bucket, EmailHash, Permission, OldStatus, NewStatus, Source, ActorId, ChangedAt)
+                (Id, Bucket, EmailHash, Permission, OldStatus, NewStatus, Source, ActorId, ChangedAt, Kind)
             SELECT
                 lower(
                     hex(randomblob(4)) || '-' ||
@@ -78,7 +78,7 @@ public sealed class ConsentAuditBackfillService : BackgroundService
                     hex(randomblob(6))
                 ),
                 Bucket, EmailHash, Permission,
-                NULL, Status, Source, NULL, ChangedAt
+                NULL, Status, Source, NULL, ChangedAt, 0
             FROM ConsentRecords
             """, stoppingToken);
 
