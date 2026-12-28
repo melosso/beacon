@@ -970,7 +970,9 @@ static (string ApiBase, string PublicUrl) ResolveApiOrigins(HttpContext context)
     var apiBase = isConfiguredHost && !string.IsNullOrEmpty(primaryApiHost)
         ? $"https://{primaryApiHost}"
         : $"{context.Request.Scheme}://{host}:{routingOptions.ApiPort}";
-    var publicUrl = string.IsNullOrEmpty(primaryApiHost) ? "" : $"https://{primaryApiHost}";
+    var configured = context.RequestServices.GetRequiredService<IConfiguration>()["Beacon:PublicUrl"]?.TrimEnd('/');
+    var publicUrl = !string.IsNullOrWhiteSpace(configured) ? configured
+        : string.IsNullOrEmpty(primaryApiHost) ? "" : $"https://{primaryApiHost}";
     return (apiBase, publicUrl);
 }
 
@@ -978,7 +980,8 @@ static (string ApiBase, string PublicUrl) ResolveApiOrigins(HttpContext context)
 static string AdminCsp(HttpContext context, bool allowInlineStyles = false, bool trustedTypes = true)
 {
     var (apiBase, publicUrl) = ResolveApiOrigins(context);
-    var api = $"{apiBase} {publicUrl}".TrimEnd();
+    var publicOrigin = Uri.TryCreate(publicUrl, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : "";
+    var api = $"{apiBase} {publicOrigin}".TrimEnd();
     return string.Join("; ",
         "default-src 'self'",
         $"script-src 'self' {api}",

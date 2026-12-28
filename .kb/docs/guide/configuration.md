@@ -62,7 +62,7 @@ Use host-based routing to separate public API and admin traffic by subdomain, be
 | `TRUST_FORWARDED_HEADERS` | Trust `X-Forwarded-*` headers | `true` |
 | `KNOWN_PROXIES` | Trusted proxy IPs or CIDRs. Defaults to private and loopback ranges | `10.0.0.0/8` |
 | `RATE_LIMIT_PER_MINUTE` | Requests per client IP per minute. Sign-in and export endpoints keep a limit of 10. Default: `1500` | `6000` |
-| `PUBLIC_URL` | Base URL of confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry | `https://beacon-api.example.com` |
+| `PUBLIC_URL` | Base URL of preference links, embed code and confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry | `https://beacon-api.example.com` |
 
 ## Port-based routing
 

@@ -48,6 +48,16 @@ public sealed class StaticDeliveryTests(BeaconApp app) : IClassFixture<BeaconApp
     }
 
     [Fact]
+    public async Task AdminLinks_UsePublicUrl()
+    {
+        using var config = await GetAsync("/admin/config.js", authenticated: true);
+        using var login = await GetAsync("/admin/login");
+
+        Assert.Contains("const PUBLIC_URL = \"https://beacon-api.example.com\";", await config.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("https://beacon-api.example.com", login.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    [Fact]
     public async Task UnchangedAsset_ReturnsNotModified()
     {
         using var first = await GetAsync("/css/site.css");
