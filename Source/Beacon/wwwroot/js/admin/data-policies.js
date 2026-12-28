@@ -10,7 +10,7 @@ function syncDataPoliciesControls(enabled) {
     ?.classList.toggle("is-disabled", !enabled);
 }
 
-async function loadDataPoliciesSection() {
+function syncDataPolicyFields() {
   const el = document.getElementById("setting-dataPoliciesEnabled");
   if (el) {
     el.checked = !!appSettings.dataPoliciesEnabled;
@@ -31,6 +31,12 @@ async function loadDataPoliciesSection() {
   );
   if (pcra)
     pcra.checked = !!appSettings.pendingConfirmationPurgeRequireApproval;
+  for (const key of ["retentionPurgeDays", "pendingConfirmationPurgeDays"])
+    document.getElementById(`setting-${key}`).value = appSettings[key];
+}
+
+async function loadDataPoliciesSection() {
+  syncDataPolicyFields();
   await loadWorkflowTasks();
 }
 
@@ -781,46 +787,16 @@ async function triggerDataPoliciesRun() {
   syncWorkflowRunButton();
 }
 
-// RETENTION PURGE MODAL
-function openRetentionPurgeModal() {
-  const el = document.getElementById("setting-retentionPurgeDays");
-  if (el) el.value = appSettings.retentionPurgeDays ?? 1095;
-  openModal("retentionPurgeModal");
-}
-function closeRetentionPurgeModal() {
-  closeModal("retentionPurgeModal");
-}
-async function saveRetentionPurgeDays() {
-  const days = parseInt(
-    document.getElementById("setting-retentionPurgeDays").value,
-    10,
-  );
-  if (isNaN(days) || days < 1) {
-    notify("warning", "Invalid value", "Enter a number greater than 0.");
+async function saveDaysSetting(key, input) {
+  const days = Number(input.value);
+  if (!input.checkValidity() || !Number.isInteger(days) || days < 1) {
+    notify(
+      "warning",
+      "Invalid time limit",
+      `Enter a whole number from ${input.min} to ${input.max}.`,
+    );
+    input.value = appSettings[key];
     return;
   }
-  closeRetentionPurgeModal();
-  await saveSettingImmediate("retentionPurgeDays", days);
-}
-
-// PENDING CONFIRMATION MODAL
-function openPendingConfirmationModal() {
-  const el = document.getElementById("setting-pendingConfirmationPurgeDays");
-  if (el) el.value = appSettings.pendingConfirmationPurgeDays ?? 30;
-  openModal("pendingConfirmationModal");
-}
-function closePendingConfirmationModal() {
-  closeModal("pendingConfirmationModal");
-}
-async function savePendingConfirmationPurgeDays() {
-  const days = parseInt(
-    document.getElementById("setting-pendingConfirmationPurgeDays").value,
-    10,
-  );
-  if (isNaN(days) || days < 1) {
-    notify("warning", "Invalid value", "Enter a number greater than 0.");
-    return;
-  }
-  closePendingConfirmationModal();
-  await saveSettingImmediate("pendingConfirmationPurgeDays", days);
+  await saveSettingImmediate(key, days);
 }

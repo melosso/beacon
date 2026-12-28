@@ -9,7 +9,7 @@
     out.push(`${ok ? "ok" : "FAIL"} ${msg}`);
   };
   const els = [...document.querySelectorAll("[data-admin-only]")];
-  check(els.length >= 14, `${els.length} admin-only controls`);
+  check(els.length >= 10, `${els.length} admin-only controls`);
   for (const el of els) {
     const id = el.id || el.dataset.click;
     check(

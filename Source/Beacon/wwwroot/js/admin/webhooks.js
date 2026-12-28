@@ -205,9 +205,9 @@ async function loadBucketOptions() {
   const reason = emailDisabled
     ? "Email is turned off on this server (DISABLE_EMAIL_NOTIFICATIONS), so confirmation emails cannot be sent."
     : !appSettings.emailNotifications
-      ? "Email notifications are off. Turn them on under Settings, Email & storage to send confirmation emails."
+      ? "Email notifications are off. Turn them on under Settings, Connections to send confirmation emails."
       : (appSettings.emailProvider ?? "none") === "none"
-        ? "No email provider is set. Choose one under Settings, Email & storage to send confirmation emails."
+        ? "No email provider is set. Choose one under Settings, Connections to send confirmation emails."
         : !appSettings.enableDoubleOptIn
           ? "Double opt-in is off for all buckets. Turn it on under Settings, Modules to set it per bucket."
           : null;

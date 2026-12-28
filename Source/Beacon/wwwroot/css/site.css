@@ -3160,6 +3160,9 @@ details.advanced > summary:hover {
 .settings-section.active {
   display: flex;
 }
+.settings-section.active ~ .settings-section.active {
+  margin-top: var(--space-12);
+}
 
 .settings-content-hd h3 {
   font-size: var(--text-lg);

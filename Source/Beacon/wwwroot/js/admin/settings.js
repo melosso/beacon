@@ -9,7 +9,8 @@ const settingsDefaults = {
   enableCaching: false,
   theme: "system",
   font: "plex",
-  defaultLanguage: typeof DEFAULT_LANGUAGE !== "undefined" ? DEFAULT_LANGUAGE : "en",
+  defaultLanguage:
+    typeof DEFAULT_LANGUAGE !== "undefined" ? DEFAULT_LANGUAGE : "en",
   loginFooterEnabled: false,
   loginFooter: "",
   promoBarEnabled: false,
@@ -88,7 +89,7 @@ function loadSettings() {
   applyAppearance();
   const mode = typeof USER_AUTH_METHOD !== "undefined" ? USER_AUTH_METHOD : "";
   showSettingsSection(
-    mode && currentUserRole !== "admin" ? "appearance" : "general",
+    mode && currentUserRole !== "admin" ? "account" : "general",
     false,
   );
   // Load server-side settings
@@ -220,6 +221,9 @@ async function loadServerSettings() {
     const utmToggle = document.getElementById("setting-enableUtmTracking");
     if (utmToggle) utmToggle.checked = appSettings.enableUtmTracking;
     appSettings.perPermissionEmail = res.data.perPermissionEmail ?? false;
+    document.getElementById("setting-perPermissionEmail").value = String(
+      appSettings.perPermissionEmail,
+    );
     appSettings.emailQueueCron = res.data.emailQueueCron ?? "*/5 * * * *";
     const cronEl = document.getElementById("setting-emailQueueCron");
     if (cronEl) cronEl.value = appSettings.emailQueueCron;
@@ -236,6 +240,8 @@ async function loadServerSettings() {
       res.data.erasureNoticeIncludeEmail ?? false;
     document.getElementById("setting-erasureNoticeEnabled").checked =
       appSettings.erasureNoticeEnabled;
+    document.getElementById("setting-erasureNoticeIncludeEmail").checked =
+      appSettings.erasureNoticeIncludeEmail;
     // Data Policies
     appSettings.dataPoliciesEnabled = res.data.dataPoliciesEnabled ?? true;
     appSettings.dataPolicyCron = res.data.dataPolicyCron ?? "0 0 * * *";
@@ -249,6 +255,7 @@ async function loadServerSettings() {
       res.data.retentionPurgeRequireApproval ?? true;
     appSettings.pendingConfirmationPurgeRequireApproval =
       res.data.pendingConfirmationPurgeRequireApproval ?? true;
+    syncDataPolicyFields();
     appSettings.loginFooterEnabled = res.data.loginFooterEnabled ?? false;
     appSettings.loginFooter = res.data.loginFooter ?? "";
     const footerToggle = document.getElementById("setting-loginFooterEnabled");
@@ -301,43 +308,50 @@ function applyAppearance() {
   syncThemeToggle();
 }
 
-const _adminOnlySections = new Set([
-  "general",
-  "modules",
-  "data-policies",
-  "integration",
-  "system",
-  "users",
-  "api-keys",
-  "connectors",
-  "personalisation",
-]);
+const SETTINGS_GROUPS = {
+  account: ["account", "appearance"],
+  general: ["general", "modules"],
+  access: ["users", "api-keys"],
+  connections: ["integration", "connectors"],
+  branding: ["personalisation"],
+  maintenance: ["data-policies", "system"],
+};
 
+// Accepts a group name or the name of one section in a group.
 function showSettingsSection(section, pushState = true) {
   const mode = typeof USER_AUTH_METHOD !== "undefined" ? USER_AUTH_METHOD : "";
-  if (mode && currentUserRole !== "admin" && _adminOnlySections.has(section)) {
-    showSettingsSection(mode ? "appearance" : section, pushState);
+  const restricted = Boolean(mode) && currentUserRole !== "admin";
+  const group = Object.keys(SETTINGS_GROUPS).find(
+    (name) => name === section || SETTINGS_GROUPS[name].includes(section),
+  );
+  if (!group || (restricted && group !== "account")) {
+    showSettingsSection(restricted ? "account" : "general", pushState);
     return;
   }
+  const sections = SETTINGS_GROUPS[group];
+  document.querySelectorAll(".settings-section").forEach((el) => {
+    const name = el.id.replace("settings-section-", "");
+    el.classList.toggle("active", sections.includes(name));
+  });
   document
-    .querySelectorAll(".settings-section")
-    .forEach((s) => s.classList.remove("active"));
-  document
-    .querySelectorAll(".settings-subnav-item")
-    .forEach((i) => i.classList.remove("active"));
-  document
-    .getElementById(`settings-section-${section}`)
-    ?.classList.add("active");
-  if (pushState)
-    updateUrl({
-      view: "settings",
-      section,
+    .querySelectorAll("#view-settings .settings-subnav-item")
+    .forEach((el) => {
+      const current = el.dataset.section === group;
+      el.classList.toggle("active", current);
+      if (current) el.setAttribute("aria-current", "page");
+      else el.removeAttribute("aria-current");
     });
-  if (section === "users") loadUsers();
-  if (section === "api-keys") loadApiKeys();
-  if (section === "account") loadAccount();
-  if (section === "data-policies") loadDataPoliciesSection();
-  if (section === "personalisation") loadBrandIdentities();
+  if (pushState) updateUrl({ view: "settings", section });
+  if (group === "access") {
+    loadUsers();
+    loadApiKeys();
+  }
+  if (group === "account") loadAccount();
+  if (group === "maintenance") loadDataPoliciesSection();
+  if (group === "branding") loadBrandIdentities();
+  if (sections.indexOf(section) > 0)
+    document.getElementById(`settings-section-${section}`).scrollIntoView();
+  else document.querySelector("#view-settings .settings-content").scrollTop = 0;
 }
 
 function saveSetting(key, value) {
