@@ -262,6 +262,8 @@ async function loadOverview(refresh = false) {
     renderBucketsSidebar();
   }
 
+  loadEmailPause();
+
   // Fetch which buckets have webhooks configured; also refresh brand identities if needed
   const [whResult, errorResult, biResult] = await Promise.all([
     apiRequest("/api/admin/webhooks/buckets"),

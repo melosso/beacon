@@ -33,6 +33,7 @@ const settingsDefaults = {
   enableUtmTracking: false,
   enableUnsubscribeSurveys: false,
   emailQueueCron: "*/5 * * * *",
+  emailErrorLimit: 10,
   dataPoliciesEnabled: false,
   dataPolicyCron: "0 0 * * *",
   retentionPurgeEnabled: false,
@@ -227,6 +228,9 @@ async function loadServerSettings() {
     appSettings.emailQueueCron = res.data.emailQueueCron ?? "*/5 * * * *";
     const cronEl = document.getElementById("setting-emailQueueCron");
     if (cronEl) cronEl.value = appSettings.emailQueueCron;
+    appSettings.emailErrorLimit = res.data.emailErrorLimit ?? 10;
+    document.getElementById("setting-emailErrorLimit").value =
+      appSettings.emailErrorLimit;
     appSettings.emailQueueRetentionDays =
       res.data.emailQueueRetentionDays ?? 90;
     appSettings.requireUserSignIn = res.data.requireUserSignIn ?? false;
@@ -347,6 +351,7 @@ function showSettingsSection(section, pushState = true) {
     loadApiKeys();
   }
   if (group === "account") loadAccount();
+  if (group === "connections") loadEmailPause();
   if (group === "maintenance") loadDataPoliciesSection();
   if (group === "branding") loadBrandIdentities();
   // scrollIntoView also scrolls the page shell.
@@ -426,6 +431,62 @@ async function saveSettingImmediate(key, value) {
   await saveCurrentSettings();
 }
 
+async function saveEmailErrorLimit(input) {
+  await saveNumberSetting("emailErrorLimit", input);
+  await loadEmailPause();
+}
+
+async function loadEmailPause() {
+  if (currentUserRole !== "admin") return;
+  const res = await apiRequest("/api/admin/email-queue/status");
+  if (!res.ok) return;
+  const { paused, pausedAt, lastError, waiting } = res.data;
+  for (const el of document.querySelectorAll("[data-email-paused]")) {
+    el.hidden = !paused;
+    paint(
+      el,
+      paused
+        ? html`<span
+              ><strong>Email sending is paused.</strong> The mail server failed
+              too often (${lastError}, ${formatDate(pausedAt)}). Waiting emails:
+              ${formatNumber(waiting)}. Check the email settings, then resume.</span
+            >
+            <span class="flex gap-2">
+              ${
+                el.closest("#view-settings")
+                  ? nothing
+                  : html`<button
+                      class="btn btn-outline btn-sm"
+                      @click=${() => openSettingsSection("connections")}
+                    >
+                      Email settings
+                    </button>`
+              }
+              <button class="btn btn-primary btn-sm" @click=${resumeEmailSending}>
+                Resume sending
+              </button>
+            </span>`
+        : nothing,
+    );
+  }
+}
+
+async function resumeEmailSending(event) {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  const res = await apiRequest("/api/admin/email-queue/resume", {
+    method: "POST",
+  });
+  btn.disabled = false;
+  if (!res.ok) return;
+  notify(
+    "success",
+    "Sending resumed",
+    "Waiting emails go out in batches of 50.",
+  );
+  await loadEmailPause();
+}
+
 async function onObjectStorageToggle(checkbox) {
   if (
     checkbox.checked &&
@@ -495,6 +556,7 @@ async function saveCurrentSettings() {
       enableUnsubscribeSurveys: appSettings.enableUnsubscribeSurveys,
       perPermissionEmail: appSettings.perPermissionEmail,
       emailQueueCron: appSettings.emailQueueCron,
+      emailErrorLimit: appSettings.emailErrorLimit,
       emailQueueRetentionDays: appSettings.emailQueueRetentionDays,
       webhooksEnabled: appSettings.webhooksEnabled,
       requireUserSignIn: appSettings.requireUserSignIn,

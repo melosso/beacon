@@ -381,6 +381,7 @@
             <div class="notice mb-4" id="email-disabled-notice" hidden>
               <strong>Email notifications are disabled.</strong> Contact an administrator to enable them.
             </div>
+            <div class="notice notice--danger notice--action mb-4" data-email-paused role="status" hidden></div>
             <div class="settings-items" id="email-settings-items">
               <div class="settings-item-card settings-item-card--split">
                 <label class="settings-item-card-label" for="setting-emailNotifications">
@@ -414,6 +415,13 @@
                    >
                   <div class="autocomplete-dropdown" id="cronAutocomplete"></div>
                 </div>
+              </div>
+              <div class="settings-item-block items-center">
+                <div class="settings-item-info">
+                  <label class="settings-item-title select-none" for="setting-emailErrorLimit">Error limit</label>
+                  <p class="settings-item-desc">Pauses sending after this many server errors in a row, so waiting emails are kept. Enter 0 to never pause.</p>
+                </div>
+                <input type="number" id="setting-emailErrorLimit" class="input input--number" min="0" max="1000" value="10" data-change="saveEmailErrorLimit $el">
               </div>
               <div class="settings-item-card settings-item-card--split">
                 <label class="settings-item-card-label" for="setting-objectStorage">
@@ -602,7 +610,7 @@
                     </label>
                     <label class="settings-item-sub-toggle" for="setting-retentionPurgeDays">
                       <span>Time limit in days</span>
-                      <input type="number" id="setting-retentionPurgeDays" class="input input--number" min="1" max="3650" value="1095" data-change="saveDaysSetting retentionPurgeDays $el">
+                      <input type="number" id="setting-retentionPurgeDays" class="input input--number" min="1" max="3650" value="1095" data-change="saveNumberSetting retentionPurgeDays $el">
                     </label>
                   </div>
                 </div>
@@ -628,7 +636,7 @@
                     </label>
                     <label class="settings-item-sub-toggle" for="setting-pendingConfirmationPurgeDays">
                       <span>Time limit in days</span>
-                      <input type="number" id="setting-pendingConfirmationPurgeDays" class="input input--number" min="1" max="365" value="30" data-change="saveDaysSetting pendingConfirmationPurgeDays $el">
+                      <input type="number" id="setting-pendingConfirmationPurgeDays" class="input input--number" min="1" max="365" value="30" data-change="saveNumberSetting pendingConfirmationPurgeDays $el">
                     </label>
                   </div>
                 </div>

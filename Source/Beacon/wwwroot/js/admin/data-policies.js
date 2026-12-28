@@ -778,16 +778,16 @@ async function triggerDataPoliciesRun() {
   syncWorkflowRunButton();
 }
 
-async function saveDaysSetting(key, input) {
-  const days = Number(input.value);
-  if (!input.checkValidity() || !Number.isInteger(days) || days < 1) {
+async function saveNumberSetting(key, input) {
+  const number = Number(input.value);
+  if (!input.value || !input.checkValidity() || !Number.isInteger(number)) {
     notify(
       "warning",
-      "Invalid time limit",
+      "Invalid number",
       `Enter a whole number from ${input.min} to ${input.max}.`,
     );
     input.value = appSettings[key];
     return;
   }
-  await saveSettingImmediate(key, days);
+  await saveSettingImmediate(key, number);
 }
