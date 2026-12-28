@@ -49,6 +49,8 @@ public class EndpointAuthorizationTests
         ["GET /api/admin/oidc/link"] = "authenticated",
         ["GET /api/admin/oidc/providers"] = "Admin",
         ["GET /api/admin/settings"] = "Admin",
+        ["GET /api/admin/email-queue/status"] = "Admin",
+        ["POST /api/admin/email-queue/resume"] = "Admin",
         ["GET /api/admin/submissions"] = "SubmissionsRead",
         ["GET /api/admin/submissions/{id:guid}"] = "SubmissionsRead",
         ["GET /api/admin/users"] = "Admin",

@@ -96,4 +96,63 @@ public sealed class EmailQueueRepository {
                       || e.Status == EmailQueueStatus.Cancelled))
             .ExecuteDeleteAsync();
     }
+
+    public async Task<EmailQueueState> GetStateAsync(CancellationToken ct = default) =>
+        await _db.EmailQueueStates.AsNoTracking().SingleOrDefaultAsync(ct) ?? new EmailQueueState();
+
+    public Task<int> CountPendingAsync(CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        return _db.EmailQueueEntries.CountAsync(e => e.Status == EmailQueueStatus.Pending && e.ExpiresAt > now, ct);
+    }
+
+    /// <summary>Counts a server error. Returns true if this error pauses the queue.</summary>
+    public async Task<bool> RecordServerErrorAsync(string code, int limit)
+    {
+        if (await IncrementErrorsAsync(code) == 0)
+        {
+            var state = new EmailQueueState { ConsecutiveErrors = 1, LastError = code };
+            _db.EmailQueueStates.Add(state);
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Another instance created the row.
+                if (await IncrementErrorsAsync(code) == 0) throw;
+            }
+            finally
+            {
+                _db.Entry(state).State = EntityState.Detached;
+            }
+        }
+
+        var now = DateTime.UtcNow;
+        return await _db.EmailQueueStates
+            .Where(s => s.PausedAt == null && s.ConsecutiveErrors >= limit)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.PausedAt, now)) == 1;
+    }
+
+    private Task<int> IncrementErrorsAsync(string code) =>
+        _db.EmailQueueStates.ExecuteUpdateAsync(s => s
+            .SetProperty(e => e.ConsecutiveErrors, e => e.ConsecutiveErrors + 1)
+            .SetProperty(e => e.LastError, code));
+
+    /// <summary>Clears the error count after a successful send. A pause stays until <see cref="ResumeAsync"/>.</summary>
+    public Task ResetServerErrorsAsync() =>
+        _db.EmailQueueStates
+            .Where(s => s.PausedAt == null && s.ConsecutiveErrors > 0)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.ConsecutiveErrors, 0)
+                .SetProperty(e => e.LastError, (string?)null));
+
+    /// <summary>Ends a pause and clears the error count. Returns false if the queue is not paused.</summary>
+    public async Task<bool> ResumeAsync(CancellationToken ct = default) =>
+        await _db.EmailQueueStates
+            .Where(s => s.PausedAt != null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.PausedAt, (DateTime?)null)
+                .SetProperty(e => e.ConsecutiveErrors, 0)
+                .SetProperty(e => e.LastError, (string?)null), ct) == 1;
 }

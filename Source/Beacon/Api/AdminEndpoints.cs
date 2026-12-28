@@ -257,6 +257,14 @@ public static class AdminEndpoints
             .RequireAuthorization("Admin")
             .ExcludeFromDescription();
 
+        routes.MapGet("/api/admin/email-queue/status", GetEmailQueueStatus)
+            .RequireAuthorization("Admin")
+            .ExcludeFromDescription();
+
+        routes.MapPost("/api/admin/email-queue/resume", ResumeEmailQueue)
+            .RequireAuthorization("Admin")
+            .ExcludeFromDescription();
+
         routes.MapPost("/api/admin/settings/object-storage/test", TestObjectStorageConnection)
             .RequireAuthorization("Admin")
             .ExcludeFromDescription();
@@ -2285,6 +2293,9 @@ public static class AdminEndpoints
         if (!Cronos.CronExpression.TryParse(config.OptimizationCron, out _))
             return Results.BadRequest(new { error = "Optimization schedule is not a valid cron expression. Use five fields, e.g. 0 3 * * 0." });
 
+        if (config.EmailErrorLimit is < 0 or > 1000)
+            return Results.BadRequest(new { error = "Error limit must be a number from 0 to 1000." });
+
         if (ValidateObjectStorage(config, existing) is { } storageError)
             return Results.BadRequest(new { error = storageError });
 
@@ -2300,6 +2311,37 @@ public static class AdminEndpoints
         await configService.SaveAsync(config);
 
         return Results.Ok(Masked(configService.Get(), encryptor));
+    }
+
+    private static async Task<IResult> GetEmailQueueStatus(
+        [FromServices] EmailQueueRepository queue,
+        [FromServices] ISystemConfigurationService configService,
+        CancellationToken ct)
+    {
+        var state = await queue.GetStateAsync(ct);
+        var paused = state.PausedAt is not null && configService.Get().EmailErrorLimit > 0;
+        return Results.Ok(new
+        {
+            paused,
+            pausedAt = paused ? state.PausedAt : null,
+            lastError = paused ? state.LastError : null,
+            waiting = paused ? await queue.CountPendingAsync(ct) : 0
+        });
+    }
+
+    private static async Task<IResult> ResumeEmailQueue(
+        HttpContext context,
+        [FromServices] EmailQueueRepository queue,
+        [FromServices] EmailDispatchTrigger trigger,
+        [FromServices] ILoggerFactory loggerFactory,
+        CancellationToken ct)
+    {
+        if (await queue.ResumeAsync(ct))
+        {
+            loggerFactory.CreateLogger(nameof(AdminEndpoints)).LogInformation("Email queue: sending resumed by {Actor}", context.User.Identity?.Name);
+            trigger.SignalNow();
+        }
+        return Results.NoContent();
     }
 
     internal static string? ValidateObjectStorage(SystemConfig c, SystemConfig? existing = null)

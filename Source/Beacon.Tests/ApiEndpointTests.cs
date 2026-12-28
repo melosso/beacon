@@ -683,6 +683,25 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
+    public async Task EmailQueue_StatusShowsThePause_AndResumeEndsIt()
+    {
+        using (var scope = app.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<Beacon.Storage.EmailQueueRepository>().RecordServerErrorAsync("HTTP 401", 1);
+
+        using var paused = JsonDocument.Parse(await _client.GetStringAsync("/api/admin/email-queue/status", Ct));
+        Assert.True(paused.RootElement.GetProperty("paused").GetBoolean());
+        Assert.Equal("HTTP 401", paused.RootElement.GetProperty("lastError").GetString());
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var resumed = await _client.PostAsync("/api/admin/email-queue/resume", null, Ct);
+            Assert.Equal(HttpStatusCode.NoContent, resumed.StatusCode);
+        }
+        using var status = JsonDocument.Parse(await _client.GetStringAsync("/api/admin/email-queue/status", Ct));
+        Assert.False(status.RootElement.GetProperty("paused").GetBoolean());
+    }
+
+    [Fact]
     public async Task EventStream_OverTheLimit_Returns503()
     {
         var notifications = app.Services.GetRequiredService<Beacon.Core.Services.AdminNotificationService>();

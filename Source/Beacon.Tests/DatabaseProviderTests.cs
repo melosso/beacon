@@ -173,6 +173,38 @@ public abstract class DatabaseProviderTests
     }
 
     [Fact]
+    public async Task EmailQueueState_PausesAtTheLimitAndResumesOnce()
+    {
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        var queue = new EmailQueueRepository(db);
+
+        Assert.False(await queue.RecordServerErrorAsync("Timeout", 2));
+        Assert.True(await queue.RecordServerErrorAsync("HTTP 503", 2));
+        Assert.False(await queue.RecordServerErrorAsync("Timeout", 2));
+        await queue.ResetServerErrorsAsync();
+
+        var paused = await queue.GetStateAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((3, true, "Timeout"), (paused.ConsecutiveErrors, paused.PausedAt is not null, paused.LastError));
+        Assert.True(await queue.ResumeAsync(TestContext.Current.CancellationToken));
+        Assert.False(await queue.ResumeAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, (await queue.GetStateAsync(TestContext.Current.CancellationToken)).ConsecutiveErrors);
+    }
+
+    // Upgrade path: the table is missing in databases created by an earlier version.
+    [Fact]
+    public async Task Initialize_CreatesTheEmailQueueStateTable()
+    {
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        await db.Database.ExecuteSqlRawAsync(db.Database.ProviderName!.Contains("Npgsql") ? "DROP TABLE \"EmailQueueState\"" : "DROP TABLE EmailQueueState", TestContext.Current.CancellationToken);
+
+        DatabaseMigrator.Initialize(db);
+
+        Assert.Equal(0, (await new EmailQueueRepository(db).GetStateAsync(TestContext.Current.CancellationToken)).ConsecutiveErrors);
+    }
+
+    [Fact]
     public async Task GetRecentErrorsAsync_LimitsEachBucketToItsNewestErrors()
     {
         await using var db = CreateDbContext();

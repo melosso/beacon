@@ -251,6 +251,18 @@ public static class DatabaseMigrator
             db.Database.ExecuteSqlRaw("CREATE INDEX IX_EmailQueue_Status ON EmailQueue (Status)");
             db.Database.ExecuteSqlRaw("CREATE INDEX IX_EmailQueue_Lookup ON EmailQueue (Bucket, EmailHash, Permission, Status)");
         }
+
+        if (!TableExists(db, "EmailQueueState"))
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE EmailQueueState (
+                    Id INTEGER NOT NULL PRIMARY KEY,
+                    ConsecutiveErrors INTEGER NOT NULL DEFAULT 0,
+                    PausedAt TEXT NULL,
+                    LastError TEXT NULL
+                )
+                """);
+        }
     }
 
     private static void MigrateBucketOptions(BeaconDbContext db)

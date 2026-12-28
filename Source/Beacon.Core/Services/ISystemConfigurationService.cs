@@ -100,6 +100,9 @@ public sealed class SystemConfig
     [JsonPropertyName("emailQueueCron")]
     public string EmailQueueCron { get; set; } = "*/5 * * * *";
 
+    [JsonPropertyName("emailErrorLimit")]
+    public int EmailErrorLimit { get; set; } = 10; // 0 never pauses
+
     [JsonPropertyName("emailQueueRetentionDays")]
     public int EmailQueueRetentionDays { get; set; } = 90;
 

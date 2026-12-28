@@ -110,7 +110,7 @@ public sealed class EmailQueueWorker : BackgroundService
         }
     }
 
-    private async Task ProcessBatchAsync(CancellationToken stoppingToken)
+    internal async Task ProcessBatchAsync(CancellationToken stoppingToken)
     {
         if (_disabled)
         {
@@ -146,6 +146,9 @@ public sealed class EmailQueueWorker : BackgroundService
         var sender    = sp.GetRequiredService<EmailSenderService>();
         var encryptor = sp.GetRequiredService<Encryptor>();
 
+        var errorLimit = config.EmailErrorLimit;
+        if (errorLimit <= 0) await queue.ResumeAsync(stoppingToken);
+
         var entries = await queue.GetPendingBatchAsync(50);
         if (entries.Count == 0)
         {
@@ -158,6 +161,11 @@ public sealed class EmailQueueWorker : BackgroundService
         foreach (var entry in entries)
         {
             if (stoppingToken.IsCancellationRequested) break;
+            if (errorLimit > 0 && (await queue.GetStateAsync(stoppingToken)).PausedAt is not null)
+            {
+                _logger.LogDebug("Email queue worker: sending is paused");
+                break;
+            }
 
             try
             {
@@ -167,6 +175,7 @@ public sealed class EmailQueueWorker : BackgroundService
                 if (sent)
                 {
                     await queue.MarkSentAsync(entry.Id, DateTime.UtcNow);
+                    await queue.ResetServerErrorsAsync();
                     _logger.LogInformation("Email queue: confirmation email sent (queue={Id}, bucket={Bucket}, permission={Permission})", entry.Id, entry.Bucket, entry.Permission);
                 }
                 else
@@ -181,6 +190,16 @@ public sealed class EmailQueueWorker : BackgroundService
                 {
                     await Task.Delay(600, stoppingToken);
                 }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            // The entry keeps its attempts: the recipient is not the cause.
+            catch (EmailServerException ex) when (errorLimit > 0)
+            {
+                if (await queue.RecordServerErrorAsync(ex.Code, errorLimit))
+                    _logger.LogError("Email queue: sending paused after {Limit} consecutive server errors, last error {Code}", errorLimit, ex.Code);
             }
             catch (Exception ex)
             {
