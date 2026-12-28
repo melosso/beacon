@@ -9,8 +9,7 @@ const settingsDefaults = {
   enableCaching: false,
   theme: "system",
   font: "plex",
-  defaultLanguage: "en",
-  uiLanguage: "en",
+  defaultLanguage: typeof DEFAULT_LANGUAGE !== "undefined" ? DEFAULT_LANGUAGE : "en",
   loginFooterEnabled: false,
   loginFooter: "",
   promoBarEnabled: false,
@@ -81,9 +80,6 @@ function loadSettings() {
   // Default language select
   const langEl = document.getElementById("setting-defaultLanguage");
   if (langEl) langEl.value = appSettings.defaultLanguage || "en";
-  // UI language select
-  const uiLangEl = document.getElementById("setting-uiLanguage");
-  if (uiLangEl) uiLangEl.value = appSettings.uiLanguage || "en";
   // Theme radios
   const themeEl = document.querySelector(
     `input[name="setting-theme"][value="${appSettings.theme || "system"}"]`,

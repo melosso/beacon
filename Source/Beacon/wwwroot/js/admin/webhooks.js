@@ -887,7 +887,7 @@ function openEditPermissions(record) {
   );
 
   document.getElementById("editLanguage").value =
-    appSettings.uiLanguage || "en";
+    appSettings.defaultLanguage || "en";
 
   // Populate custom fields
   editCustomFields = { ...(editingRecord.customFields || {}) };

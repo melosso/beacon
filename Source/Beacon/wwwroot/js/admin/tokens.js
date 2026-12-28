@@ -36,7 +36,7 @@ function prefillTokenFromIdentity() {
 function openNewTokenSheet(pushState = true) {
   if (!isModalOpen("newTokenSheet")) {
     document.getElementById("tokenLanguage").value =
-      appSettings.uiLanguage || "en";
+      appSettings.defaultLanguage || "en";
     prefillTokenFromIdentity();
     document.getElementById("newTokenTitle").textContent =
       currentView === "subscriptions" && subDetailHash
@@ -59,7 +59,7 @@ function clearTokenForm() {
   document.getElementById("tokenExpiry").value = DEFAULT_EXPIRY_DAYS;
   document.getElementById("tokenAllowReplay").checked = true;
   document.getElementById("tokenLanguage").value =
-    appSettings.uiLanguage || "en";
+    appSettings.defaultLanguage || "en";
   document.getElementById("tokenOutputWrapper").hidden = true;
   document.getElementById("tokenOutput").textContent = "";
   document.getElementById("generateTokenBtn").textContent = "Generate token";

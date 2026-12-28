@@ -302,7 +302,7 @@ function initSubmissionWizard(editData) {
   document.getElementById("nlRedirectJsEmbed").checked = false;
   document.getElementById("nlDisableRedirects").checked = false;
   toggleRedirectFields();
-  document.getElementById("nlLanguage").value = appSettings.uiLanguage || "en";
+  document.getElementById("nlLanguage").value = appSettings.defaultLanguage || "en";
   document.getElementById("nlIsEnabled").checked = true;
   document.getElementById("nlConsentRequired").checked = true;
   document.getElementById("nlConsentText").value = "";
@@ -337,7 +337,7 @@ function initSubmissionWizard(editData) {
       !!editData.disableRedirects;
     toggleRedirectFields();
     document.getElementById("nlLanguage").value =
-      editData.language || appSettings.uiLanguage || "en";
+      editData.language || appSettings.defaultLanguage || "en";
     document.getElementById("nlIsEnabled").checked =
       editData.isEnabled !== false;
     document.getElementById("nlConsentRequired").checked =
