@@ -1,4 +1,5 @@
 using System.Net;
+using Beacon.Core.Models;
 using Beacon.Core.Validation;
 using Beacon.Security;
 using Xunit;
@@ -304,6 +305,22 @@ public class StatusLocalizationTests
         Assert.DoesNotContain("✗", html);
         Assert.DoesNotContain("⚠", html);
         Assert.DoesNotContain("ℹ", html);
+    }
+
+    [Theory]
+    [InlineData("#112233", null, "--accent: #112233;", "--switch: var(--accent);")]
+    [InlineData(null, "#fafafa", "--accent: var(--fg);", "--bg: #fafafa;")]
+    public void StatusPage_BrandColoursReplaceTheDefaults(string? accent, string? surface, string first, string second)
+    {
+        var brand = new BrandIdentitySettings { PrimaryAccent = accent, SurfaceColour = surface };
+        var html = Beacon.Api.ConsentEndpoints.GetStatusPage("updated", brand: brand);
+        var plain = Beacon.Api.ConsentEndpoints.GetStatusPage("updated");
+
+        foreach (var rule in new[] { first, second })
+        {
+            Assert.Contains(rule, html);
+            Assert.DoesNotContain(rule, plain);
+        }
     }
 
     [Fact]

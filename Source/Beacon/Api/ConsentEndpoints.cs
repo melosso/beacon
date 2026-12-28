@@ -574,17 +574,18 @@ public static class ConsentEndpoints
     private static string GetBaseStyles() => SharedStyleTokens + """
         :root {
           --bg: #ffffff;
-          --fg: #111111;
-          --accent: var(--fg);
-          --accent-fg: var(--bg);
-          --radius: 14px;
-          --max-width: 520px;
+          --fg: #09090b;
+          --accent: hsl(333 71% 47%);
+          --accent-fg: #ffffff;
+          --switch: color-mix(in srgb, var(--fg) 65%, transparent);
+          --radius: 0.5rem;
+          --max-width: 480px;
         }
 
         @media (prefers-color-scheme: dark) {
           :root {
-            --bg: #0f0f0f;
-            --fg: #e7e7e7;
+            --bg: #09090b;
+            --fg: #fafafa;
           }
         }
 
@@ -595,7 +596,8 @@ public static class ConsentEndpoints
           padding: 0;
           background: var(--bg);
           color: var(--fg);
-          font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+          font-size: var(--text-base);
           line-height: 1.5;
         }
 
@@ -648,11 +650,12 @@ public static class ConsentEndpoints
           appearance: none;
           border: none;
           width: 100%;
-          padding: var(--space-3-5) var(--space-4);
-          border-radius: 10px;
+          min-height: 2.5rem;
+          padding: var(--space-2) var(--space-4);
+          border-radius: var(--radius);
           background: var(--accent);
           color: var(--accent-fg);
-          font-size: var(--text-md);
+          font-size: var(--text-base);
           font-weight: 500;
           cursor: pointer;
           transition: filter var(--duration-fast);
@@ -677,14 +680,14 @@ public static class ConsentEndpoints
           align-items: center;
           justify-content: space-between;
           gap: var(--space-3);
-          padding: var(--space-3-5) 0;
+          padding: var(--space-3) 0;
           border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
         }
 
         .toggle:first-of-type { border-top: none; }
 
         .toggle label {
-          font-size: var(--text-md);
+          font-size: var(--text-base);
           cursor: pointer;
           overflow-wrap: anywhere;
         }
@@ -693,8 +696,8 @@ public static class ConsentEndpoints
           flex: none;
           margin: 0;
           appearance: none;
-          width: 44px;
-          height: 26px;
+          width: 36px;
+          height: 20px;
           border-radius: 999px;
           background: color-mix(in srgb, var(--fg) 20%, transparent);
           position: relative;
@@ -705,23 +708,23 @@ public static class ConsentEndpoints
         .toggle input::after {
           content: "";
           position: absolute;
-          top: 3px;
-          left: 3px;
-          width: 20px;
-          height: 20px;
+          top: 2px;
+          left: 2px;
+          width: 16px;
+          height: 16px;
           border-radius: 50%;
           background: var(--bg);
           transition: transform 0.2s ease;
         }
 
-        .toggle input:checked { background: var(--accent); }
-        .toggle input:checked::after { transform: translateX(18px); }
-        .toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .toggle input:checked { background: var(--switch); }
+        .toggle input:checked::after { transform: translateX(16px); }
+        .toggle input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
         .toggle input:not(:checked):hover { background: color-mix(in srgb, var(--fg) 30%, transparent); }
         .toggle input:checked:hover { filter: brightness(0.88); }
 
         @media (pointer: coarse) {
-          .survey-form .toggle, .survey-form .consent-button { min-block-size: 3rem; }
+          .toggle, .consent-button { min-block-size: 3rem; }
         }
 
         .brand-logo {
@@ -801,24 +804,22 @@ public static class ConsentEndpoints
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{WebUtility.HtmlEncode(browserTitle)}}</title>
               <meta name="color-scheme" content="{{colorScheme}}" />
+              <link rel="stylesheet" href="/css/fonts.css" />
               <style>
                 {{GetBaseStyles()}}
                 {{brandCss}}
 
                 .preferences { margin-bottom: var(--space-6); }
 
-
-
                 button.secondary {
                   margin-top: var(--space-3);
-                  background: transparent;
+                  background: color-mix(in srgb, var(--fg) 6%, transparent);
                   color: var(--fg);
-                  border: 1px solid color-mix(in srgb, var(--fg) 25%, transparent);
                   transition: background var(--duration-fast);
                 }
 
                 button.secondary:hover {
-                  background: color-mix(in srgb, var(--fg) 8%, transparent);
+                  background: color-mix(in srgb, var(--fg) 10%, transparent);
                 }
 
                 button.secondary:active {
@@ -842,7 +843,7 @@ public static class ConsentEndpoints
                 .assist {
                   margin-bottom: var(--space-4);
                   padding: var(--space-2-5) var(--space-3);
-                  border-radius: 8px;
+                  border-radius: var(--radius);
                   background: color-mix(in srgb, var(--accent) 12%, transparent);
                   font-size: var(--text-sm);
                 }
@@ -901,6 +902,12 @@ public static class ConsentEndpoints
             {
                 sb.AppendLine($"  --accent: {accent};");
                 sb.AppendLine($"  --accent-fg: {ContrastForeground(accent)};");
+                sb.AppendLine("  --switch: var(--accent);");
+            }
+            else
+            {
+                sb.AppendLine("  --accent: var(--fg);");
+                sb.AppendLine("  --accent-fg: var(--bg);");
             }
             if (hasSurface)
             {
@@ -919,8 +926,8 @@ public static class ConsentEndpoints
         {
             sb.AppendLine("@media (prefers-color-scheme: light) {");
             sb.AppendLine("  :root {");
-            sb.AppendLine($"    --bg: {(hasSurface ? surface : "#0f0f0f")};");
-            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#e7e7e7")};");
+            sb.AppendLine($"    --bg: {(hasSurface ? surface : "#09090b")};");
+            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#fafafa")};");
             if (hasAccent)
             {
                 sb.AppendLine($"    --accent: {accent};");
@@ -934,7 +941,7 @@ public static class ConsentEndpoints
             sb.AppendLine("@media (prefers-color-scheme: dark) {");
             sb.AppendLine("  :root {");
             sb.AppendLine($"    --bg: {(hasSurface ? surface : "#ffffff")} !important;");
-            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#111111")} !important;");
+            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#09090b")} !important;");
             if (hasAccent)
             {
                 sb.AppendLine($"    --accent: {accent} !important;");
@@ -1075,6 +1082,7 @@ public static class ConsentEndpoints
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{WebUtility.HtmlEncode(title)}}</title>
               <meta name="color-scheme" content="{{colorSchemeMeta}}" />
+              <link rel="stylesheet" href="/css/fonts.css" />
               <style>{{GetBaseStyles()}}{{brandCss}}</style>
             </head>
             <body>
