@@ -50,42 +50,17 @@
           <svg class="brand-collapse" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
         </button>
 
-        <div class="nav-group select-none">
-          <a
-            href="#"
-            class="nav-item"
-            data-view="overview"
-            data-click="showView overview" data-tooltip="Buckets"
-          >
-            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
-            <span>Buckets</span>
-          </a>
-          <a
-            href="#"
-            class="nav-item"
-            data-view="subscriptions"
-            data-click="showView subscriptions" data-tooltip="Subscribers"
-          >
-            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            <span>Subscribers</span>
-          </a>
-          <a
-            href="#"
-            class="nav-item"
-            id="navWorkflow"
-            data-admin-only
-            data-view="workflow"
-            data-click="showView workflow" data-tooltip="Workflow"
-          >
-            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>
-            <span>Workflow</span>
-            <span class="nav-count" id="navWorkflowCount" hidden></span>
-          </a>
-        </div>
-
-        <div class="nav-group nav-group--fill">
+        <div class="nav-group nav-group--fill select-none">
           <div class="nav-label-container">
-            <div class="nav-label select-none">Buckets</div>
+            <a
+              href="#"
+              class="nav-item"
+              data-view="overview"
+              data-click="showView overview" data-tooltip="Buckets"
+            >
+              <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+              <span>Buckets</span>
+            </a>
             <div class="nav-label-actions">
               <button
                   class="btn-sidebar"
@@ -123,15 +98,16 @@
                 </button>
             </div>
           </div>
-
-          <div id="bucketsList" class="select-none"></div>
-        </div>
-
-        <div class="nav-group select-none">
-          <div class="nav-label-container">
-            <div class="nav-label">Modules</div>
-          </div>
-
+          <div id="bucketsList"></div>
+          <a
+            href="#"
+            class="nav-item"
+            data-view="subscriptions"
+            data-click="showView subscriptions" data-tooltip="Subscribers"
+          >
+            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Subscribers</span>
+          </a>
           <a
             href="#"
             class="nav-item"
@@ -140,6 +116,21 @@
           >
             <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
             <span>Forms</span>
+          </a>
+        </div>
+
+        <div class="nav-group select-none">
+          <a
+            href="#"
+            class="nav-item"
+            id="navWorkflow"
+            data-admin-only
+            data-view="workflow"
+            data-click="showView workflow" data-tooltip="Workflow"
+          >
+            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>
+            <span>Workflow</span>
+            <span class="nav-count" id="navWorkflowCount" hidden></span>
           </a>
           <a
             href="#"

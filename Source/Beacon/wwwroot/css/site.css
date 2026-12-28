@@ -620,12 +620,13 @@ td {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.nav-label {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: hsl(var(--muted-foreground));
-  padding: 0 var(--space-3);
-  margin-bottom: var(--space-2);
+.nav-group--fill > .nav-item,
+.nav-group--fill > .nav-label-container {
+  flex-shrink: 0;
+}
+#bucketsList .nav-item,
+#bucketsList .nav-empty {
+  padding-left: var(--space-8);
 }
 
 .nav-item {
@@ -822,8 +823,8 @@ td {
     :is(
       #sidebar .brand-name,
       #sidebar .brand-collapse,
-      .nav-label-container,
-      .nav-group--fill,
+      .nav-label-actions,
+      #bucketsList,
       .nav-item > span,
       .account-meta,
       .account-chevron
@@ -850,9 +851,10 @@ td {
 
 .nav-label-container {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding-right: var(--space-2);
+}
+.nav-label-container .nav-item {
+  flex: 1;
 }
 
 .nav-label-actions {
