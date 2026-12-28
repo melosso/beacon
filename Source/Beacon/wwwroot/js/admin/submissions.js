@@ -128,8 +128,8 @@ async function loadSubmissionForms() {
           (f, idx) => html`
         <tr>
           <td><strong><button type="button" class="link-btn" @click=${() => editSubmissionForm(f.id)}>${f.name}</button></strong></td>
-          <td><span class="select-none cursor-pointer" @click=${() => showBucket(f.bucket)} data-tooltip=${f.bucket}>${f.bucket}</span></td>
-          <td><span class="select-none cursor-pointer" @click=${() => copyTextNow(f.permission)} data-tooltip=${f.permission}><span class="status-badge">${formatPermission(f.permission)}</span></span></td>
+          <td><button type="button" class="link-btn" @click=${() => showBucket(f.bucket)} data-tooltip=${f.bucket}>${formatPermission(f.bucket)}</button></td>
+          <td class="cursor-pointer" @click=${() => copyTextNow(f.permission)} data-tooltip=${f.permission}>${(f.permission || "").split(",").map((p) => html`<span class="status-badge">${formatPermission(p.trim())}</span>`)}</td>
           <td>${(f.allowedOrigins || []).length}</td>
           <td>${f.submissionCount}</td>
           <td>

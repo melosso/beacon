@@ -302,22 +302,24 @@
             <div class="notice mb-4" id="users-auth-disabled-notice" hidden>
               <strong>User authentication is disabled.</strong> Users remain editable. Sign-in with username and password or a personal API key is unavailable.
             </div>
-            <div class="overflow-x-auto">
-              <table class="w-full">
-                <thead>
-                  <tr>
-                    <th>Username</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                    <th>Last login</th>
-                    <th class="col-actions"></th>
-                  </tr>
-                </thead>
-                <tbody id="usersBody"></tbody>
-              </table>
+            <div class="table-wrapper">
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr>
+                      <th>Username</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Last login</th>
+                      <th class="col-actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="usersBody"></tbody>
+                </table>
+              </div>
+              <div class="pagination-container" id="usersPaginationBar" hidden></div>
             </div>
-            <div class="pagination-container" id="usersPaginationBar" hidden></div>
             <div class="mt-6">
               <div class="flex items-center justify-between mb-3">
                 <h4 class="settings-item-title select-none">Sign-in providers</h4>
@@ -352,23 +354,25 @@
               </div>
             </div>
             <hr class="settings-sep">
-            <div class="overflow-x-auto">
-              <table class="w-full">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Permissions</th>
-                    <th>Status</th>
-                    <th>Valid until</th>
-                    <th>Created</th>
-                    <th>Last used</th>
-                    <th class="col-actions"></th>
-                  </tr>
-                </thead>
-                <tbody id="apiKeysBody"></tbody>
-              </table>
+            <div class="table-wrapper">
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Permissions</th>
+                      <th>Status</th>
+                      <th>Valid until</th>
+                      <th>Created</th>
+                      <th>Last used</th>
+                      <th class="col-actions"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="apiKeysBody"></tbody>
+                </table>
+              </div>
+              <div class="pagination-container" id="apiKeysPaginationBar" hidden></div>
             </div>
-            <div class="pagination-container" id="apiKeysPaginationBar" hidden></div>
           </div>
 
           <!-- Integration section -->

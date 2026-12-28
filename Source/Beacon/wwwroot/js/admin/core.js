@@ -301,6 +301,7 @@ function restoreViewFromUrl() {
     auditFilterIdentity = params.get("identity") || null;
     auditFilterActor = params.get("actor") || null;
     auditFilterKind = params.get("type") || null;
+    auditFilterEmail = null;
     auditCurrentPage = parseInt(params.get("page") || "1");
     showView("audit", false);
   } else {

@@ -3,37 +3,54 @@
   <section class="header-container">
     <div>
       <h1 class="select-none">Audit</h1>
-      <span class="status-badge select-none">Consent and feedback history</span>
     </div>
     <div class="bucket-actions">
-      <select
-        id="auditTypeFilter"
-        class="appearance-select"
-        aria-label="Activity type"
-        data-change="setAuditTypeFilter $value"
-      >
-        <option value="">All activity</option>
-        <option value="ConsentChange">Consent changes</option>
-        <option value="Feedback">Feedback</option>
-        <option value="Configuration">Configuration changes</option>
-      </select>
       <button class="btn btn-outline" data-click="loadAudit">Refresh</button>
     </div>
   </section>
+  <div class="table-toolbar">
+    <select id="auditSearchType" class="appearance-select" aria-label="Search by" data-change="setAuditFilterType $value">
+      <option value="email">Email</option>
+      <option value="id">ID</option>
+    </select>
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="auditSearch" placeholder="Search subscribers" aria-label="Search by subscriber" autocomplete="off" spellcheck="false" data-input="searchAudit">
+    </label>
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="auditBucketSearch" placeholder="Bucket" aria-label="Filter by bucket" autocomplete="off" spellcheck="false" data-input="searchAudit">
+    </label>
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="auditActorSearch" placeholder="Actor or workflow ID" aria-label="Filter by actor or workflow ID" autocomplete="off" spellcheck="false" data-input="searchAudit">
+    </label>
+    <select
+      id="auditTypeFilter"
+      class="appearance-select"
+      aria-label="Activity type"
+      data-change="setAuditTypeFilter $value"
+    >
+      <option value="">All activity</option>
+      <option value="ConsentChange">Consent changes</option>
+      <option value="Feedback">Feedback</option>
+      <option value="Configuration">Configuration changes</option>
+    </select>
+  </div>
+
   <div class="table-wrapper">
     <div class="scroll-area">
       <table class="table-fixed table-audit">
         <thead>
           <tr id="auditTableHead">
-            <th>Timestamp</th>
-            <th>Type</th>
-            <th>Email or ID</th>
+            <th class="col-date">Timestamp</th>
+            <th class="col-email">Subscriber</th>
             <th>Bucket</th>
             <th>Permission</th>
-            <th>Change</th>
-            <th>Source</th>
-            <th>Actor</th>
-            <th></th>
+            <th class="col-change">Change</th>
+            <th class="col-count">Source</th>
+            <th class="col-actor">Actor</th>
+            <th class="col-actions col-actions--pair"></th>
           </tr>
         </thead>
         <tbody id="auditBody"></tbody>

@@ -211,28 +211,8 @@ function toggleOverviewSort(column) {
   renderOverview();
 }
 
-function toggleOverviewSearchPopover(event) {
-  event.stopPropagation();
-  const popover = document.getElementById("overviewSearchPopover");
-  popover.classList.toggle("open");
-  document
-    .getElementById("overviewSearchTrigger")
-    .classList.toggle("active", popover.classList.contains("open"));
-  if (popover.classList.contains("open"))
-    setTimeout(
-      () => document.getElementById("overviewSearchInput")?.focus(),
-      50,
-    );
-}
-
 function searchOverview(query) {
-  overviewQuery = (
-    query ??
-    document.getElementById("overviewSearchInput")?.value ??
-    ""
-  ).trim();
-  document.getElementById("overviewSearchPopover")?.classList.remove("open");
-  document.getElementById("overviewSearchTrigger")?.classList.remove("active");
+  overviewQuery = query.trim();
   renderOverview();
 }
 
@@ -319,28 +299,10 @@ function optInRate(b) {
 }
 
 function renderOverview() {
-  paint(
+  paintHead(
     document.getElementById("overviewHead"),
-    html`<th class="col-email">
-        ${searchColumn({
-          label: "Bucket",
-          sortActive: overviewSortBy === "name",
-          sortDir: overviewSortDir,
-          onSort: () => toggleOverviewSort("name"),
-          ids: {
-            trigger: "overviewSearchTrigger",
-            popover: "overviewSearchPopover",
-            input: "overviewSearchInput",
-          },
-          fixedLabel: "Bucket name or label, use * as wildcard",
-          placeholder: "e.g., newsletter*",
-          query: overviewQuery,
-          title: "Search buckets",
-          onToggle: toggleOverviewSearchPopover,
-          onSearch: () => searchOverview(),
-          onClear: () => searchOverview(""),
-        })}
-      </th>
+    html`${sortHeader("Bucket", overviewSortBy === "name", overviewSortDir, () => toggleOverviewSort("name"), "col-email")}
+      <th class="col-code">Code name</th>
       ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"), "col-count")}
       ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"), "col-count")}
       <th>Permissions</th>
@@ -362,7 +324,7 @@ function renderOverview() {
   if (buckets.length > 0 && shown.length === 0) {
     paint(
       body,
-      html`<tr><td class="table-empty" colspan="5">No buckets match "${overviewQuery}".</td></tr>`,
+      html`<tr><td class="table-empty" colspan="6">No buckets match "${overviewQuery}".</td></tr>`,
     );
     return;
   }
@@ -371,7 +333,7 @@ function renderOverview() {
     paint(
       body,
       html`<tr>
-        <td class="table-empty" colspan="5"
+        <td class="table-empty" colspan="6"
         >
           No buckets. A bucket is created with its first token.
         </td>
@@ -387,13 +349,14 @@ function renderOverview() {
       const brandStroke =
         brandId?.settings?.primaryAccent || "hsl(var(--muted-foreground))";
       return html` <tr class=${b.isArchived ? "row--archived" : ""}>
-        <td class="cursor-pointer cell-clip" @click=${() => showBucket(b.name)}>
-          <strong data-tooltip=${formatPermission(b.name) || "N/A"}>${formatPermission(b.name) || "N/A"}</strong>${
+        <td>
+          <strong><button type="button" class="link-btn" data-tooltip=${formatPermission(b.name)} @click=${() => showBucket(b.name)}>${formatPermission(b.name)}</button></strong>${
             b.isArchived
               ? html` <span class="status-badge status-badge--sm">Archived</span>`
               : nothing
-          }<span class="cell-sub">${b.name}</span>
+          }
         </td>
+        <td class="mono muted" data-tooltip=${b.name}>${b.name}</td>
         <td>
           ${b.totalRecords != null ? formatNumber(b.totalRecords) : "N/A"}
         </td>
@@ -406,7 +369,7 @@ function renderOverview() {
         >
           ${b.totalConsents ? `${Math.round(optInRate(b) * 100)}%` : "—"}
         </td>
-        <td>
+        <td data-tooltip=${(b.permissions ?? []).map(formatPermission).join(", ")}>
           ${
             b.permissions?.length
               ? b.permissions.map(
@@ -606,7 +569,8 @@ async function loadBucket(bucket = currentBucket) {
 
   const brandBadge = document.getElementById("bucketBrandBadge");
   const accent = details.brandIdentity?.accent;
-  brandBadge.textContent = details.brandIdentity?.name || "Default";
+  brandBadge.hidden = !details.brandIdentity?.name;
+  brandBadge.textContent = details.brandIdentity?.name ?? "";
   brandBadge.classList.toggle("status-badge--brand", !!accent);
   if (accent) {
     brandBadge.style.setProperty("--badge-bg", accent);
@@ -621,7 +585,8 @@ async function loadBucket(bucket = currentBucket) {
   // Fetch webhook errors for this bucket
   loadWebhookErrors(bucket);
 
-  paint(
+  syncTableSearch("record", searchQuery, searchType);
+  paintHead(
     thead,
     html` <th class="col-select">
         <label class="row-check" data-tooltip="Select all"
@@ -632,27 +597,7 @@ async function loadBucket(bucket = currentBucket) {
             @change=${(e) => toggleBucketSelectAll(e.target.checked)}
         /></label>
       </th>
-      <th class="col-email">
-        ${searchColumn({
-          label: "Email",
-          sortActive: sortBy === "email",
-          sortDir,
-          onSort: () => toggleSort("email"),
-          ids: {
-            trigger: "searchTrigger",
-            popover: "searchPopover",
-            input: "searchInput",
-          },
-          type: searchType,
-          types: ["email", "name", "id"],
-          query: searchQuery,
-          idLabel: "Enter ID from logs (e.g., a1b2c3d4e5f6)",
-          onToggle: toggleSearchPopover,
-          onType: setSearchType,
-          onSearch: searchRecords,
-          onClear: clearSearch,
-        })}
-      </th>
+      ${sortHeader("Email", sortBy === "email", sortDir, () => toggleSort("email"), "col-email")}
       ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"), "col-name")}
       ${
         permissionGrid()
@@ -883,53 +828,20 @@ function toggleSort(column) {
   }
 }
 
-function toggleSearchPopover(event) {
-  event.stopPropagation();
-  const popover = document.getElementById("searchPopover");
-  const trigger = document.getElementById("searchTrigger");
-  popover.classList.toggle("open");
-  trigger.classList.toggle("active", popover.classList.contains("open"));
-  if (popover.classList.contains("open")) {
-    setTimeout(() => document.getElementById("searchInput")?.focus(), 50);
-  }
+function searchRecords() {
+  debounceTableSearch(() => {
+    searchQuery = document.getElementById("recordSearch").value.trim();
+    currentPage = 1;
+    syncBucketUrl(true);
+    loadBucket(currentBucket);
+  });
 }
 
 function setSearchType(type) {
   searchType = type;
-  applySearchType("searchPopover", type);
+  document.getElementById("recordSearch").focus();
+  if (searchQuery) searchRecords();
 }
-
-function searchRecords() {
-  const input = document.getElementById("searchInput");
-  searchQuery = input ? input.value.trim() : "";
-  currentPage = 1;
-  document.getElementById("searchPopover")?.classList.remove("open");
-  if (currentBucket) {
-    syncBucketUrl(true);
-    loadBucket(currentBucket);
-  }
-}
-
-function clearSearch() {
-  const input = document.getElementById("searchInput");
-  if (input) input.value = "";
-  searchQuery = "";
-  currentPage = 1;
-  if (currentBucket) {
-    syncBucketUrl(true);
-    loadBucket(currentBucket);
-  }
-}
-
-// Close search popover when clicking outside
-document.addEventListener("click", (e) => {
-  const popover = document.getElementById("searchPopover");
-  const trigger = document.getElementById("searchTrigger");
-  if (popover && !popover.contains(e.target) && !trigger?.contains(e.target)) {
-    popover.classList.remove("open");
-    trigger?.classList.remove("active");
-  }
-});
 
 // BUCKET FIELD (token sheet)
 attachBucketPicker(document.getElementById("tokenBucket"), {

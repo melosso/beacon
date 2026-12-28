@@ -96,25 +96,36 @@
     </div>
   </section>
 
-  <!-- Bulk action bar (visible when rows are selected) -->
-  <div class="bulk-bar" id="subBulkBar" hidden>
-    <span class="text-muted" id="subBulkCount">0 selected</span>
-    <button
-      class="btn btn-outline btn-sm"
-      data-click="openSubExportModal"
-      data-admin-only
-    >
-      Export
-    </button>
-    <button class="btn btn-outline btn-sm" data-click="openIdentityDeleteModal">
-      Delete
-    </button>
-    <button
-      class="btn btn-outline btn-sm ml-auto"
-      data-click="clearSubSelection"
-    >
-      Clear
-    </button>
+  <div class="table-toolbar" id="subToolbar">
+    <select id="subSearchType" class="appearance-select" aria-label="Search by" data-change="setSubSearchType $value">
+      <option value="email">Email</option>
+      <option value="name">Name</option>
+      <option value="id">ID</option>
+    </select>
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="subSearch" placeholder="Search, * matches anything" aria-label="Search subscribers" autocomplete="off" spellcheck="false" data-input="searchIdentities">
+    </label>
+    <!-- Bulk action bar (visible when rows are selected) -->
+    <div class="bulk-bar" id="subBulkBar" hidden>
+      <span class="text-muted" id="subBulkCount">0 selected</span>
+      <button
+        class="btn btn-outline btn-sm"
+        data-click="openSubExportModal"
+        data-admin-only
+      >
+        Export
+      </button>
+      <button class="btn btn-outline btn-sm" data-click="openIdentityDeleteModal">
+        Delete
+      </button>
+      <button
+        class="btn btn-outline btn-sm ml-auto"
+        data-click="clearSubSelection"
+      >
+        Clear
+      </button>
+    </div>
   </div>
 
   <div class="table-wrapper">

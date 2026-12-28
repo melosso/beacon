@@ -22,9 +22,7 @@
   const audited = window.__requests.some(
     (u) => u.includes("/api/admin/audit") && u.includes("actor=WF-00000002"),
   );
-  const chip = document
-    .querySelector("#view-audit .filter-chip")
-    ?.textContent.trim();
+  const chip = document.getElementById("auditActorSearch").value;
   const removed = document
     .getElementById("auditBody")
     .textContent.includes("Personal data removed");

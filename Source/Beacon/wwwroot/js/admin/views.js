@@ -90,6 +90,7 @@ function showView(view, pushState = true, skipLoad = false) {
       : `view-${view}`;
   if (guardLeave(viewId, pushState, () => showView(view, pushState, skipLoad)))
     return;
+  clearTimeout(tableSearchTimer);
   currentView = view;
   document
     .querySelectorAll(".view")
@@ -151,6 +152,7 @@ function showBucket(bucket, pushState = true) {
     const bar = document.getElementById("bucketBulkBar");
     if (bar) bar.hidden = true;
   }
+  clearTimeout(tableSearchTimer);
   currentBucket = bucket;
   currentView = "bucket";
   if (pushState) {
@@ -223,130 +225,43 @@ function toggleDetailSort(column) {
   renderDetailSubscriptions();
 }
 
+const SORT_ICON = html`<svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`;
+
 function sortHeader(label, active, dir, onClick, col = "") {
-  return html`<th
-    class="sortable ${active ? dir : ""} ${col}"
-    @click=${onClick}
-  >
-    ${label} <span class="sort-icon">▲</span>
-  </th>`;
+  const sort = !active ? "none" : dir === "asc" ? "ascending" : "descending";
+  return html`<th class=${col} aria-sort=${sort}
+    ><button type="button" class="th-sort" @click=${onClick}
+      >${label}${SORT_ICON}</button
+    ></th
+  >`;
 }
 
-const SEARCH_ICON = html`<svg
-  width="14"
-  height="14"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
-  aria-hidden="true"
->
-  <circle cx="11" cy="11" r="8"></circle>
-  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-</svg>`;
+// Painting replaces the header: focus returns to the column that had it.
+function paintHead(row, template) {
+  const focused = [...row.children].findIndex((th) =>
+    th.contains(document.activeElement),
+  );
+  paint(row, template);
+  row.children[focused]?.querySelector("button, input")?.focus();
+}
 
-// Column header with an optional sort toggle and a search popover; used by records, subscribers and audit.
-function searchColumn(o) {
-  const types = {
-    email: ["By email", o.emailLabel || "Enter email", "e.g., *@gmail.com"],
-    name: ["By name", "Enter name", "e.g., Jane*"],
-    id: ["By ID", o.idLabel, "e.g., a1b2*"],
-  };
-  const [, labelText, placeholder] = o.onType
-    ? types[o.type]
-    : [, o.fixedLabel, o.placeholder];
-  const typeBtn = (type) =>
-    html`<button
-      class="search-type-btn ${o.type === type ? "active" : ""}"
-      data-type=${type}
-      data-label=${types[type][1]}
-      data-placeholder=${types[type][2]}
-      @click=${(e) => {
-        e.stopPropagation();
-        o.onType(type);
-      }}
-    >
-      ${types[type][0]}
-    </button>`;
-  return html` <div class="column-search">
-    ${
-      o.onSort
-        ? html`<span
-          class="sortable ${o.sortActive ? o.sortDir : ""}"
-          @click=${o.onSort}
-          >${o.label} <span class="sort-icon">▲</span></span
-        >`
-        : html`<span>${o.label}</span>`
-    }
-    <button
-      class="search-trigger ${o.query ? "has-search" : ""}"
-      id=${o.ids.trigger}
-      data-tooltip=${o.title || "Search"}
-      aria-label=${o.title || "Search"}
-      @click=${o.onToggle}
-    >
-      ${SEARCH_ICON}
-    </button>
-    ${
-      o.query
-        ? html`<button
-            type="button"
-            class="filter-chip"
-            aria-label=${`Clear search: ${o.query}`}
-            @click=${(e) => {
-              e.stopPropagation();
-              o.onClear();
-            }}
-          >
-            <span class="filter-chip-text">${o.query}</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>`
-        : nothing
-    }
-    <div
-      class="search-popover"
-      id=${o.ids.popover}
-    >
-      ${
-        o.onType
-          ? html`<div class="search-type-toggle">
-            ${(o.types || ["email", "id"]).map(typeBtn)}
-          </div>`
-          : nothing
-      }
-      <label for=${o.ids.input}>${labelText}</label>
-      <input
-        type="text"
-        id=${o.ids.input}
-        placeholder=${placeholder}
-        .value=${o.query || ""}
-        @keydown=${(e) => {
-          if (e.key === "Enter") o.onSearch();
-        }}
-      />
-      <div class="search-actions">
-        <button
-          class="btn btn-outline btn-sm"
-          @click=${o.onClear}
-        >
-          Clear
-        </button>
-        <button
-          class="btn btn-primary btn-sm"
-          @click=${o.onSearch}
-        >
-          ${o.actionLabel || "Search"}
-        </button>
-      </div>
-    </div>
-  </div>`;
+let tableSearchTimer;
+
+function debounceTableSearch(run) {
+  clearTimeout(tableSearchTimer);
+  tableSearchTimer = setTimeout(run, 300);
+}
+
+// Leaves the field alone while its text already equals the query: a rewrite moves the caret.
+function syncTableSearch(prefix, query, type) {
+  const input = document.getElementById(`${prefix}Search`);
+  if (input.value.trim() !== (query ?? "")) input.value = query ?? "";
+  if (type) document.getElementById(`${prefix}SearchType`).value = type;
 }
 
 function renderDetailSubscriptions() {
   const body = document.getElementById("subscriptionsBody");
-  paint(
+  paintHead(
     document.getElementById("subscriptionsTableHead"),
     html` ${sortHeader(
       "Bucket",
@@ -510,54 +425,18 @@ function toggleSubSort(column) {
   loadIdentities();
 }
 
-function toggleSubSearchPopover(event) {
-  event.stopPropagation();
-  const popover = document.getElementById("subSearchPopover");
-  const trigger = document.getElementById("subSearchTrigger");
-  popover.classList.toggle("open");
-  trigger.classList.toggle("active", popover.classList.contains("open"));
-  if (popover.classList.contains("open")) {
-    setTimeout(() => document.getElementById("subSearchInput")?.focus(), 50);
-  }
-}
-
 function searchIdentities() {
-  const input = document.getElementById("subSearchInput");
-  subSearchQuery = input ? input.value.trim() : "";
-  subCurrentPage = 1;
-  loadIdentities();
-  document.getElementById("subSearchPopover")?.classList.remove("open");
-  document.getElementById("subSearchTrigger")?.classList.remove("active");
-}
-
-function clearSubSearch() {
-  const input = document.getElementById("subSearchInput");
-  if (input) input.value = "";
-  subSearchQuery = "";
-  subCurrentPage = 1;
-  loadIdentities();
-  document.getElementById("subSearchPopover")?.classList.remove("open");
-  document.getElementById("subSearchTrigger")?.classList.remove("active");
-}
-
-function applySearchType(popoverId, type) {
-  const popover = document.getElementById(popoverId);
-  if (!popover) return null;
-  let active = null;
-  for (const btn of popover.querySelectorAll(".search-type-btn")) {
-    btn.classList.toggle("active", btn.dataset.type === type);
-    if (btn.dataset.type === type) active = btn;
-  }
-  popover.querySelector("label").textContent = active.dataset.label;
-  const input = popover.querySelector("input");
-  input.placeholder = active.dataset.placeholder;
-  input.focus();
-  return input;
+  debounceTableSearch(() => {
+    subSearchQuery = document.getElementById("subSearch").value.trim();
+    subCurrentPage = 1;
+    loadIdentities();
+  });
 }
 
 function setSubSearchType(type) {
   subSearchType = type;
-  applySearchType("subSearchPopover", type);
+  document.getElementById("subSearch").focus();
+  if (subSearchQuery) searchIdentities();
 }
 
 function updateSubBulkBar() {
@@ -815,6 +694,8 @@ async function loadIdentities(pushState = true) {
   document.getElementById("subIdentityActions").hidden = true;
   document.getElementById("subAddBtn").textContent = "Add subscriber";
   document.getElementById("subImportBtn").hidden = false;
+  document.getElementById("subToolbar").hidden = false;
+  syncTableSearch("sub", subSearchQuery, subSearchType);
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     false;
 
@@ -823,7 +704,7 @@ async function loadIdentities(pushState = true) {
   // Created has no column of its own: a saved or linked sort on it falls back to Updated
   if (subSortBy === "firstseen") subSortBy = "lastchanged";
 
-  paint(
+  paintHead(
     thead,
     html` <th class="col-select">
         <label class="row-check" data-tooltip="Select all"
@@ -834,27 +715,7 @@ async function loadIdentities(pushState = true) {
             @change=${(e) => toggleSubSelectAll(e.target.checked)}
         /></label>
       </th>
-      <th class="col-email">
-        ${searchColumn({
-          label: "Email",
-          sortActive: subSortBy === "email",
-          sortDir: subSortDir,
-          onSort: () => toggleSubSort("email"),
-          ids: {
-            trigger: "subSearchTrigger",
-            popover: "subSearchPopover",
-            input: "subSearchInput",
-          },
-          type: subSearchType,
-          types: ["email", "name", "id"],
-          query: subSearchQuery,
-          idLabel: "Enter ID from logs (partial hash)",
-          onToggle: toggleSubSearchPopover,
-          onType: setSubSearchType,
-          onSearch: searchIdentities,
-          onClear: clearSubSearch,
-        })}
-      </th>
+      ${sortHeader("Email", subSortBy === "email", subSortDir, () => toggleSubSort("email"), "col-email")}
       ${sortHeader("Name", subSortBy === "name", subSortDir, () => toggleSubSort("name"), "col-name")}
       ${sortHeader(
         "Buckets",
@@ -920,7 +781,7 @@ async function loadIdentities(pushState = true) {
           <td>
             ${
               id.email
-                ? html`<span class="email-text" data-tooltip=${id.email}>${id.email}</span>`
+                ? html`<button type="button" class="link-btn email-text" data-tooltip=${id.email}>${id.email}</button>`
                 : html`<span class="email-hash"
                     >${id.emailHash.substring(0, 16)}…</span
                   >`
@@ -936,14 +797,10 @@ async function loadIdentities(pushState = true) {
           <td>${id.bucketCount} bucket${id.bucketCount !== 1 ? "s" : ""}</td>
           <td
             class="col-link cell-date"
-            data-tooltip="View audit"
+            data-tooltip=${`Created ${formatDate(id.firstSeen)}. Click to view the audit.`}
             @click=${stop(() => showAuditForIdentity(id.emailHash))}
           >
-            ${formatDate(id.lastChanged)}${
-              formatDate(id.firstSeen) !== formatDate(id.lastChanged)
-                ? html`<span class="cell-sub">Created ${formatDate(id.firstSeen)}</span>`
-                : nothing
-            }
+            ${formatDate(id.lastChanged)}
           </td>
           <td class="col-actions">
             <div class="row-actions">
@@ -994,6 +851,7 @@ function openSubscriber(emailHash) {
 }
 
 async function showIdentityDetails(emailHash, pushState = true) {
+  clearTimeout(tableSearchTimer);
   const isCurrent = latestCall("subscriptions");
   // Update chrome synchronously before the fetch so there is no flash of stale content
   document.getElementById("subTitle").textContent = "Identity details";
@@ -1015,6 +873,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
   document.getElementById("subIdentityActions").hidden = false;
   document.getElementById("subAddBtn").textContent = "Add subscription";
   document.getElementById("subImportBtn").hidden = true;
+  document.getElementById("subToolbar").hidden = true;
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     true;
 

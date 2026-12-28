@@ -48,17 +48,15 @@ let _workflowPageSize = savedPageSize();
 let _workflowArchivedVisible = false;
 
 // Audit
-let auditFilterType = "id"; // 'id' | 'email'
+let auditFilterType = "email"; // 'id' | 'email'
 let auditFilterEmail = null; // used when auditFilterType === 'email'
 
-async function loadAudit() {
+async function loadAudit(replaceUrl = false) {
   const isCurrent = latestCall("audit");
   const params = new URLSearchParams();
   if (auditFilterBucket) params.set("bucket", auditFilterBucket);
-  if (auditFilterIdentity && auditFilterType === "id")
-    params.set("emailHash", auditFilterIdentity);
-  if (auditFilterEmail && auditFilterType === "email")
-    params.set("emailSearch", auditFilterEmail);
+  if (auditFilterIdentity) params.set("emailHash", auditFilterIdentity);
+  if (auditFilterEmail) params.set("emailSearch", auditFilterEmail);
   if (auditFilterActor) params.set("actor", auditFilterActor);
   if (auditFilterKind) params.set("type", auditFilterKind);
   params.set("page", auditCurrentPage);
@@ -70,24 +68,32 @@ async function loadAudit() {
   if (auditFilterActor) urlParams.actor = auditFilterActor;
   if (auditFilterKind) urlParams.type = auditFilterKind;
   if (auditCurrentPage > 1) urlParams.page = auditCurrentPage;
-  updateUrl(urlParams);
+  updateUrl(urlParams, replaceUrl);
 
-  renderAuditHeader();
+  if (auditFilterIdentity) auditFilterType = "id";
+  syncTableSearch(
+    "audit",
+    auditFilterIdentity ?? auditFilterEmail,
+    auditFilterType,
+  );
+  syncTableSearch("auditBucket", auditFilterBucket);
+  syncTableSearch("auditActor", auditFilterActor);
   const typeFilter = document.getElementById("auditTypeFilter");
   if (typeFilter) typeFilter.value = auditFilterKind ?? "";
 
   const tbody = document.getElementById("auditBody");
-  paint(
-    tbody,
-    html`<tr><td class="table-empty" colspan="9">Loading…</td></tr>`,
-  );
+  if (!tbody.rows.length)
+    paint(
+      tbody,
+      html`<tr><td class="table-empty" colspan="8">Loading…</td></tr>`,
+    );
 
   const res = await apiRequest(`/api/admin/audit?${params}`);
   if (!isCurrent()) return;
   if (!res.ok) {
     paint(
       tbody,
-      html`<tr><td class="table-empty" colspan="9">Failed to load audit log.</td></tr>`,
+      html`<tr><td class="table-empty" colspan="8">Failed to load audit log.</td></tr>`,
     );
     return;
   }
@@ -97,186 +103,45 @@ async function loadAudit() {
     auditFilterBucket ||
     auditFilterIdentity ||
     auditFilterEmail ||
+    auditFilterActor ||
     auditFilterKind
       ? "No audit entries match the filter."
       : "No audit entries.";
   paint(
     tbody,
     res.data.records.length === 0
-      ? html`<tr><td class="table-empty" colspan="9">${msg}</td></tr>`
+      ? html`<tr><td class="table-empty" colspan="8">${msg}</td></tr>`
       : html`${res.data.records.map(renderAuditRow)}`,
   );
   updateAuditPagination();
 }
 
-function renderAuditHeader() {
-  const thead = document.getElementById("auditTableHead");
-  if (!thead) return;
-  paint(
-    thead,
-    html`
-    <th class="col-date">Timestamp</th>
-    <th>Type</th>
-    <th class="col-email">${searchColumn({
-      label: "Email or ID",
-      title: "Filter by subscriber",
-      actionLabel: "Filter",
-      ids: {
-        trigger: "auditIdentitySearchTrigger",
-        popover: "auditIdentityPopover",
-        input: "auditIdentityInput",
-      },
-      type: auditFilterType,
-      query:
-        auditFilterType === "email" ? auditFilterEmail : auditFilterIdentity,
-      idLabel: "Filter by subscriber ID (partial)",
-      emailLabel: "Filter by email",
-      onToggle: toggleAuditIdentityPopover,
-      onType: setAuditFilterType,
-      onSearch: applyAuditIdentityFilter,
-      onClear: clearAuditIdentityFilter,
-    })}</th>
-    <th>${searchColumn({
-      label: "Bucket",
-      title: "Filter by bucket",
-      actionLabel: "Filter",
-      ids: {
-        trigger: "auditBucketSearchTrigger",
-        popover: "auditBucketPopover",
-        input: "auditBucketInput",
-      },
-      fixedLabel: "Filter by bucket name",
-      placeholder: "e.g., newsletter",
-      query: auditFilterBucket,
-      onToggle: toggleAuditBucketPopover,
-      onSearch: applyAuditBucketFilter,
-      onClear: clearAuditBucketFilter,
-    })}</th>
-    <th>Permission</th>
-    <th class="col-date">Change</th>
-    <th>Source</th>
-    <th>${searchColumn({
-      label: "Actor",
-      title: "Filter by actor",
-      actionLabel: "Filter",
-      ids: {
-        trigger: "auditActorSearchTrigger",
-        popover: "auditActorPopover",
-        input: "auditActorInput",
-      },
-      fixedLabel: "Filter by actor or workflow ID",
-      placeholder: "e.g., WF-1A2B3C4D",
-      query: auditFilterActor,
-      onToggle: (e) => toggleColumnSearch(e, "auditActor"),
-      onSearch: applyAuditActorFilter,
-      onClear: clearAuditActorFilter,
-    })}</th>
-    <th class="col-actions col-actions--wide"></th>`,
-  );
+function searchAudit() {
+  debounceTableSearch(() => {
+    const value = (id) => document.getElementById(id).value.trim() || null;
+    const subscriber = value("auditSearch");
+    auditFilterEmail = auditFilterType === "email" ? subscriber : null;
+    auditFilterIdentity = auditFilterType === "id" ? subscriber : null;
+    auditFilterBucket = value("auditBucketSearch");
+    auditFilterActor = value("auditActorSearch");
+    auditCurrentPage = 1;
+    loadAudit(true);
+  });
 }
 
-// Column search popovers: ids are <prefix>Popover, <prefix>SearchTrigger, <prefix>Input.
-function toggleColumnSearch(event, prefix) {
-  event.stopPropagation();
-  const popover = document.getElementById(`${prefix}Popover`);
-  const isOpen = popover?.classList.contains("open");
-  document
-    .querySelectorAll(".search-popover.open")
-    .forEach((p) => p.classList.remove("open"));
-  document
-    .querySelectorAll(".search-trigger.active")
-    .forEach((t) => t.classList.remove("active"));
-  if (isOpen) return;
-  popover?.classList.add("open");
-  document.getElementById(`${prefix}SearchTrigger`)?.classList.add("active");
-  setTimeout(() => document.getElementById(`${prefix}Input`)?.focus(), 50);
-}
-
-function closeColumnSearch(prefix) {
-  document.getElementById(`${prefix}Popover`)?.classList.remove("open");
-  document.getElementById(`${prefix}SearchTrigger`)?.classList.remove("active");
-}
-
-const toggleAuditIdentityPopover = (e) =>
-  toggleColumnSearch(e, "auditIdentity");
-const toggleAuditBucketPopover = (e) => toggleColumnSearch(e, "auditBucket");
-
-function applyAuditActorFilter() {
-  auditFilterActor =
-    document.getElementById("auditActorInput")?.value.trim() || null;
-  auditCurrentPage = 1;
-  closeColumnSearch("auditActor");
-  loadAudit();
-}
-
-function clearAuditActorFilter() {
-  auditFilterActor = null;
-  auditCurrentPage = 1;
-  closeColumnSearch("auditActor");
-  loadAudit();
+function setAuditFilterType(type) {
+  auditFilterType = type;
+  document.getElementById("auditSearch").focus();
+  if (auditFilterEmail || auditFilterIdentity) searchAudit();
 }
 
 function showAuditForActor(actor) {
   auditFilterBucket = null;
   auditFilterIdentity = null;
+  auditFilterEmail = null;
   auditFilterActor = actor;
   auditCurrentPage = 1;
   showView("audit");
-}
-
-function setAuditFilterType(type) {
-  auditFilterType = type;
-  const input = applySearchType("auditIdentityPopover", type);
-  if (input) input.value = "";
-}
-
-function applyAuditIdentityFilter() {
-  const val = document.getElementById("auditIdentityInput")?.value.trim();
-  if (auditFilterType === "email") {
-    auditFilterEmail = val || null;
-    auditFilterIdentity = null;
-  } else {
-    auditFilterIdentity = val || null;
-    auditFilterEmail = null;
-  }
-  auditCurrentPage = 1;
-  document.getElementById("auditIdentityPopover")?.classList.remove("open");
-  document
-    .getElementById("auditIdentitySearchTrigger")
-    ?.classList.remove("active");
-  loadAudit();
-}
-
-function applyAuditBucketFilter() {
-  const val = document.getElementById("auditBucketInput")?.value.trim();
-  auditFilterBucket = val || null;
-  auditCurrentPage = 1;
-  document.getElementById("auditBucketPopover")?.classList.remove("open");
-  document
-    .getElementById("auditBucketSearchTrigger")
-    ?.classList.remove("active");
-  loadAudit();
-}
-
-function clearAuditIdentityFilter() {
-  auditFilterIdentity = null;
-  auditFilterEmail = null;
-  auditCurrentPage = 1;
-  document.getElementById("auditIdentityPopover")?.classList.remove("open");
-  document
-    .getElementById("auditIdentitySearchTrigger")
-    ?.classList.remove("active");
-  loadAudit();
-}
-
-function clearAuditBucketFilter() {
-  auditFilterBucket = null;
-  auditCurrentPage = 1;
-  document.getElementById("auditBucketPopover")?.classList.remove("open");
-  document
-    .getElementById("auditBucketSearchTrigger")
-    ?.classList.remove("active");
-  loadAudit();
 }
 
 const AUDIT_STATUS = {
@@ -308,12 +173,12 @@ function auditChange(e) {
   if (e.kind === "Configuration")
     return html`<span class="status-chip">${AUDIT_ACTIONS[e.action] ?? e.action}</span>`;
   if (e.kind === "Feedback")
-    return html`<span class="audit-survey" data-tooltip=${`Answer to the survey after the ${e.permission} opt-out`}>Reason: ${e.survey?.reason ?? "—"}</span>`;
+    return html`<span class="audit-survey" data-tooltip=${`${e.survey?.reason ?? "No reason"}. Answer to the survey after the ${e.permission} opt-out.`}>Reason: ${e.survey?.reason ?? "—"}</span>`;
   if (e.source === "Erasure" && e.oldStatus === e.newStatus)
     return html`<span class="status-chip">Personal data removed</span>`;
   return html`${auditStatusChip(e.oldStatus)} <svg class="audit-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M5 12h14M12 5l7 7-7 7"/></svg> ${auditStatusChip(e.newStatus)}${
     e.survey && !e.survey.submittedAt
-      ? html`<span class="cell-sub" data-tooltip=${`Survey shown ${formatDate(e.survey.offeredAt)}`}>Survey not answered</span>`
+      ? html` <svg class="audit-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Survey not answered" data-tooltip=${`Survey shown ${formatDate(e.survey.offeredAt)}, not answered`}><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`
       : nothing
   }`;
 }
@@ -331,23 +196,22 @@ function renderAuditRow(e) {
   return html`
     <tr>
       <td class="cell-date">${formatDate(e.changedAt)}</td>
-      <td class="nowrap">${{ Feedback: "Feedback", Configuration: "Configuration" }[e.kind] ?? "Consent change"}</td>
       <td>${
         !e.emailHash
           ? html`<span class="muted">—</span>`
-          : html`<span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip="Click to filter · double-click to copy ID">
+          : html`<span @click=${() => auditIdentityClick(e.emailHash)} @dblclick=${() => auditIdentityDblClick(e.emailHash)} data-tooltip=${`${[e.email, e.name].filter(Boolean).join(", ") || e.displayId}. Click to filter, double-click to copy the ID.`}>
           ${
             e.email
               ? html`<span class="email-text cursor-pointer">${e.email}</span>`
               : html`<span class="email-hash cursor-pointer">${e.displayId}</span>`
-          }${e.name ? html`<span class="cell-sub">${e.name}</span>` : nothing}
+          }
         </span>`
       }</td>
       <td><span class="bucket-name cursor-pointer" @click=${() => showAuditForBucket(e.bucket)}>${e.bucket}</span></td>
       <td>${e.permission || html`<span class="muted">—</span>`}</td>
-      <td class="nowrap">${auditChange(e)}</td>
-      <td>${sourceLabel}${e.issuedBy && e.source !== "AdminLink" ? html`<span class="cell-sub">Link from ${e.issuedBy}</span>` : nothing}</td>
-      <td>${e.actorId ? html`<span class=${/^WF-[0-9A-F]{8}$/.test(e.actorId) ? "mono nowrap" : ""}>${e.actorId}</span>` : html`<span class="muted">—</span>`}</td>
+      <td>${auditChange(e)}</td>
+      <td data-tooltip=${e.issuedBy && e.source !== "AdminLink" ? `Link from ${e.issuedBy}` : ""}>${sourceLabel}</td>
+      <td data-tooltip=${e.actorId ?? ""}>${e.actorId ? html`<span class=${/^WF-[0-9A-F]{8}$/.test(e.actorId) ? "mono nowrap" : ""}>${e.actorId}</span>` : html`<span class="muted">—</span>`}</td>
       <td class="col-actions"><div class="row-actions">
         ${
           e.email
@@ -407,6 +271,7 @@ function showAuditForBucket(bucket) {
   auditFilterBucket = bucket;
   auditFilterActor = null;
   auditFilterKind = null;
+  auditFilterEmail = null;
   auditFilterIdentity = null;
   auditCurrentPage = 1;
   showView("audit");
@@ -416,6 +281,7 @@ function showAuditForIdentity(hash) {
   auditFilterBucket = null;
   auditFilterActor = null;
   auditFilterKind = null;
+  auditFilterEmail = null;
   auditFilterIdentity = hash;
   auditCurrentPage = 1;
   showView("audit");
@@ -425,6 +291,7 @@ function showAuditForBucketAndIdentity(bucket, hash) {
   auditFilterBucket = bucket;
   auditFilterActor = null;
   auditFilterKind = null;
+  auditFilterEmail = null;
   auditFilterIdentity = hash;
   auditCurrentPage = 1;
   showView("audit");
