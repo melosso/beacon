@@ -1,7 +1,7 @@
-using System.Text.Json;
 using Beacon.Api;
 using Beacon.Core.Models;
 using Beacon.Core.Security;
+using Beacon.Core.Services;
 using Beacon.Storage;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -40,11 +40,58 @@ public sealed class BucketSearchTests : IDisposable
         await repository.UpsertAsync(Record("hash-jane", "jane@example.com", "Jane Doe", DateTime.UtcNow));
         await repository.UpsertAsync(Record("hash-bob", "bob@example.com", "Bob Ray", DateTime.UtcNow.AddDays(-1)));
 
-        var result = JsonSerializer.SerializeToElement(await AdminEndpoints.GetBucketRecordsSortedByContactAsync(
-            "verify", 1, 1, "lastchanged", "desc", search, searchType, repository, _encryptor));
+        var result = await AdminEndpoints.ScanContactsAsync(
+            "user", "verify", 1, 1, "lastchanged", "desc", search, searchType, repository, _encryptor, TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, result.GetProperty("total").GetInt32());
-        Assert.Equal(expectedName, result.GetProperty("records")[0].GetProperty("Name").GetString());
+        Assert.Equal(1, result!.Total);
+        Assert.Equal(expectedName, Assert.Single(result.Records).Name);
+    }
+
+    [Theory]
+    [InlineData("lastchanged", "desc", "c,b,a")]
+    [InlineData("lastchanged", "asc", "a,b,c")]
+    [InlineData("email", "asc", "a,b,c")]
+    [InlineData("email", "desc", "c,b,a")]
+    [InlineData("name", "asc", "c,a,b")]
+    public async Task Scan_PagesInSortOrderWithTheFullTotal(string sortBy, string sortDir, string expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var repository = new ConsentRepository(_db);
+        await repository.UpsertAsync(Record("1", "a@example.com", "Mia", DateTime.UtcNow.AddDays(-3)));
+        await repository.UpsertAsync(Record("2", "b@example.com", "", DateTime.UtcNow.AddDays(-2)));
+        await repository.UpsertAsync(Record("3", "c@example.com", "Ada", DateTime.UtcNow.AddDays(-1)));
+
+        var order = new List<string>();
+        for (var page = 1; page <= 3; page++)
+        {
+            var result = await AdminEndpoints.ScanContactsAsync("user", null, page, 1, sortBy, sortDir, "example", "email", repository, _encryptor, ct);
+            Assert.Equal(3, result!.Total);
+            order.Add(Assert.Single(result.Records).Email![..1]);
+        }
+
+        Assert.Equal(expected, string.Join(',', order));
+        Assert.Empty((await AdminEndpoints.ScanContactsAsync("user", null, int.MaxValue, 100, sortBy, sortDir, "example", "email", repository, _encryptor, ct))!.Records);
+    }
+
+    [Fact]
+    public async Task Scan_RunsOneAtATimePerUser()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var repository = new ConsentRepository(_db);
+        Task<PagedResult<IdentityInfo>?> Scan(string user, CancellationToken token) =>
+            AdminEndpoints.ScanContactsAsync(user, null, 1, 1, null, null, "a", "any", repository, _encryptor, token);
+
+        using (await AdminEndpoints.ContactScans.AcquireAsync("busy", 1, ct))
+        {
+            await Scan("other", ct);
+            using var aborted = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var waiting = Scan("busy", aborted.Token);
+            Assert.False(waiting.IsCompleted);
+            await aborted.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        }
+
+        await Scan("busy", ct);
     }
 
     [Theory]

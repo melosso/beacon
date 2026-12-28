@@ -81,8 +81,12 @@ async function loadAudit(replaceUrl = false) {
       html`<tr><td class="table-empty" colspan="8">Loading…</td></tr>`,
     );
 
-  const res = await apiRequest(`/api/admin/audit?${params}`);
+  setBusy(true);
+  const res = await apiRequest(`/api/admin/audit?${params}`, {
+    signal: isCurrent.signal,
+  });
   if (!isCurrent()) return;
+  setBusy(false);
   if (!res.ok) {
     paint(
       tbody,

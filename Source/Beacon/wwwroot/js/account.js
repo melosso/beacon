@@ -20,6 +20,7 @@ async function loadAccount() {
 }
 
 const SSO_LINK_RESULTS = {
+  __proto__: null,
   linked: [
     "success",
     "Provider linked",

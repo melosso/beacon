@@ -61,9 +61,20 @@ public sealed class OidcTests : IDisposable
     public void Callback_RequiresStateCookieFromStartingBrowser(string? cookie, string? state, bool expected)
     {
         var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        if (cookie is not null) context.Request.Headers.Cookie = $"{OidcEndpoints.StateCookie}={cookie}";
+        if (cookie is not null) context.Request.Headers.Cookie = $"{OidcEndpoints.StateCookie(cookie)}={cookie}";
 
         Assert.Equal(expected, OidcEndpoints.StateMatches(context.Request, state));
+    }
+
+    [Fact]
+    public void Callback_AcceptsEveryFlowStartedInTheSameBrowser()
+    {
+        var states = Enumerable.Range(0, 2).Select(_ => OidcFlow.Begin(Document, _provider, Redirect, DateTime.UtcNow).Start.State).ToArray();
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Headers.Cookie = string.Join("; ", states.Select(s => $"{OidcEndpoints.StateCookie(s)}={s}"));
+
+        Assert.All(states, s => Assert.True(OidcEndpoints.StateMatches(context.Request, s)));
+        Assert.False(OidcEndpoints.StateMatches(context.Request, states[0][..8] + states[1][8..]));
     }
 
     [Theory]

@@ -1463,6 +1463,10 @@ tr:last-child td {
 tbody tr:hover td {
   background: hsl(var(--muted) / 0.4);
 }
+main[aria-busy="true"] tbody {
+  opacity: 0.5;
+  transition: opacity var(--duration-fast, 150ms) 300ms;
+}
 td.table-empty,
 tbody tr:hover td.table-empty {
   height: auto;

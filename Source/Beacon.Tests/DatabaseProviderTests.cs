@@ -43,7 +43,7 @@ public abstract class DatabaseProviderTests
     }
 
     [Fact]
-    public async Task ContactScan_SupportsTheMaximumOnEveryProvider()
+    public async Task ContactSearch_SupportsEveryListSizeOnEveryProvider()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var db = CreateDbContext();
@@ -53,12 +53,24 @@ public abstract class DatabaseProviderTests
         string[] stored = [.. Enumerable.Range(0, 3).Select(_ => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)))];
         foreach (var hash in stored)
             await repo.UpsertAsync(MakeRecord(bucket, hash, "newsletter", ConsentStatus.OptedIn, "email", "name"));
-        string[] hashes = [.. stored, .. Enumerable.Range(0, Beacon.Api.AdminEndpoints.MaxContactScan - stored.Length).Select(i => i.ToString("x64"))];
+        await repo.AddConfigurationAuditAsync(bucket, "updated", null, "Anna", ct);
 
-        Assert.Equal(2, (await repo.GetEmailHashMappingsAsync(2, ct)).Count);
-        Assert.Equal(3, (await repo.GetIdentitiesByHashesAsync(hashes, 1, 10, ct: ct)).Total);
-        Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes)).Total);
-        Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes, actorSearch: "none")).Total);
+        var streamed = await repo.StreamIdentitiesAsync(bucket, "id", "asc", ct).ToListAsync(ct);
+        Assert.Equal(stored.Order(StringComparer.Ordinal), streamed.Select(i => i.EmailHash));
+        Assert.All(streamed, i => Assert.Equal(("email", "name", 1), (i.EncryptedEmail, i.EncryptedName, i.BucketCount)));
+        Assert.Equal(3, (await repo.GetIdentitiesAsync(1, 10, search: stored[0], ct: ct)).Records.Count(i => i.EmailHash == stored[0]) + 2);
+        Assert.Equal(stored, (await repo.GetBucketRecordsByHashesAsync(bucket, stored, ct)).Select(r => r.EmailHash));
+
+        foreach (var size in new[] { ConsentRepository.MaxHashesPerQuery, ConsentRepository.MaxHashesPerQuery + 1 })
+        {
+            string[] hashes = [.. stored, .. Enumerable.Range(0, size - stored.Length).Select(i => i.ToString("x64"))];
+            Assert.Equal(3, (await repo.GetIdentitiesByHashesAsync(hashes, 1, 10, ct: ct)).Total);
+            Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes)).Total);
+            Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes, actorSearch: "none")).Total);
+            var withActor = await repo.GetAuditAsync(bucket, null, 1, 2, ct, hashes, actorSearch: "ann");
+            Assert.Equal((4, 2), (withActor.Total, withActor.Records.Count));
+            Assert.Equal("updated", withActor.Records[0].Action);
+        }
     }
 
     [Fact]

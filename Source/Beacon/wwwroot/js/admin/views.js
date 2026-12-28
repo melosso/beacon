@@ -88,6 +88,8 @@ function showView(view, pushState = true, skipLoad = false) {
   if (guardLeave(viewId, pushState, () => showView(view, pushState, skipLoad)))
     return;
   clearTimeout(tableSearchTimer);
+  _latestCalls.forEach((call) => call.abort());
+  setBusy(false);
   currentView = view;
   document
     .querySelectorAll(".view")
@@ -221,6 +223,7 @@ function toggleDetailSort(column) {
 const SORT_ICON = html`<svg class="sort-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`;
 
 function sortHeader(label, active, dir, onClick, col = "") {
+  if (!onClick) return html`<th class=${col}>${label}</th>`;
   const sort = !active ? "none" : dir === "asc" ? "ascending" : "descending";
   return html`<th class=${col} aria-sort=${sort}
     ><button type="button" class="th-sort" @click=${onClick}
@@ -662,7 +665,6 @@ async function confirmSubExport() {
 
 async function loadIdentities(pushState = true) {
   const isCurrent = latestCall("subscriptions");
-  const thead = document.getElementById("subscriptionsTableHead");
   const body = document.getElementById("subscriptionsBody");
 
   document.getElementById("subTitle").textContent = "Subscribers";
@@ -691,8 +693,23 @@ async function loadIdentities(pushState = true) {
   // Created has no column of its own: a saved or linked sort on it falls back to Updated
   if (subSortBy === "firstseen") subSortBy = "lastchanged";
 
+  paintIdentityHead();
+  let url = `/api/admin/identities?page=${subCurrentPage}&pageSize=${subPageSize}&sortBy=${subSortBy}&sortDir=${subSortDir}`;
+  if (subSearchQuery)
+    url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=any`;
+
+  if (leavingDetails && !pageCache.has(url)) paint(body, nothing);
+  await loadPage(
+    [url],
+    isCurrent,
+    (data) => renderIdentities(body, data),
+    isContactSort(subSortBy) && (() => toggleSubSort("lastchanged")),
+  );
+}
+
+function paintIdentityHead() {
   paintHead(
-    thead,
+    document.getElementById("subscriptionsTableHead"),
     html` <th class="col-select">
         <label class="row-check" data-tooltip="Select all"
           ><input
@@ -702,8 +719,8 @@ async function loadIdentities(pushState = true) {
             @change=${(e) => toggleSubSelectAll(e.target.checked)}
         /></label>
       </th>
-      ${sortHeader("Email", subSortBy === "email", subSortDir, () => toggleSubSort("email"), "col-email")}
-      ${sortHeader("Name", subSortBy === "name", subSortDir, () => toggleSubSort("name"), "col-name")}
+      ${sortHeader("Email", subSortBy === "email", subSortDir, subTotalRecords <= CONTACT_SORT_MAX && (() => toggleSubSort("email")), "col-email")}
+      ${sortHeader("Name", subSortBy === "name", subSortDir, subTotalRecords <= CONTACT_SORT_MAX && (() => toggleSubSort("name")), "col-name")}
       ${sortHeader(
         "Buckets",
         subSortBy === "buckets",
@@ -720,21 +737,11 @@ async function loadIdentities(pushState = true) {
       )}
       <th class="col-actions"></th>`,
   );
-  let url = `/api/admin/identities?page=${subCurrentPage}&pageSize=${subPageSize}&sortBy=${subSortBy}&sortDir=${subSortDir}`;
-  if (subSearchQuery)
-    url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=any`;
-
-  if (leavingDetails && !pageCache.has(url)) paint(body, nothing);
-  await loadPage(
-    [url],
-    isCurrent,
-    (data) => renderIdentities(body, data),
-    isContactSort(subSortBy) && (() => toggleSubSort("lastchanged")),
-  );
 }
 
 function renderIdentities(body, data) {
   subTotalRecords = data.total;
+  paintIdentityHead();
 
   if (data.records.length === 0) {
     const msg = subSearchQuery

@@ -496,8 +496,8 @@ function renderBucket(details, data) {
             @change=${(e) => toggleBucketSelectAll(e.target.checked)}
         /></label>
       </th>
-      ${sortHeader("Email", sortBy === "email", sortDir, () => toggleSort("email"), "col-email")}
-      ${sortHeader("Name", sortBy === "name", sortDir, () => toggleSort("name"), "col-name")}
+      ${sortHeader("Email", sortBy === "email", sortDir, data.total <= CONTACT_SORT_MAX && (() => toggleSort("email")), "col-email")}
+      ${sortHeader("Name", sortBy === "name", sortDir, data.total <= CONTACT_SORT_MAX && (() => toggleSort("name")), "col-name")}
       ${
         permissionGrid()
           ? currentBucketPermissions.map(

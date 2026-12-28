@@ -81,7 +81,7 @@
   await wait(900);
   check(
     subSortBy === "lastchanged" && list().includes(email),
-    "a refused subscriber sort returns to Updated",
+    "If the server refuses to sort subscribers by email, the list returns to the Updated sort.",
   );
   showBucket("newsletter");
   await wait(450);
@@ -89,9 +89,39 @@
   await wait(900);
   check(
     sortBy === "lastchanged" && $("bucketBody").textContent.includes(email),
-    "a refused bucket sort returns to Updated",
+    "If the server refuses to sort a bucket by email, the list returns to the date sort.",
   );
   refused = "none";
+
+  check(
+    document.querySelector("main").getAttribute("aria-busy") === "false",
+    "When the results arrive, the page no longer shows that it is loading.",
+  );
+  latestCall("bucket");
+  const first = loadBucket();
+  check(
+    document.querySelector("main").getAttribute("aria-busy") === "true",
+    "While a list is loading, the page shows that it is busy.",
+  );
+  const signal = latestCall("bucket").signal;
+  latestCall("bucket");
+  check(signal.aborted, "If a newer request arrives, the previous request is cancelled.");
+  await first;
+  const left = loadBucket();
+  showView("settings", false, true);
+  await left;
+  check(
+    document.querySelector("main").getAttribute("aria-busy") === "false",
+    "If the user opens another page, the running search is cancelled and the new page is not dimmed.",
+  );
+  await loadBucket();
+
+  renderIdentities($("subscriptionsBody"), { records: [], total: 50001 });
+  const sortable = () =>
+    $("subscriptionsTableHead").querySelectorAll(".th-sort").length;
+  check(sortable() === 2, "A list above 50,000 subscribers can be sorted by buckets and date only.");
+  renderIdentities($("subscriptionsBody"), { records: [], total: 50000 });
+  check(sortable() === 4, "A list of up to 50,000 subscribers can also be sorted by email and name.");
 
   status = 404;
   showIdentityDetails(hash);

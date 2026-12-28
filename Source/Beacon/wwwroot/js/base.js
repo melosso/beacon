@@ -88,9 +88,10 @@ function renderPager(el, o) {
 // Stale-response guard: a call returns a check that is false once a newer call with the same key starts. Live refreshes and user paging overlap.
 const _latestCalls = new Map();
 function latestCall(key) {
-  const id = (_latestCalls.get(key) ?? 0) + 1;
-  _latestCalls.set(key, id);
-  return () => _latestCalls.get(key) === id;
+  _latestCalls.get(key)?.abort();
+  const call = new AbortController();
+  _latestCalls.set(key, call);
+  return Object.assign(() => !call.signal.aborted, { signal: call.signal });
 }
 
 const ACTION_EVENTS = {
@@ -514,6 +515,7 @@ async function logout() {
 }
 
 const SSO_ERRORS = {
+  __proto__: null,
   failed:
     "Sign-in failed. Retry, or ask an admin to check the provider settings.",
   denied: "Sign-in was cancelled at the provider.",

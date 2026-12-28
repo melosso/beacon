@@ -55,21 +55,29 @@ let _redirectingToLogout = false;
 const pageCache = new Map();
 const PAGE_CACHE_SIZE = 30;
 
+const CONTACT_SORT_MAX = 50000;
 const isContactSort = (column) => column === "email" || column === "name";
+
+function setBusy(busy) {
+  document.querySelector("main").setAttribute("aria-busy", busy);
+}
 
 // Renders the last known answers at once, then again if the server returns different data.
 async function loadPage(urls, isCurrent, render, resetSort) {
   const key = urls.join("\n");
   const cached = pageCache.get(key);
   if (cached) render(...JSON.parse(cached));
-  const results = await Promise.all(urls.map((url) => apiRequest(url)));
+  setBusy(true);
+  const results = await Promise.all(
+    urls.map((url) => apiRequest(url, { signal: isCurrent.signal })),
+  );
+  if (!isCurrent()) return false;
+  setBusy(false);
   if (results.some((r) => !r.ok)) {
     pageCache.delete(key);
-    if (resetSort && isCurrent() && results.some((r) => r.status === 422))
-      resetSort();
+    if (resetSort && results.some((r) => r.status === 422)) resetSort();
     return false;
   }
-  if (!isCurrent()) return false;
   const data = results.map((r) => r.data);
   const text = JSON.stringify(data);
   if (text !== cached) render(...data);
@@ -135,6 +143,7 @@ async function apiRequest(endpoint, options = {}) {
 
     return { ok: true, status: res.status, data };
   } catch (e) {
+    if (e.name === "AbortError") return { ok: false, status: 0, data: null };
     if (e instanceof TypeError && !(await checkConnection()))
       return { ok: false, status: 0, data: null };
     const msg =

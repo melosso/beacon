@@ -211,8 +211,16 @@ public static class AuthEndpoints
         return OkWithCookie(httpContext, env, signingKey, sub, expiresAt, role, adminKey, authTime, keyLogin, remember);
     }
 
-    private static async Task<IResult> Logout(HttpContext httpContext, IOptionsMonitor<JwtAuthOptions> jwtOptions, TokenUsageRepository tokenUsage)
+    private static async Task<IResult> Logout(HttpContext httpContext)
     {
+        await EndSessionAsync(httpContext);
+        return Results.NoContent();
+    }
+
+    internal static async Task EndSessionAsync(HttpContext httpContext)
+    {
+        var tokenUsage = httpContext.RequestServices.GetRequiredService<TokenUsageRepository>();
+        var jwtOptions = httpContext.RequestServices.GetRequiredService<IOptionsMonitor<JwtAuthOptions>>();
         await JwtAuthHandler.RevokeAsync(tokenUsage, jwtOptions.Get(JwtAuthExtensions.SchemeName).SigningKey, JwtAuthHandler.ReadToken(httpContext.Request));
 
         // Expire the auth cookie
@@ -224,7 +232,6 @@ public static class AuthEndpoints
             Path = "/",
             Expires = DateTimeOffset.UnixEpoch
         });
-        return Results.NoContent();
     }
 
     private static IResult Me(HttpContext httpContext, IOptionsMonitor<JwtAuthOptions> jwtOptions)

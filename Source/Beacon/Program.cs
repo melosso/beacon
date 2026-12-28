@@ -707,7 +707,11 @@ try
         await ServeLoginPage(context, configService);
     }).ExcludeFromDescription();
 
-    app.MapGet("/admin/logout", ServeLoginPage).ExcludeFromDescription();
+    app.MapGet("/admin/logout", async (HttpContext context, ISystemConfigurationService configService) =>
+    {
+        await AuthEndpoints.EndSessionAsync(context);
+        await ServeLoginPage(context, configService);
+    }).ExcludeFromDescription();
 
     app.MapGet("/admin/config.js", (HttpContext context) =>
     {
