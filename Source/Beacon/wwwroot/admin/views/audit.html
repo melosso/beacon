@@ -8,17 +8,14 @@
   <div class="table-toolbar">
     <label class="search-field">
       <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      <input type="search" id="auditSearch" placeholder="Search subscribers" aria-label="Search by subscriber" autocomplete="off" spellcheck="false" data-input="searchAudit">
+      <input type="search" id="auditSearch" placeholder="Search subscriber or actor" aria-label="Search by subscriber, actor or workflow ID" autocomplete="off" spellcheck="false" data-input="searchAudit">
     </label>
-    <button type="button" class="btn btn-ghost" id="auditFilterBtn" data-click="toggleAuditFilters" aria-expanded="false" aria-controls="auditFilters">Filters</button>
-  </div>
-  <div class="table-toolbar" id="auditFilters" hidden>
-    <label class="search-field">
-      <input type="search" id="auditBucketSearch" placeholder="Bucket" aria-label="Filter by bucket" autocomplete="off" spellcheck="false" data-input="searchAudit">
-    </label>
-    <label class="search-field">
-      <input type="search" id="auditActorSearch" placeholder="Actor or workflow ID" aria-label="Filter by actor or workflow ID" autocomplete="off" spellcheck="false" data-input="searchAudit">
-    </label>
+    <select
+      id="auditBucketFilter"
+      class="appearance-select"
+      aria-label="Bucket"
+      data-change="setAuditBucketFilter $value"
+    ></select>
     <select
       id="auditTypeFilter"
       class="appearance-select"
@@ -30,7 +27,7 @@
       <option value="Feedback">Feedback</option>
       <option value="Configuration">Configuration changes</option>
     </select>
-    <button type="button" class="btn btn-ghost" data-click="clearAuditFilters">Clear</button>
+    <button type="button" class="btn btn-ghost" id="auditClearBtn" data-click="clearAuditFilters" hidden>Clear filters</button>
   </div>
 
   <div class="table-wrapper">

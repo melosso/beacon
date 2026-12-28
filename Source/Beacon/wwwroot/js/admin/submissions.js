@@ -115,15 +115,33 @@ function toggleNlMenu(event, idx) {
   toggleMenu(`nlMenu-${idx}`, event.currentTarget);
 }
 
+let submissionForms = [];
+let formQuery = "";
+
 async function loadSubmissionForms() {
   const result = await apiRequest("/api/admin/submissions");
   if (!result.ok) return;
-  const forms = result.data || [];
+  submissionForms = result.data || [];
+  renderSubmissionForms();
+}
+
+function searchForms(text) {
+  formQuery = text;
+  renderSubmissionForms();
+}
+
+function renderSubmissionForms() {
+  const forms = submissionForms.filter((f) =>
+    matchesSearch(
+      [f.name, f.bucket, formatPermission(f.bucket), f.permission || ""],
+      formQuery,
+    ),
+  );
   const body = document.getElementById("submissionBody");
   paint(
     body,
     forms.length === 0
-      ? html`<tr><td class="table-empty" colspan="7">No forms. Create a form to embed on a website.</td></tr>`
+      ? html`<tr><td class="table-empty" colspan="7">${submissionForms.length ? `No forms match "${formQuery.trim()}".` : "No forms. Create a form to embed on a website."}</td></tr>`
       : html`${forms.map(
           (f, idx) => html`
         <tr>

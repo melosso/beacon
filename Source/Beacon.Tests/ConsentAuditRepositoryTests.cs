@@ -53,6 +53,13 @@ public class ConsentAuditRepositoryTests : IDisposable
 
         var byIssuer = await _repository.GetAuditAsync(null, null, 1, 10, TestContext.Current.CancellationToken, actorId: "anna");
         Assert.Equal(user.Id, Assert.Single(byIssuer.Records).Id);
+
+        async Task<IEnumerable<Guid>> SearchAsync(string text, params string[] hashes) =>
+            (await _repository.GetAuditAsync(null, null, 1, 10, TestContext.Current.CancellationToken, hashes, actorSearch: text)).Records.Select(e => e.Id);
+        Assert.Equal([user.Id], await SearchAsync("ANN"));
+        Assert.Equal([admin.Id], await SearchAsync("admin*"));
+        Assert.Empty(await SearchAsync("dmin*"));
+        Assert.Equal(new[] { admin.Id, user.Id }.Order(), (await SearchAsync("anna", admin.EmailHash)).Order());
     }
 
     [Fact]

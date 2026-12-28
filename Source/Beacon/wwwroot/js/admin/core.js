@@ -26,7 +26,6 @@ let auditCurrentPage = 1,
   auditTotalRecords = 0;
 let auditFilterBucket = null,
   auditFilterIdentity = null,
-  auditFilterActor = null,
   auditFilterKind = null;
 let _auditClickTimer = null;
 let currentBucketArchived = false;
@@ -323,9 +322,8 @@ function restoreViewFromUrl() {
   } else if (view === "audit") {
     auditFilterBucket = params.get("bucket") || null;
     auditFilterIdentity = params.get("identity") || null;
-    auditFilterActor = params.get("actor") || null;
     auditFilterKind = params.get("type") || null;
-    auditFilterText = params.get("q") || null;
+    auditFilterText = params.get("q") || params.get("actor") || null;
     auditCurrentPage = parseInt(params.get("page") || "1");
     showView("audit", false);
   } else {

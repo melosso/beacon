@@ -1313,6 +1313,9 @@ td .link-btn:hover {
 }
 .table-toolbar .appearance-select {
   min-width: 0;
+  max-width: 16rem;
+  field-sizing: content;
+  text-overflow: ellipsis;
 }
 .table-toolbar .search-field {
   flex: 0 1 18rem;
@@ -4328,9 +4331,8 @@ input.appearance-select {
     bottom: 0;
     z-index: 2;
   }
-  .table-toolbar .search-field,
-  .table-toolbar .search-field ~ .search-field {
-    flex: 1 1 9rem;
+  .table-toolbar .search-field {
+    flex: 1 1 100%;
   }
   .table-toolbar .appearance-select {
     width: auto;

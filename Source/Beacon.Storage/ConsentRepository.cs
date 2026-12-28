@@ -141,7 +141,7 @@ public sealed class ConsentRepository : IConsentRepository
 
     public async Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(
         string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default,
-        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null)
+        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null, string? actorSearch = null)
     {
         var query = _context.ConsentAuditEntries.AsNoTracking().AsQueryable();
         if (kind is { } type)
@@ -150,7 +150,16 @@ public sealed class ConsentRepository : IConsentRepository
             query = query.Where(e => e.Bucket == bucket);
         if (!string.IsNullOrWhiteSpace(actorId))
             query = query.Where(e => e.ActorId == actorId || e.IssuedBy == actorId);
-        if (emailHashes is { Count: > 0 })
+        if (!string.IsNullOrWhiteSpace(actorSearch))
+        {
+            var text = actorSearch.Trim().ToLowerInvariant();
+            var likePat = text.Contains('*') ? text.Replace('*', '%') : $"%{text}%";
+            var hashes = emailHashes ?? [];
+            query = query.Where(e => hashes.Contains(e.EmailHash)
+                || EF.Functions.Like(e.ActorId!.ToLower(), likePat)
+                || EF.Functions.Like(e.IssuedBy!.ToLower(), likePat));
+        }
+        else if (emailHashes is { Count: > 0 })
         {
             query = query.Where(e => emailHashes.Contains(e.EmailHash));
         }

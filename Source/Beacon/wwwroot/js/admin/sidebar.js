@@ -62,23 +62,25 @@ function openAccountMenuView(view) {
   showView(view);
 }
 
+function bucketOptions() {
+  return buckets
+    .toSorted(
+      (a, b) =>
+        Number(!!a.isArchived) - Number(!!b.isArchived) ||
+        a.name.localeCompare(b.name),
+    )
+    .map(
+      (b) =>
+        new Option(
+          formatPermission(b.name) + (b.isArchived ? " (archived)" : ""),
+          b.name,
+        ),
+    );
+}
+
 function renderBucketSwitch() {
   const select = document.getElementById("bucketSwitch");
-  select.replaceChildren(
-    ...buckets
-      .toSorted(
-        (a, b) =>
-          Number(!!a.isArchived) - Number(!!b.isArchived) ||
-          a.name.localeCompare(b.name),
-      )
-      .map(
-        (b) =>
-          new Option(
-            formatPermission(b.name) + (b.isArchived ? " (archived)" : ""),
-            b.name,
-          ),
-      ),
-  );
+  select.replaceChildren(...bucketOptions());
   select.value = currentBucket;
 }
 

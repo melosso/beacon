@@ -80,20 +80,25 @@
 
   calls.length = 0;
   type("auditSearch", "anna");
-  type("auditBucketSearch", "newsletter");
+  await wait(500);
+  const choose = (id, value) => {
+    $(id).value = value;
+    $(id).dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  check($("auditClearBtn").hidden, "Clear is hidden without a filter");
+  choose("auditBucketFilter", "bucket_7");
   await wait(500);
   check(
-    /bucket=newsletter&search=anna/.test(last("/api/admin/audit?")) &&
-      $("auditFilterBtn").textContent === "Filters (1)" &&
-      !$("auditFilters").hidden,
-    "audit combines search and bucket filter, and counts the filter",
+    /bucket=bucket_7&search=anna/.test(last("/api/admin/audit?")) &&
+      !$("auditClearBtn").hidden,
+    "audit combines search and bucket filter, and offers Clear",
   );
   clearAuditFilters();
   await wait(200);
   check(
     !last("/api/admin/audit?").includes("bucket=") &&
       last("/api/admin/audit?").includes("search=anna") &&
-      $("auditFilters").hidden,
+      $("auditClearBtn").hidden,
     "clearing the filters keeps the search",
   );
   showAuditForIdentity("c".repeat(64));
@@ -102,15 +107,31 @@
     last("/api/admin/audit?").includes(`emailHash=${"c".repeat(64)}`) &&
       !last("/api/admin/audit?").includes("search=") &&
       $("auditSearch").value !== "" &&
-      $("auditBucketSearch").value === "",
+      $("auditBucketFilter").value === "",
     "opening the audit of one subscriber replaces and shows the filters",
   );
-  type("auditActorSearch", "admin");
-  await wait(500);
+  choose("auditTypeFilter", "ConsentChange");
+  await wait(200);
   check(
     last("/api/admin/audit?").includes(`emailHash=${"c".repeat(64)}`) &&
-      last("/api/admin/audit?").includes("actor=admin"),
+      last("/api/admin/audit?").includes("type=ConsentChange"),
     "adding a filter keeps the selected subscriber",
+  );
+  showAuditForBucket("deleted_bucket");
+  await wait(200);
+  check(
+    $("auditBucketFilter").value === "deleted_bucket",
+    "the bucket filter shows a deleted bucket",
+  );
+
+  showView("submissions");
+  await wait(300);
+  type("formSearch", "zzz");
+  const none = $("submissionBody").textContent.includes('No forms match "zzz"');
+  type("formSearch", "newsl");
+  check(
+    none && $("submissionBody").textContent.includes("Main"),
+    "forms search matches the bucket",
   );
 
   showView("overview");

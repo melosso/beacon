@@ -7,13 +7,6 @@
     <div class="bucket-actions">
       <button
         class="btn btn-outline"
-        id="workflowArchiveToggle"
-        data-click="toggleWorkflowArchived"
-      >
-        Show archived
-      </button>
-      <button
-        class="btn btn-outline"
         id="workflowRunBtn"
         data-click="triggerDataPoliciesRun"
       >
@@ -29,6 +22,17 @@
     >
       Enable policies
     </button>
+  </div>
+  <div class="table-toolbar" id="workflowToolbar">
+    <select
+      id="workflowStatusFilter"
+      class="appearance-select"
+      aria-label="Status"
+      data-change="setWorkflowFilter $value"
+    >
+      <option value="">Awaiting approval</option>
+      <option value="all">All runs</option>
+    </select>
   </div>
   <div class="table-wrapper" id="workflowTable">
     <div class="scroll-area">

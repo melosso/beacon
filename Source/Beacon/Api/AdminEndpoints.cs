@@ -3074,7 +3074,7 @@ public static class AdminEndpoints
                 if (MatchesContact(contactType, TryDecrypt(encryptor, m.EncryptedEmail), name, m.EmailHash, searchLower))
                     found.Add(m.EmailHash);
             }
-            if (found.Count == 0)
+            if (found.Count == 0 && contactType == "email")
                 return Results.Ok(new { records = Array.Empty<object>(), total = 0, page, pageSize = size });
             matchedHashes = found;
         }
@@ -3083,7 +3083,7 @@ public static class AdminEndpoints
             normalizedHash = string.IsNullOrWhiteSpace(emailHash) ? null : emailHash.Trim().ToLowerInvariant();
         }
 
-        var result = await repository.GetAuditAsync(normalizedBucket, normalizedHash, page, size, ct, matchedHashes, string.IsNullOrWhiteSpace(actor) ? null : actor.Trim(), kind);
+        var result = await repository.GetAuditAsync(normalizedBucket, normalizedHash, page, size, ct, matchedHashes, string.IsNullOrWhiteSpace(actor) ? null : actor.Trim(), kind, search);
         var auditIds = result.Records.Select(e => e.ParentId ?? e.Id).Distinct().ToList();
         var surveys = await surveyRepository.GetForAuditAsync(auditIds, ct);
 

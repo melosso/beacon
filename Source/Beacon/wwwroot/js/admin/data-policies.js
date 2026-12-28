@@ -48,11 +48,10 @@ const _locallyActionedIds = new Set();
 let _workflowAllTasks = [];
 let _workflowPage = 1;
 let _workflowPageSize = savedPageSize();
-let _workflowArchivedVisible = false;
+let _workflowAllVisible = false;
 
 // Audit
 let auditFilterText = null;
-let auditShownText = "";
 
 async function loadAudit(replaceUrl = false) {
   const isCurrent = latestCall("audit");
@@ -60,7 +59,6 @@ async function loadAudit(replaceUrl = false) {
   if (auditFilterBucket) params.set("bucket", auditFilterBucket);
   if (auditFilterIdentity) params.set("emailHash", auditFilterIdentity);
   if (auditFilterText) params.set("search", auditFilterText);
-  if (auditFilterActor) params.set("actor", auditFilterActor);
   if (auditFilterKind) params.set("type", auditFilterKind);
   params.set("page", auditCurrentPage);
   params.set("size", auditPageSize);
@@ -69,23 +67,12 @@ async function loadAudit(replaceUrl = false) {
   if (auditFilterBucket) urlParams.bucket = auditFilterBucket;
   if (auditFilterIdentity) urlParams.identity = auditFilterIdentity;
   if (auditFilterText) urlParams.q = auditFilterText;
-  if (auditFilterActor) urlParams.actor = auditFilterActor;
   if (auditFilterKind) urlParams.type = auditFilterKind;
   if (auditCurrentPage > 1) urlParams.page = auditCurrentPage;
   updateUrl(urlParams, replaceUrl);
 
-  showAuditSearchText(auditFilterIdentity ?? auditFilterText);
-  syncTableSearch("auditBucket", auditFilterBucket);
-  syncTableSearch("auditActor", auditFilterActor);
-  const typeFilter = document.getElementById("auditTypeFilter");
-  if (typeFilter) typeFilter.value = auditFilterKind ?? "";
-  const extra = [auditFilterBucket, auditFilterActor, auditFilterKind].filter(
-    Boolean,
-  ).length;
-  document.getElementById("auditFilterBtn").textContent = extra
-    ? `Filters (${extra})`
-    : "Filters";
-  if (extra) toggleAuditFilters(true);
+  syncTableSearch("audit", auditFilterIdentity ?? auditFilterText);
+  syncAuditFilters();
 
   const tbody = document.getElementById("auditBody");
   if (!tbody.rows.length)
@@ -106,12 +93,11 @@ async function loadAudit(replaceUrl = false) {
 
   auditTotalRecords = res.data.total;
   const identityEmail = auditFilterIdentity && res.data.records[0]?.email;
-  if (identityEmail) showAuditSearchText(identityEmail);
+  if (identityEmail) syncTableSearch("audit", identityEmail);
   const msg =
     auditFilterBucket ||
     auditFilterIdentity ||
     auditFilterText ||
-    auditFilterActor ||
     auditFilterKind
       ? "No audit entries match the filter."
       : "No audit entries.";
@@ -124,49 +110,56 @@ async function loadAudit(replaceUrl = false) {
   updateAuditPagination();
 }
 
-function showAuditSearchText(text) {
-  auditShownText = text ?? "";
-  syncTableSearch("audit", text);
-}
-
 function searchAudit() {
   debounceTableSearch(() => {
-    const value = (id) => document.getElementById(id).value.trim() || null;
-    const text = value("auditSearch");
-    if ((text ?? "") !== auditShownText) {
-      auditFilterText = text;
-      auditFilterIdentity = null;
-    }
-    auditFilterBucket = value("auditBucketSearch");
-    auditFilterActor = value("auditActorSearch");
+    auditFilterText = document.getElementById("auditSearch").value.trim() || null;
+    auditFilterIdentity = null;
     auditCurrentPage = 1;
     loadAudit(true);
   });
 }
 
-function toggleAuditFilters(open) {
-  const panel = document.getElementById("auditFilters");
-  panel.hidden = open === undefined ? !panel.hidden : !open;
-  document
-    .getElementById("auditFilterBtn")
-    .setAttribute("aria-expanded", String(!panel.hidden));
+function syncAuditFilters() {
+  const options = bucketOptions();
+  // The log also contains deleted buckets.
+  if (auditFilterBucket && !options.some((o) => o.value === auditFilterBucket))
+    options.push(
+      new Option(formatPermission(auditFilterBucket), auditFilterBucket),
+    );
+  const bucket = document.getElementById("auditBucketFilter");
+  bucket.replaceChildren(new Option("All buckets", ""), ...options);
+  bucket.value = auditFilterBucket ?? "";
+  document.getElementById("auditTypeFilter").value = auditFilterKind ?? "";
+  document.getElementById("auditClearBtn").hidden =
+    !auditFilterBucket && !auditFilterKind;
 }
 
-function clearAuditFilters() {
-  auditFilterBucket = auditFilterActor = auditFilterKind = null;
+function setAuditBucketFilter(bucket) {
+  auditFilterBucket = bucket || null;
   auditCurrentPage = 1;
-  toggleAuditFilters(false);
   loadAudit(true);
 }
 
-function showAuditForActor(actor) {
-  auditFilterBucket = null;
-  auditFilterIdentity = null;
-  auditFilterText = null;
-  auditFilterActor = actor;
+function clearAuditFilters() {
+  auditFilterKind = null;
+  setAuditBucketFilter(null);
+  document.getElementById("auditBucketFilter").focus();
+}
+
+function showAuditFor({ bucket = null, identity = null, text = null }) {
+  auditFilterBucket = bucket;
+  auditFilterIdentity = identity;
+  auditFilterText = text;
+  auditFilterKind = null;
   auditCurrentPage = 1;
   showView("audit");
 }
+
+const showAuditForActor = (text) => showAuditFor({ text });
+const showAuditForBucket = (bucket) => showAuditFor({ bucket });
+const showAuditForIdentity = (identity) => showAuditFor({ identity });
+const showAuditForBucketAndIdentity = (bucket, identity) =>
+  showAuditFor({ bucket, identity });
 
 const AUDIT_STATUS = {
   OptedIn: ["opted-in", "Opted in"],
@@ -181,7 +174,7 @@ function auditStatusChip(status) {
 function setAuditTypeFilter(kind) {
   auditFilterKind = kind || null;
   auditCurrentPage = 1;
-  loadAudit();
+  loadAudit(true);
 }
 
 const AUDIT_ACTIONS = {
@@ -291,36 +284,6 @@ function auditIdentityDblClick(hash) {
   copyTextNow(hash);
 }
 
-function showAuditForBucket(bucket) {
-  auditFilterBucket = bucket;
-  auditFilterActor = null;
-  auditFilterKind = null;
-  auditFilterText = null;
-  auditFilterIdentity = null;
-  auditCurrentPage = 1;
-  showView("audit");
-}
-
-function showAuditForIdentity(hash) {
-  auditFilterBucket = null;
-  auditFilterActor = null;
-  auditFilterKind = null;
-  auditFilterText = null;
-  auditFilterIdentity = hash;
-  auditCurrentPage = 1;
-  showView("audit");
-}
-
-function showAuditForBucketAndIdentity(bucket, hash) {
-  auditFilterBucket = bucket;
-  auditFilterActor = null;
-  auditFilterKind = null;
-  auditFilterText = null;
-  auditFilterIdentity = hash;
-  auditCurrentPage = 1;
-  showView("audit");
-}
-
 function updateAuditPagination() {
   renderPager(document.getElementById("auditPager"), {
     page: auditCurrentPage,
@@ -367,10 +330,9 @@ async function loadWorkflowPage() {
   if (notice) notice.hidden = !noWorkflowPolicies();
   syncWorkflowRunButton();
   _locallyActionedIds.clear();
-  _workflowArchivedVisible = false;
+  _workflowAllVisible = false;
   _workflowPage = 1;
-  const btn = document.getElementById("workflowArchiveToggle");
-  if (btn) btn.textContent = "Show archived";
+  document.getElementById("workflowStatusFilter").value = "";
   await loadWorkflowTasks();
 }
 
@@ -398,6 +360,7 @@ async function loadWorkflowTasks() {
 }
 
 const WORKFLOW_BADGES = {
+  Running: html`<span class="status-chip pending">Running</span>`,
   PendingApproval: html`<span class="status-chip pending">Pending approval</span>`,
   Completed: html`<span class="status-chip opted-in">Completed</span>`,
   Failed: html`<span class="status-chip opted-out">Failed</span>`,
@@ -419,8 +382,8 @@ function workflowStatus(t) {
 }
 
 function visibleWorkflowTasks() {
-  return _workflowArchivedVisible
-    ? _workflowAllTasks.filter((t) => t.status !== "Running")
+  return _workflowAllVisible
+    ? [..._workflowAllTasks]
     : _workflowAllTasks.filter(
         (t) => t.status === "PendingApproval" || _locallyActionedIds.has(t.id),
       );
@@ -443,8 +406,9 @@ function renderWorkflowTable() {
   const table = document.getElementById("workflowTable");
   if (table)
     table.hidden = noWorkflowPolicies() && _workflowAllTasks.length === 0;
+  document.getElementById("workflowToolbar").hidden = !!table?.hidden;
 
-  const msg = _workflowArchivedVisible
+  const msg = _workflowAllVisible
     ? "No runs."
     : "No items awaiting approval.";
   paint(
@@ -496,14 +460,9 @@ function renderWorkflowTable() {
   });
 }
 
-function toggleWorkflowArchived() {
-  _workflowArchivedVisible = !_workflowArchivedVisible;
+function setWorkflowFilter(value) {
+  _workflowAllVisible = value === "all";
   _workflowPage = 1;
-  const btn = document.getElementById("workflowArchiveToggle");
-  if (btn)
-    btn.textContent = _workflowArchivedVisible
-      ? "Hide archived"
-      : "Show archived";
   renderWorkflowTable();
 }
 
