@@ -1064,6 +1064,7 @@ async function openOptOutPage(record) {
 
 // SSE WEBHOOK ERROR NOTIFICATIONS
 let eventSource = null;
+let streamOpened = false;
 
 // EventSource reconnects on network errors by itself; an HTTP error (expired session) closes it.
 function connectSSE() {
@@ -1073,7 +1074,10 @@ function connectSSE() {
     eventSource.addEventListener(type, (e) => handleSSEEvent(type, e.data));
   }
   // Reload workflow tasks on reconnect: the stream does not replay missed events.
-  eventSource.addEventListener("open", refreshWorkflow);
+  eventSource.addEventListener("open", () => {
+    if (streamOpened) refreshWorkflow();
+    streamOpened = true;
+  });
   eventSource.addEventListener("workflow-update", refreshWorkflow);
 }
 

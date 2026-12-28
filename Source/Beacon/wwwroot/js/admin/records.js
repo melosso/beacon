@@ -263,8 +263,9 @@ async function loadOverview(refresh = false) {
   }
 
   // Fetch which buckets have webhooks configured; also refresh brand identities if needed
-  const [whResult, biResult] = await Promise.all([
+  const [whResult, errorResult, biResult] = await Promise.all([
     apiRequest("/api/admin/webhooks/buckets"),
+    apiRequest("/api/admin/webhooks/errors"),
     _brandIdentities.length === 0 && currentUserRole === "admin"
       ? apiRequest("/api/admin/brand-identities")
       : Promise.resolve({ ok: true, data: _brandIdentities }),
@@ -272,28 +273,8 @@ async function loadOverview(refresh = false) {
   if (whResult.ok) webhookBuckets = new Set(whResult.data || []);
   if (biResult.ok && biResult.data) _brandIdentities = biResult.data;
 
-  // Fetch errors for webhook-enabled buckets
-  overviewErrorBuckets = new Set();
-  overviewErrorsCache = [];
-  if (webhookBuckets.size > 0) {
-    const errorChecks = await Promise.all(
-      [...webhookBuckets].map(async (name) => {
-        const r = await apiRequest(
-          `/api/admin/buckets/${encodeURIComponent(name)}/webhook/errors`,
-        );
-        const errors = r.ok && r.data ? r.data : [];
-        return { name, errors };
-      }),
-    );
-    errorChecks.forEach((c) => {
-      if (c.errors.length > 0) {
-        overviewErrorBuckets.add(c.name);
-        c.errors.forEach((e) =>
-          overviewErrorsCache.push({ bucket: c.name, ...e }),
-        );
-      }
-    });
-  }
+  overviewErrorsCache = (errorResult.ok && errorResult.data) || [];
+  overviewErrorBuckets = new Set(overviewErrorsCache.map((e) => e.bucket));
   const overviewTrigger = document.getElementById(
     "overviewWebhookErrorsTrigger",
   );

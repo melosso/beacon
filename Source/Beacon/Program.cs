@@ -728,8 +728,8 @@ try
             $"const API_BASE = {JsonSerializer.Serialize(apiBase)};",
             $"const PUBLIC_URL = {JsonSerializer.Serialize(publicUrl)};",
             $"const DEFAULT_EXPIRY_DAYS = {tokenExpiryDays};",
-            $"const DISABLE_EMAIL_NOTIFICATIONS = {(disableEmailNotifications ? "true" : "false")};",
             $"const DEFAULT_LANGUAGE = {JsonSerializer.Serialize(config.DefaultLanguage)};",
+            $"const DISABLE_EMAIL_NOTIFICATIONS = {(disableEmailNotifications ? "true" : "false")};",
             $"const USER_AUTH_METHOD = {JsonSerializer.Serialize(config.RequireUserSignIn && userAuthentication == "both" ? "user" : userAuthentication)};"
         ]);
 

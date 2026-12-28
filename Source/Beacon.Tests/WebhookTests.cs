@@ -896,6 +896,9 @@ public class WebhookTests
                     .ToList());
         }
 
+        public async Task<List<WebhookDeliveryError>> GetRecentErrorsAsync(IReadOnlyList<string> buckets, int countPerBucket = 5) =>
+            [.. (await Task.WhenAll(buckets.Select(b => GetRecentErrorsAsync(b, countPerBucket)))).SelectMany(e => e)];
+
         public Task DeleteErrorAsync(Guid id)
         {
             _errors.RemoveAll(e => e.Id == id);

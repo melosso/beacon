@@ -205,6 +205,10 @@ public static class AdminEndpoints
             .RequireAuthorization("WebhooksRead")
             .ExcludeFromDescription();
 
+        routes.MapGet("/api/admin/webhooks/errors", GetAllWebhookErrors)
+            .RequireAuthorization("WebhooksRead")
+            .ExcludeFromDescription();
+
         routes.MapGet("/api/admin/buckets/{bucket}/webhook", GetWebhookConfig)
             .RequireAuthorization("WebhooksRead")
             .ExcludeFromDescription();
@@ -1666,6 +1670,20 @@ public static class AdminEndpoints
         }
 
         var errors = await webhookRepository.GetRecentErrorsAsync(bucket.Trim().ToLowerInvariant());
+        return WebhookErrors(errors, context);
+    }
+
+    private static async Task<IResult> GetAllWebhookErrors(
+        HttpContext context,
+        [FromServices] IWebhookService webhookService,
+        [FromServices] IWebhookRepository webhookRepository)
+    {
+        var errors = await webhookRepository.GetRecentErrorsAsync(await webhookService.GetWebhookBucketsAsync());
+        return WebhookErrors(errors.OrderByDescending(e => e.OccurredAt), context);
+    }
+
+    private static IResult WebhookErrors(IEnumerable<WebhookDeliveryError> errors, HttpContext context)
+    {
         var reveal = context.User.IsInRole("admin");
         return Results.Ok(errors.Select(e => new
         {

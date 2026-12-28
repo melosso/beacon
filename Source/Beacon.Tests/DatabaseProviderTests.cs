@@ -173,6 +173,27 @@ public abstract class DatabaseProviderTests
     }
 
     [Fact]
+    public async Task GetRecentErrorsAsync_LimitsEachBucketToItsNewestErrors()
+    {
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        var repository = new WebhookRepository(db);
+        string[] buckets = [$"a{Guid.NewGuid():N}"[..20], $"b{Guid.NewGuid():N}"[..20]];
+        foreach (var bucket in buckets)
+        {
+            await repository.UpsertAsync(new WebhookConfig { Id = Guid.NewGuid(), Bucket = bucket, EncryptedUrl = "", EncryptedMethod = "" });
+            for (var i = 0; i < 4; i++)
+                await repository.AddErrorAsync(new WebhookDeliveryError { Id = Guid.NewGuid(), Bucket = bucket, ErrorMessage = $"error {i}", OccurredAt = DateTime.UtcNow.AddMinutes(-i) });
+        }
+
+        var errors = await repository.GetRecentErrorsAsync(buckets, countPerBucket: 2);
+
+        var byBucket = errors.ToLookup(e => e.Bucket, e => e.ErrorMessage);
+        Assert.All(buckets, b => Assert.Equal(["error 0", "error 1"], byBucket[b].Order()));
+        Assert.Empty(await repository.GetRecentErrorsAsync([]));
+    }
+
+    [Fact]
     public async Task GetBucketDetailsAsync_ReturnsCorrectOptInOutCounts()
     {
         var id = Guid.NewGuid().ToString("N")[..8];

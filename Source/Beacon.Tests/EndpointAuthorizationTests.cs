@@ -55,6 +55,7 @@ public class EndpointAuthorizationTests
         ["GET /api/admin/users/me"] = "authenticated",
         ["GET /api/admin/webhooks"] = "WebhooksRead",
         ["GET /api/admin/webhooks/buckets"] = "WebhooksRead",
+        ["GET /api/admin/webhooks/errors"] = "WebhooksRead",
         ["GET /api/bucket/{bucket}/records"] = "ConsentExport",
         ["GET /api/buckets"] = "BucketsRead",
         ["GET /api/submission/{id:guid}/embed.js"] = "anonymous",
