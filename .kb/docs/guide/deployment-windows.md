@@ -13,12 +13,12 @@ Use the release archive to run Beacon as a Windows service.
 
 Download `Beacon-<tag>-win-x64.zip` from [Releases](https://github.com/melosso/beacon/releases) and extract it to the folder Beacon runs from.
 
-### 2. Install the .NET 11 runtime
+### 2. Install the ASP.NET Core 11 runtime
 
-Beacon needs the .NET 11 runtime:
+Beacon needs the ASP.NET Core 11 runtime:
 
 ```powershell
-winget install --id Microsoft.DotNet.RunTime.11 -e
+winget install --id Microsoft.DotNet.AspNetCore.11 -e
 ```
 
 ### 3. Generate the keys
