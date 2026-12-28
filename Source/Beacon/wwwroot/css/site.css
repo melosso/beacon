@@ -2787,6 +2787,12 @@ details.advanced > summary:hover {
     21rem + var(--email-w) + var(--name-w) + var(--perm-cols, 0) * 9rem
   );
 }
+.table-records tbody tr:not(:has(.table-empty)) {
+  height: 2.75rem;
+}
+.table-records td {
+  padding-block: var(--space-1);
+}
 .table-records .col-email {
   width: var(--email-w);
 }
