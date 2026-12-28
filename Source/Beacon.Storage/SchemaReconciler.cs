@@ -79,7 +79,7 @@ public static class SchemaReconciler
         return add;
     }
 
-    private static Dictionary<string, HashSet<string>> ReadColumns(BeaconDbContext db)
+    internal static Dictionary<string, HashSet<string>> ReadColumns(BeaconDbContext db)
     {
         var provider = db.Database.ProviderName ?? "";
         var schema = provider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase) ? "SCHEMA_NAME()"
