@@ -60,7 +60,7 @@ public sealed class EmailPauseTests : IDisposable
         return await action(scope.ServiceProvider.GetRequiredService<EmailQueueRepository>());
     }
 
-    private async Task EnqueueAsync(int count)
+    private async Task EnqueueAsync(int count, string? email = null)
     {
         var encryptor = _services.GetRequiredService<Encryptor>();
         for (var i = 0; i < count; i++)
@@ -70,7 +70,7 @@ public sealed class EmailPauseTests : IDisposable
             {
                 await q.EnqueueAsync(new EmailQueueEntry
                 {
-                    Bucket = "news", EncryptedEmail = encryptor.Encrypt($"user{token}@example.com"), EmailHash = token, Permission = "weekly",
+                    Bucket = "news", EncryptedEmail = encryptor.Encrypt(email ?? $"user{token}@example.com"), EmailHash = token, Permission = "weekly",
                     ConfirmationToken = token, ConfirmationUrl = $"https://example.com/confirm/{token}", ExpiresAt = DateTime.UtcNow.AddDays(7)
                 });
                 return true;
@@ -192,6 +192,20 @@ public sealed class EmailPauseTests : IDisposable
         await using var smtp = new FakeSmtpServer(command, reply);
         _config.EmailSmtpPort = smtp.Port;
         await EnqueueAsync(4);
+
+        await RunBatchAsync();
+
+        Assert.Equal(0, (await StateAsync()).ConsecutiveErrors);
+        Assert.All(await EntriesAsync(), e => Assert.Equal((EmailQueueStatus.Pending, 1), e));
+    }
+
+    // SmtpClient refuses this address before it contacts the server.
+    [Fact]
+    public async Task AddressTheClientCannotSend_UsesAnAttempt_AndDoesNotCount()
+    {
+        await using var smtp = new FakeSmtpServer();
+        _config.EmailSmtpPort = smtp.Port;
+        await EnqueueAsync(4, "ü@example.com");
 
         await RunBatchAsync();
 
