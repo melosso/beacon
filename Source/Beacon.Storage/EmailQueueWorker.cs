@@ -37,11 +37,8 @@ public sealed class EmailQueueWorker : BackgroundService
             while (!stoppingToken.IsCancellationRequested)
             {
                 // Re-read each tick so toggling the queue in settings takes effect without a restart.
-                if (IsQueueEnabled())
-                {
-                    try { await ProcessBatchAsync(stoppingToken); }
-                    catch (Exception ex) { _logger.LogError(ex, "Email queue worker encountered an unhandled error"); }
-                }
+                try { while (IsQueueEnabled() && await ProcessBatchAsync(stoppingToken)) { } }
+                catch (Exception ex) { _logger.LogError(ex, "Email queue worker encountered an unhandled error"); }
 
                 var cron = ReadCurrentCron();
                 var next = cron.GetNextOccurrence(DateTimeOffset.UtcNow, TimeZoneInfo.Utc);
@@ -110,12 +107,15 @@ public sealed class EmailQueueWorker : BackgroundService
         }
     }
 
-    internal async Task ProcessBatchAsync(CancellationToken stoppingToken)
+    private const int BatchSize = 50;
+
+    /// <summary>Sends one batch. Returns true if more emails can be waiting and the server accepts mail.</summary>
+    internal async Task<bool> ProcessBatchAsync(CancellationToken stoppingToken)
     {
         if (_disabled)
         {
             _logger.LogDebug("Email queue worker: skipping batch, email notifications disabled at instance level");
-            return;
+            return false;
         }
 
         using var scope = _scopeFactory.CreateScope();
@@ -126,8 +126,8 @@ public sealed class EmailQueueWorker : BackgroundService
         var now     = DateTime.UtcNow;
 
         // Purge runs on every cron tick, independent of email-sending configuration.
-        await queue.PruneExpiredAsync();
         var retentionDays = config.EmailQueueRetentionDays > 0 ? config.EmailQueueRetentionDays : 90;
+        await queue.PruneExpiredAsync(retentionDays);
         var deleted = await queue.DeleteOldAsync(now.AddDays(-retentionDays));
         if (deleted > 0)
             _logger.LogInformation(
@@ -140,7 +140,7 @@ public sealed class EmailQueueWorker : BackgroundService
             _logger.LogDebug(
                 "Email queue worker: skipping send, email not configured (enabled={EmailNotifications}, provider={EmailProvider})",
                 config.EmailNotifications, config.EmailProvider);
-            return;
+            return false;
         }
 
         var sender    = sp.GetRequiredService<EmailSenderService>();
@@ -149,22 +149,23 @@ public sealed class EmailQueueWorker : BackgroundService
         var errorLimit = config.EmailErrorLimit;
         if (errorLimit <= 0) await queue.ResumeAsync(stoppingToken);
 
-        var entries = await queue.GetPendingBatchAsync(50);
+        var entries = await queue.GetPendingBatchAsync(BatchSize);
         if (entries.Count == 0)
         {
             _logger.LogDebug("Email queue worker: no pending entries");
-            return;
+            return false;
         }
 
         _logger.LogInformation("Email queue worker: processing batch of {Count} pending entries", entries.Count);
 
+        var serverFailed = false;
         foreach (var entry in entries)
         {
-            if (stoppingToken.IsCancellationRequested) break;
+            if (stoppingToken.IsCancellationRequested) return false;
             if (errorLimit > 0 && (await queue.GetStateAsync(stoppingToken)).PausedAt is not null)
             {
                 _logger.LogDebug("Email queue worker: sending is paused");
-                break;
+                return false;
             }
 
             try
@@ -193,12 +194,13 @@ public sealed class EmailQueueWorker : BackgroundService
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                break;
+                return false;
             }
             // The entry keeps its attempts: the recipient is not the cause.
             catch (EmailServerException ex) when (errorLimit > 0)
             {
-                if (await queue.RecordServerErrorAsync(ex.Code, errorLimit))
+                serverFailed = true;
+                if (await queue.RecordServerErrorAsync(entry.Id, ex.Code, errorLimit))
                     _logger.LogError("Email queue: sending paused after {Limit} consecutive server errors, last error {Code}", errorLimit, ex.Code);
             }
             catch (Exception ex)
@@ -209,6 +211,7 @@ public sealed class EmailQueueWorker : BackgroundService
         }
 
         _logger.LogDebug("Email queue worker: batch complete");
+        return entries.Count == BatchSize && !serverFailed;
     }
 
     private static DateTime? NextRetry(int attempts) =>

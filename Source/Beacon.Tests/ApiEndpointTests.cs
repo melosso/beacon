@@ -686,7 +686,12 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     public async Task EmailQueue_StatusShowsThePause_AndResumeEndsIt()
     {
         using (var scope = app.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<Beacon.Storage.EmailQueueRepository>().RecordServerErrorAsync("HTTP 401", 1);
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<Beacon.Storage.EmailQueueRepository>();
+            var entry = new Beacon.Core.Models.EmailQueueEntry { Bucket = "b", EncryptedEmail = "x", EmailHash = "h", Permission = "p", Language = "en", ConfirmationToken = Guid.NewGuid().ToString("N"), ConfirmationUrl = "https://example.com", ExpiresAt = DateTime.UtcNow.AddDays(1) };
+            await queue.EnqueueAsync(entry);
+            await queue.RecordServerErrorAsync(entry.Id, "HTTP 401", 1);
+        }
 
         using var paused = JsonDocument.Parse(await _client.GetStringAsync("/api/admin/email-queue/status", Ct));
         Assert.True(paused.RootElement.GetProperty("paused").GetBoolean());

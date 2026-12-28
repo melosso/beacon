@@ -479,11 +479,7 @@ async function resumeEmailSending(event) {
   });
   btn.disabled = false;
   if (!res.ok) return;
-  notify(
-    "success",
-    "Sending resumed",
-    "Waiting emails go out in batches of 50.",
-  );
+  notify("success", "Sending resumed", "Waiting emails go out now.");
   await loadEmailPause();
 }
 

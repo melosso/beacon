@@ -419,7 +419,7 @@
               <div class="settings-item-block items-center">
                 <div class="settings-item-info">
                   <label class="settings-item-title select-none" for="setting-emailErrorLimit">Error limit</label>
-                  <p class="settings-item-desc">Pauses sending after this many server errors in a row, so waiting emails are kept. Enter 0 to never pause.</p>
+                  <p class="settings-item-desc">Pauses sending when the mail server fails for this many emails in a row, so no email is lost. Enter 0 to never pause.</p>
                 </div>
                 <input type="number" id="setting-emailErrorLimit" class="input input--number" min="0" max="1000" value="10" data-change="saveEmailErrorLimit $el">
               </div>

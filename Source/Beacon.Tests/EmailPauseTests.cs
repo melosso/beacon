@@ -50,7 +50,7 @@ public sealed class EmailPauseTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // Each batch uses a new worker: state that survives is state that survives a restart.
-    private Task RunBatchAsync(CancellationToken? ct = null) =>
+    private Task<bool> RunBatchAsync(CancellationToken? ct = null) =>
         new EmailQueueWorker(_services.GetRequiredService<IServiceScopeFactory>(), NullLogger<EmailQueueWorker>.Instance, new EmailDispatchTrigger(), new InstanceOptions())
             .ProcessBatchAsync(ct ?? Ct);
 
@@ -95,6 +95,86 @@ public sealed class EmailPauseTests : IDisposable
         listener.Stop();
     }
 
+    private async Task PauseAsync(int emails)
+    {
+        UseUnreachableServer();
+        await EnqueueAsync(emails);
+        await RunBatchAsync();
+        Assert.NotNull((await StateAsync()).PausedAt);
+    }
+
+    private async Task AgeEntriesAsync(int days)
+    {
+        using var scope = _services.CreateScope();
+        var created = DateTime.UtcNow.AddDays(-days);
+        await scope.ServiceProvider.GetRequiredService<BeaconDbContext>().EmailQueueEntries.ExecuteUpdateAsync(s => s
+            .SetProperty(e => e.CreatedAt, created).SetProperty(e => e.ExpiresAt, created.AddDays(7)), Ct);
+    }
+
+    [Fact]
+    public async Task Resume_AfterTheLinksExpired_SendsEveryEmailWithAFullLinkLifetime()
+    {
+        await PauseAsync(5);
+        await AgeEntriesAsync(20);
+        await RunBatchAsync();
+        await using var smtp = new FakeSmtpServer();
+        _config.EmailSmtpPort = smtp.Port;
+
+        Assert.True(await QueueAsync(q => q.ResumeAsync(Ct)));
+        Assert.False(await QueueAsync(q => q.ResumeAsync(Ct)));
+        await RunBatchAsync();
+
+        Assert.Equal(5, smtp.Accepted);
+        using var scope = _services.CreateScope();
+        var entries = await scope.ServiceProvider.GetRequiredService<BeaconDbContext>().EmailQueueEntries.AsNoTracking().ToListAsync(Ct);
+        Assert.All(entries, e => Assert.Equal(e.SentAt!.Value.AddDays(7), e.ExpiresAt));
+    }
+
+    [Fact]
+    public async Task Resume_WhileTheServerIsStillDown_PausesAgain()
+    {
+        await PauseAsync(5);
+        await QueueAsync(q => q.ResumeAsync(Ct));
+
+        await RunBatchAsync();
+
+        Assert.NotNull((await StateAsync()).PausedAt);
+    }
+
+    [Fact]
+    public async Task Pause_KeepsUnsentEmailsUntilTheRetentionPeriodEnds()
+    {
+        await PauseAsync(3);
+        await AgeEntriesAsync(91);
+
+        await RunBatchAsync();
+
+        Assert.Empty(await EntriesAsync());
+    }
+
+    [Fact]
+    public async Task FullBatch_ReportsMoreWork_UntilTheQueueIsEmpty()
+    {
+        await using var smtp = new FakeSmtpServer();
+        _config.EmailSmtpPort = smtp.Port;
+        await EnqueueAsync(60);
+
+        Assert.True(await RunBatchAsync());
+        Assert.False(await RunBatchAsync());
+
+        Assert.Equal(60, smtp.Accepted);
+    }
+
+    [Fact]
+    public async Task FullBatch_WithAServerError_WaitsForTheSchedule()
+    {
+        _config.EmailErrorLimit = 100;
+        UseUnreachableServer();
+        await EnqueueAsync(50);
+
+        Assert.False(await RunBatchAsync());
+    }
+
     [Fact]
     public async Task ServerErrors_PauseAtTheLimit_AndKeepEveryAttempt()
     {
@@ -109,19 +189,15 @@ public sealed class EmailPauseTests : IDisposable
     }
 
     [Fact]
-    public async Task OneWaitingEmail_SurvivesAnOutage_AndIsSentAfterResume()
+    public async Task OneWaitingEmail_CountsOnce_AndIsSentAfterTheOutage()
     {
         UseUnreachableServer();
         await EnqueueAsync(1);
         for (var i = 0; i < 6; i++) await RunBatchAsync();
+        Assert.Equal((1, null), ((await StateAsync()).ConsecutiveErrors, (await StateAsync()).PausedAt));
         await using var smtp = new FakeSmtpServer();
         _config.EmailSmtpPort = smtp.Port;
 
-        await RunBatchAsync();
-        Assert.Equal([(EmailQueueStatus.Pending, 0)], await EntriesAsync());
-
-        Assert.True(await QueueAsync(q => q.ResumeAsync(Ct)));
-        Assert.False(await QueueAsync(q => q.ResumeAsync(Ct)));
         await RunBatchAsync();
 
         Assert.Equal([(EmailQueueStatus.Sent, 1)], await EntriesAsync());
@@ -131,11 +207,12 @@ public sealed class EmailPauseTests : IDisposable
     [Fact]
     public async Task SuccessfulSend_ResetsTheCount()
     {
-        await QueueAsync(q => q.RecordServerErrorAsync("Timeout", 3));
-        await QueueAsync(q => q.RecordServerErrorAsync("Timeout", 3));
+        UseUnreachableServer();
+        await EnqueueAsync(2);
+        await RunBatchAsync();
+        Assert.Equal(2, (await StateAsync()).ConsecutiveErrors);
         await using var smtp = new FakeSmtpServer();
         _config.EmailSmtpPort = smtp.Port;
-        await EnqueueAsync(1);
 
         await RunBatchAsync();
 
@@ -159,7 +236,7 @@ public sealed class EmailPauseTests : IDisposable
     [Fact]
     public async Task LimitZero_EndsAnEarlierPause()
     {
-        await QueueAsync(q => q.RecordServerErrorAsync("Timeout", 1));
+        await PauseAsync(3);
         _config.EmailErrorLimit = 0;
 
         await RunBatchAsync();

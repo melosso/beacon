@@ -67,7 +67,7 @@ internal static class DoubleOptIn
                 Language = language,
                 ConfirmationToken = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(plain))).ToLowerInvariant(),
                 ConfirmationUrl = $"{baseUrl}/confirm/{plain}",
-                ExpiresAt = DateTime.UtcNow.AddDays(7)
+                ExpiresAt = DateTime.UtcNow + EmailQueueEntry.LinkLifetime
             };
         }
     }

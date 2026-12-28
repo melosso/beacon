@@ -179,14 +179,27 @@ public abstract class DatabaseProviderTests
         DatabaseMigrator.Initialize(db);
         var queue = new EmailQueueRepository(db);
 
-        Assert.False(await queue.RecordServerErrorAsync("Timeout", 2));
-        Assert.True(await queue.RecordServerErrorAsync("HTTP 503", 2));
-        Assert.False(await queue.RecordServerErrorAsync("Timeout", 2));
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var entry = new EmailQueueEntry { Bucket = "b", EncryptedEmail = "x", EmailHash = "h", Permission = "p", Language = "en", ConfirmationToken = Guid.NewGuid().ToString("N"), ConfirmationUrl = "https://example.com", ExpiresAt = DateTime.UtcNow.AddDays(-1) };
+            await queue.EnqueueAsync(entry);
+            ids.Add(entry.Id);
+        }
+
+        Assert.False(await queue.RecordServerErrorAsync(ids[0], "Timeout", 2));
+        Assert.False(await queue.RecordServerErrorAsync(ids[0], "Timeout", 2));
+        await queue.ResetServerErrorsAsync();
+        Assert.False(await queue.RecordServerErrorAsync(ids[0], "Timeout", 2));
+        Assert.True(await queue.RecordServerErrorAsync(ids[1], "HTTP 503", 2));
+        Assert.False(await queue.RecordServerErrorAsync(ids[2], "Timeout", 2));
+        await queue.PruneExpiredAsync();
         await queue.ResetServerErrorsAsync();
 
         var paused = await queue.GetStateAsync(TestContext.Current.CancellationToken);
         Assert.Equal((3, true, "Timeout"), (paused.ConsecutiveErrors, paused.PausedAt is not null, paused.LastError));
         Assert.True(await queue.ResumeAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(3, (await queue.GetPendingBatchAsync()).Count);
         Assert.False(await queue.ResumeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, (await queue.GetStateAsync(TestContext.Current.CancellationToken)).ConsecutiveErrors);
     }
@@ -558,7 +571,11 @@ public abstract class DatabaseProviderTests
 
         await using (var db = CreateDbContext())
         {
-            DatabaseMigrator.Initialize(db);
+            using (var errors = new CommandErrors(db))
+            {
+                DatabaseMigrator.Initialize(db);
+                Assert.Empty(errors.Messages);
+            }
             var suppressed = await new ConsentRepository(db).GetSuppressedAsync([erased, kept], ct);
             Assert.Contains(erased, suppressed);
             Assert.DoesNotContain(kept, suppressed);
@@ -571,6 +588,36 @@ public abstract class DatabaseProviderTests
             DatabaseMigrator.Initialize(db);
             Assert.Empty(await new ConsentRepository(db).GetSuppressedAsync([erased], ct));
         }
+    }
+
+    // EF Core writes each failed command to the log, also if the caller handles the exception.
+    private sealed class CommandErrors : IObserver<System.Diagnostics.DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly BeaconDbContext _db;
+        private readonly List<IDisposable> _subscriptions = [];
+
+        public CommandErrors(BeaconDbContext db)
+        {
+            _db = db;
+            _subscriptions.Add(System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(this));
+        }
+
+        public List<string> Messages { get; } = [];
+
+        public void OnNext(System.Diagnostics.DiagnosticListener listener)
+        {
+            if (listener.Name == DbLoggerCategory.Name) _subscriptions.Add(listener.Subscribe(this));
+        }
+
+        public void OnNext(KeyValuePair<string, object?> item)
+        {
+            if (item.Value is Microsoft.EntityFrameworkCore.Diagnostics.CommandErrorEventData error && ReferenceEquals(error.Context, _db))
+                Messages.Add(error.Exception.Message);
+        }
+
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+        public void Dispose() => _subscriptions.ForEach(s => s.Dispose());
     }
 
     [Fact]
