@@ -48,4 +48,6 @@ Open PowerShell as Administrator, then install and start the service:
 Invoke-RestMethod http://localhost:5000/health
 ```
 
+Signing in from another machine? Set up [HTTPS](/guide/configuration#https) before you open the admin panel.
+
 Open the admin panel at `http://localhost:5001` and sign in with your `ADMIN_API_KEY`. Next, [set up your first bucket](/guide/buckets).

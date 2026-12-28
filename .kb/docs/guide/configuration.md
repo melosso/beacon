@@ -64,6 +64,17 @@ Use host-based routing to separate public API and admin traffic by subdomain, be
 | `RATE_LIMIT_PER_MINUTE` | Requests per client IP per minute. Sign-in and export endpoints keep a limit of 10. Default: `1500` | `6000` |
 | `PUBLIC_URL` | Base URL of preference links, embed code and confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry | `https://beacon-api.example.com` |
 
+## HTTPS
+
+Serve the admin panel over HTTPS. The admin session cookie is `Secure`: browsers accept it on `http://localhost` and refuse it on a plain-HTTP LAN address. Plain HTTP also exposes passwords and API keys to the network.
+
+1. Terminate TLS in a reverse proxy in front of `API_PORT` and `ADMIN_PORT`.
+2. Set `PUBLIC_URL`, `API_HOSTS` and `ADMIN_HOSTS` to your public host names.
+3. Set `TRUST_FORWARDED_HEADERS=true` and set `KNOWN_PROXIES` to the address of your proxy.
+4. Block direct access to `API_PORT` and `ADMIN_PORT`. A trusted address sets the client IP that the rate limits use.
+
+Beacon logs a warning at startup if `TRUST_FORWARDED_HEADERS` is on and `KNOWN_PROXIES` is empty. In Docker, your proxy connects from its container or network gateway address, not from `127.0.0.1`.
+
 ## Port-based routing
 
 No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.

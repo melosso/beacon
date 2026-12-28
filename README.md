@@ -71,6 +71,8 @@ Start the container:
 docker compose up -d
 ```
 
+Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
+
 ### Linux
 
 Download the `.deb` or `.rpm` package from [Releases](https://github.com/melosso/beacon/releases). The package includes the .NET runtime and generates the keys.
@@ -82,6 +84,8 @@ sudo dnf install ./beacon-<version>-1.x86_64.rpm     # RHEL, Fedora
 sudo grep ADMIN_API_KEY /opt/beacon/.env
 sudo systemctl enable --now beacon
 ```
+
+Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
 
 ### Windows Server
 
@@ -108,6 +112,24 @@ Write-Host "Your API key is: $adminKey"
 .\Beacon.bat install
 .\Beacon.bat start
 ```
+
+Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
+
+### HTTPS
+
+The admin session cookie is `Secure`. Browsers accept the cookie on `http://localhost` and refuse it on a plain-HTTP LAN address. Plain HTTP also exposes passwords and API keys to the network.
+
+Serve both ports through a reverse proxy that terminates TLS, then add to `.env`:
+
+```bash
+PUBLIC_URL=https://beacon-api.example.com
+API_HOSTS=beacon-api.example.com
+ADMIN_HOSTS=beacon-admin.example.com
+TRUST_FORWARDED_HEADERS=true
+KNOWN_PROXIES=<address of your proxy>
+```
+
+Block direct access to ports `5000` and `5001` while `TRUST_FORWARDED_HEADERS` is on: a trusted address sets the client IP that the rate limits use.
 
 ### Sign in
 

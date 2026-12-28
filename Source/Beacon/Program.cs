@@ -99,51 +99,38 @@ try
     };
     builder.Services.AddSingleton(instanceOptions);
 
-    var hasPlaceholderKeys = new[] { signingKey, encryptionKey, pepper, adminApiKey }.Any(IsInsecureDefault);
-
     // Configure Kestrel to listen on both API and Admin ports
     builder.WebHost.ConfigureKestrel(options =>
     {
         // The Server header discloses the web server.
         options.AddServerHeader = false;
-        foreach (var port in new[] { hostOptions.ApiPort, hostOptions.AdminPort })
-        {
-            if (hasPlaceholderKeys) options.ListenLocalhost(port);
-            else options.ListenAnyIP(port);
-        }
+        options.ListenAnyIP(hostOptions.ApiPort);
+        options.ListenAnyIP(hostOptions.AdminPort);
     });
 
-    // Security validation
-    if (!builder.Environment.IsDevelopment())
+    // Configuration mistake, not a crash: report every bad key
+    var keyProblems = new[]
     {
-        // Configuration mistake, not a crash: report every bad key
-        var keyProblems = new[]
-        {
-            DescribeKeyProblem(signingKey, "SIGNING_KEY"),
-            DescribeKeyProblem(encryptionKey, "ENCRYPTION_KEY"),
-            DescribeKeyProblem(pepper, "PEPPER"),
-            DescribeKeyProblem(adminApiKey, "ADMIN_API_KEY"),
-        }.OfType<string>().ToArray();
+        DescribeKeyProblem(signingKey, "SIGNING_KEY"),
+        DescribeKeyProblem(encryptionKey, "ENCRYPTION_KEY"),
+        DescribeKeyProblem(pepper, "PEPPER"),
+        DescribeKeyProblem(adminApiKey, "ADMIN_API_KEY"),
+    }.OfType<string>().ToArray();
 
-        if (keyProblems.Length > 0)
-        {
-            Log.Fatal("Startup aborted. Invalid keys:");
-            foreach (var problem in keyProblems)
-                Log.Fatal("  - {Problem}", problem);
-            Log.Fatal("Generate each key with: openssl rand -base64 32");
-            return 1;
-        }
-
-        // A request-derived link base is set by the client's Host header.
-        if (resolvedPublicUrl is null)
-        {
-            Log.Fatal("Startup aborted. Set PUBLIC_URL or API_HOSTS: email links require a fixed base URL.");
-            return 1;
-        }
+    if (keyProblems.Length > 0)
+    {
+        Log.Fatal("Startup aborted. Invalid keys:");
+        foreach (var problem in keyProblems)
+            Log.Fatal("  - {Problem}", problem);
+        Log.Fatal("Generate each key with: openssl rand -base64 32");
+        return 1;
     }
-    else if (hasPlaceholderKeys)
+
+    // A request-derived link base is set by the client's Host header.
+    if (!builder.Environment.IsDevelopment() && resolvedPublicUrl is null)
     {
-        Log.Warning("Keys contain placeholder values. Beacon accepts connections from this machine only. Set the keys in .env to allow other machines.");
+        Log.Fatal("Startup aborted. Set PUBLIC_URL or API_HOSTS: email links require a fixed base URL.");
+        return 1;
     }
 
     string[] publicUrlHost = Uri.TryCreate(resolvedPublicUrl, UriKind.Absolute, out var publicUri) ? [publicUri.Host] : [];
@@ -447,6 +434,9 @@ try
     // Forwarded Headers configuration (for reverse proxy)
     if (trustForwardedHeaders)
     {
+        if (string.IsNullOrWhiteSpace(config["KnownProxies"]))
+            Log.Warning("TRUST_FORWARDED_HEADERS is on and KNOWN_PROXIES is not set. Every private and loopback address can set the client IP. Set KNOWN_PROXIES to the address of your proxy.");
+
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor |
@@ -479,7 +469,6 @@ try
                 {
                     options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
                 }
-                Log.Information("Beacon:KnownProxies is unset; trusting forwarded headers from private and loopback peers only");
             }
         });
     }

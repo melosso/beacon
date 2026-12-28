@@ -1,7 +1,9 @@
 using Beacon.Core.Models;
+using Beacon.Core.Services;
 using Beacon.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.MsSql;
 using Testcontainers.MySql;
 using Testcontainers.PostgreSql;
@@ -38,6 +40,41 @@ public abstract class DatabaseProviderTests
         using var db = CreateDbContext();
         // Non-SQLite providers return after EnsureCreated; SQLite runs the full migrator.
         DatabaseMigrator.Initialize(db);
+    }
+
+    [Fact]
+    public async Task ContactScan_SupportsTheMaximumOnEveryProvider()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        var repo = new ConsentRepository(db);
+        var bucket = $"scan-{Guid.NewGuid():N}"[..20];
+        string[] stored = [.. Enumerable.Range(0, 3).Select(_ => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)))];
+        foreach (var hash in stored)
+            await repo.UpsertAsync(MakeRecord(bucket, hash, "newsletter", ConsentStatus.OptedIn, "email", "name"));
+        string[] hashes = [.. stored, .. Enumerable.Range(0, Beacon.Api.AdminEndpoints.MaxContactScan - stored.Length).Select(i => i.ToString("x64"))];
+
+        Assert.Equal(2, (await repo.GetEmailHashMappingsAsync(2, ct)).Count);
+        Assert.Equal(3, (await repo.GetIdentitiesByHashesAsync(hashes, 1, 10, ct: ct)).Total);
+        Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes)).Total);
+        Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes, actorSearch: "none")).Total);
+    }
+
+    [Fact]
+    public async Task SystemConfiguration_FirstSaveAndUpdate_Persist()
+    {
+        await using (var db = CreateDbContext())
+            DatabaseMigrator.Initialize(db);
+        await using var provider = new ServiceCollection().AddScoped(_ => CreateDbContext()).BuildServiceProvider();
+        var service = new SystemConfigurationService(provider.GetRequiredService<IServiceScopeFactory>(), new SystemConfig());
+
+        foreach (var footer in new[] { "first", "second" })
+        {
+            await service.SaveAsync(new SystemConfig { LoginFooter = footer });
+            await using var db = CreateDbContext();
+            Assert.Contains(footer, (await db.SystemConfigurations.SingleAsync(c => c.Id == 1, TestContext.Current.CancellationToken)).Configuration);
+        }
     }
 
     [Fact]
@@ -660,7 +697,7 @@ public sealed class SqliteDatabaseTests : DatabaseProviderTests, IDisposable
     }
 
     protected override BeaconDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        new(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
 
     public void Dispose() => _connection.Dispose();
 }

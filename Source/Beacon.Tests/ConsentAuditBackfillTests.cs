@@ -16,7 +16,7 @@ public class ConsentAuditBackfillTests
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync(ct);
-        await using var services = new ServiceCollection().AddDbContext<BeaconDbContext>(o => o.UseSqlite(connection)).BuildServiceProvider();
+        await using var services = new ServiceCollection().AddDbContext<BeaconDbContext>(o => o.UseSqlite(connection, Beacon.Storage.StorageConfiguration.SqliteOptions)).BuildServiceProvider();
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
         DatabaseMigrator.Initialize(db);

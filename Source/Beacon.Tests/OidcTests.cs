@@ -23,7 +23,7 @@ public sealed class OidcTests : IDisposable
     public OidcTests()
     {
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         _db.Database.EnsureCreated();
     }
 
@@ -74,6 +74,15 @@ public sealed class OidcTests : IDisposable
     public void Begin_RefusesNonHttpsAuthorizationEndpoint(string authorizationEndpoint) =>
         Assert.Throws<InvalidOperationException>(() =>
             OidcFlow.Begin(new OpenIdConnectConfiguration { AuthorizationEndpoint = authorizationEndpoint }, _provider, Redirect, DateTime.UtcNow));
+
+    [Theory]
+    [InlineData("https://idp.example.test", "https://idp.example.test/token", true)]
+    [InlineData("https://idp.example.test", "http://idp.example.test/token", false)]
+    [InlineData("https://idp.example.test", "http://127.0.0.1/token", false)]
+    [InlineData("http://localhost:9000", "http://localhost:9000/token", true)]
+    [InlineData("https://idp.example.test", "", false)]
+    public void TokenEndpoint_RequiresHttpsUnlessTheIssuerIsLoopback(string authority, string endpoint, bool accepted) =>
+        Assert.Equal(accepted, OidcFlow.TokenEndpoint(new OpenIdConnectConfiguration { TokenEndpoint = endpoint }, authority) is not null);
 
     [Fact]
     public async Task Claim_ExpiredFlow_ReturnsNullAndPruneRemovesIt()

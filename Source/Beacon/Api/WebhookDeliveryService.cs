@@ -22,17 +22,20 @@ public sealed class WebhookDeliveryService : BackgroundService
     private readonly WebhookDeliveryQueue _queue;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly AdminNotificationService _notifications;
+    private readonly Beacon.Security.OutboundNetwork _network;
     private readonly ILogger<WebhookDeliveryService> _logger;
 
     public WebhookDeliveryService(
         WebhookDeliveryQueue queue,
         IServiceScopeFactory scopeFactory,
         AdminNotificationService notifications,
+        Beacon.Security.OutboundNetwork network,
         ILogger<WebhookDeliveryService> logger)
     {
         _queue = queue;
         _scopeFactory = scopeFactory;
         _notifications = notifications;
+        _network = network;
         _logger = logger;
     }
 
@@ -269,8 +272,8 @@ public sealed class WebhookDeliveryService : BackgroundService
         response.EnsureSuccessStatusCode();
     }
 
-    private static Task<IPAddress?> ResolveAndValidateAsync(string url) =>
-        Beacon.Security.SsrfGuard.ResolveAndValidateAsync(url);
+    private Task<IPAddress?> ResolveAndValidateAsync(string url) =>
+        Beacon.Security.SsrfGuard.ResolveAndValidateAsync(url, _network.AllowPrivateNetwork);
 
     /// <summary>
     /// Returns a short, human-readable summary for well-known transient network errors

@@ -725,7 +725,12 @@ async function loadIdentities(pushState = true) {
     url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=any`;
 
   if (leavingDetails && !pageCache.has(url)) paint(body, nothing);
-  await loadPage([url], isCurrent, (data) => renderIdentities(body, data));
+  await loadPage(
+    [url],
+    isCurrent,
+    (data) => renderIdentities(body, data),
+    isContactSort(subSortBy) && (() => toggleSubSort("lastchanged")),
+  );
 }
 
 function renderIdentities(body, data) {

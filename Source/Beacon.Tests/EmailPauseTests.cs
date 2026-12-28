@@ -27,7 +27,7 @@ public sealed class EmailPauseTests : IDisposable
         _connection.Open();
         _services = new ServiceCollection()
             .AddLogging()
-            .AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection))
+            .AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions))
             .AddSingleton(new Encryptor("MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="))
             .AddSingleton<ISystemConfigurationService>(sp => new SystemConfigurationService(sp.GetRequiredService<IServiceScopeFactory>(), _config))
             .AddSingleton<BrandIdentityService>()

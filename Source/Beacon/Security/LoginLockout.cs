@@ -9,6 +9,7 @@ namespace Beacon.Security;
 public sealed class LoginLockout
 {
     private const int MaxFailures = 10;
+    internal const int MaxEntries = 10_000;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
 
@@ -66,6 +67,9 @@ public sealed class LoginLockout
             var stale = a.LockedUntilUtc is { } until ? now >= until : now - a.FirstFailureUtc > Window;
             if (stale) _attempts.TryRemove(key, out _);
         }
+
+        foreach (var (key, _) in _attempts.ToArray().OrderBy(e => e.Value.LockedUntilUtc is not null).ThenBy(e => e.Value.FirstFailureUtc).Take(_attempts.Count - MaxEntries))
+            _attempts.TryRemove(key, out _);
     }
 
     // Immutable so AddOrUpdate's compare-and-swap is the only writer.

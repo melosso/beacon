@@ -71,6 +71,8 @@ sudo systemctl enable --now beacon
 curl http://localhost:5000/health
 ```
 
+Signing in from another machine? Set up [HTTPS](/guide/configuration#https) before you open the admin panel.
+
 ## Upgrade and removal
 
 To upgrade, install the newer package with the same install command. The package restarts a running service. `appsettings*.json` is a configuration file: `.deb` asks before replacing a changed file, and `.rpm` writes the release version as `<file>.rpmnew`.

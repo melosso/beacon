@@ -15,7 +15,7 @@ public sealed class DatabaseOptimizerTests : IDisposable
     public DatabaseOptimizerTests()
     {
         _services = new ServiceCollection()
-            .AddDbContext<BeaconDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(_directory, "beacon.db")};Pooling=False"))
+            .AddDbContext<BeaconDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(_directory, "beacon.db")};Pooling=False", Beacon.Storage.StorageConfiguration.SqliteOptions))
             .BuildServiceProvider();
         using var scope = _services.CreateScope();
         DatabaseMigrator.Initialize(scope.ServiceProvider.GetRequiredService<BeaconDbContext>());

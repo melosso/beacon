@@ -689,6 +689,53 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal("form:" + new string('f', 95), entry.ActorId);
     }
 
+    private async Task<HttpResponseMessage> SubscribeAsync(Guid form, HttpContent content)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/submission/{form}/subscribe") { Content = content };
+        request.Headers.Add("Origin", "https://example.com");
+        return await _client.SendAsync(request, Ct);
+    }
+
+    [Fact]
+    public async Task Subscribe_RateLimitAppliesBeforeTheBodyIsRead()
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", new { name = "Signup", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, rateLimitPerMinute = 1 });
+        var id = form.GetProperty("id").GetGuid();
+        static StringContent Invalid() => new("{", Encoding.UTF8, "application/json");
+
+        using var first = await SubscribeAsync(id, Invalid());
+        using var second = await SubscribeAsync(id, Invalid());
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.TooManyRequests), (first.StatusCode, second.StatusCode));
+        Assert.Equal("60", second.Headers.RetryAfter?.ToString());
+    }
+
+    [Fact]
+    public async Task Subscribe_LongWebsite_IsIgnoredWithoutHoneypot()
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", new { name = "Signup", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, honeypotEnabled = false });
+
+        using var response = await SubscribeAsync(form.GetProperty("id").GetGuid(), JsonContent.Create(new { email = Email(), consent = "true", website = new string('w', 300) }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/\r\nX: y", "https://example.com/form")]
+    [InlineData("https://example.com/\ny", "https://example.com/form")]
+    [InlineData("https://example.com/caf\u00e9", "https://example.com/form")]
+    [InlineData("https://example.com/a b", "https://example.com/a b")]
+    [InlineData("https://example.com/caf%C3%A9", "https://example.com/caf%C3%A9")]
+    public async Task Subscribe_RedirectWithUnsafeCharacters_UsesTheFormRedirect(string posted, string expected)
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", new { name = "Signup", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, redirectSuccess = "https://example.com/form", redirectFormPost = true, disableRedirects = false });
+
+        using var response = await SubscribeAsync(form.GetProperty("id").GetGuid(), new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = Email(), ["consent"] = "true", ["redirect_success"] = posted }));
+
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal(expected, Assert.Single(response.Headers.NonValidated["Location"]));
+    }
+
     [Theory]
     [InlineData("_all", HttpStatusCode.OK, HttpStatusCode.OK)]
     [InlineData("buckets:read", HttpStatusCode.Forbidden, HttpStatusCode.OK)]
@@ -753,7 +800,7 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
-    public async Task IdentityExport_OverTheLimit_Returns422()
+    public async Task ContactReads_OverTheLimit_Return422()
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>();
@@ -763,11 +810,37 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
                 SELECT printf('%08X-0000-0000-0000-000000000000', i), 'bulk', printf('%064x', i), 'newsletter', 1, 0, '2026-01-01 00:00:00' FROM n
                 """, Ct);
 
-        using var response = await _client.PostAsJsonAsync("/api/admin/identities/export", new { format = "csv" }, Ct);
-        await db.ConsentRecords.Where(r => r.Bucket == "bulk").ExecuteDeleteAsync(Ct);
+        try
+        {
+            using var export = await _client.PostAsJsonAsync("/api/admin/identities/export", new { format = "csv" }, Ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, export.StatusCode);
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Contains("too_many_rows", await response.Content.ReadAsStringAsync(Ct));
+            foreach (var path in new[] { "identities?sortBy=email", "identities?search=ann&searchType=any", "buckets/bulk/records?sortBy=name", "buckets/bulk/records?search=ann&searchType=email", "audit?emailSearch=ann", "audit?search=ann" })
+            {
+                using var response = await _client.GetAsync($"/api/admin/{path}", Ct);
+                Assert.Equal((path, HttpStatusCode.UnprocessableEntity), (path, response.StatusCode));
+                var body = await response.Content.ReadAsStringAsync(Ct);
+                Assert.Contains("too_many_rows", body);
+                Assert.Contains("50000", body);
+            }
+
+            foreach (var path in new[] { "identities", "identities?search=00000000&searchType=any", "buckets/bulk/records", "audit?actor=ann" })
+            {
+                using var response = await _client.GetAsync($"/api/admin/{path}", Ct);
+                Assert.Equal((path, HttpStatusCode.OK), (path, response.StatusCode));
+            }
+
+            await db.ConsentRecords.Where(r => r.EmailHash == new string('0', 63) + "1").ExecuteDeleteAsync(Ct);
+            foreach (var path in new[] { "identities?sortBy=email", "identities?search=0*&searchType=id", "buckets/bulk/records?sortBy=name", "audit?search=ann" })
+            {
+                using var response = await _client.GetAsync($"/api/admin/{path}", Ct);
+                Assert.Equal((path, HttpStatusCode.OK), (path, response.StatusCode));
+            }
+        }
+        finally
+        {
+            await db.ConsentRecords.Where(r => r.Bucket == "bulk").ExecuteDeleteAsync(CancellationToken.None);
+        }
     }
 }
 

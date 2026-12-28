@@ -18,7 +18,7 @@ public sealed class BucketSearchTests : IDisposable
     public BucketSearchTests()
     {
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         _db.Database.EnsureCreated();
     }
 

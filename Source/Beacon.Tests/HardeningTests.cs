@@ -51,6 +51,30 @@ public class LoginLockoutTests
         Assert.True(lockout.IsLocked("user:alice", out _));
         Assert.False(lockout.IsLocked("user:bob", out _));
     }
+
+    [Fact]
+    public void Ceiling_DropsTheOldestUnlockedKey()
+    {
+        var time = new SteppingTime();
+        var lockout = new LoginLockout(time);
+        void Fail(string key, int times) { for (var i = 0; i < times; i++) lockout.RecordFailure(key); }
+
+        Fail("user:locked", 10);
+        Fail("user:oldest", 9);
+        Fail("user:newer", 9);
+        for (var i = 0; i < LoginLockout.MaxEntries - 2; i++) lockout.RecordFailure($"user:{i}");
+        Fail("user:oldest", 1);
+        Fail("user:newer", 1);
+
+        Assert.True(lockout.IsLocked("user:locked", out _));
+        Assert.False(lockout.IsLocked("user:oldest", out _));
+    }
+
+    private sealed class SteppingTime : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UnixEpoch.AddYears(50);
+        public override DateTimeOffset GetUtcNow() => _now += TimeSpan.FromTicks(1);
+    }
 }
 
 public class SsrfGuardTests
@@ -99,7 +123,7 @@ public class SsrfGuardTests
     [InlineData("http://127.0.0.1:8080/")]
     public async Task RejectsUnsafeUrls(string url)
     {
-        Assert.Null(await SsrfGuard.ResolveAndValidateAsync(url, TestContext.Current.CancellationToken));
+        Assert.Null(await SsrfGuard.ResolveAndValidateAsync(url, ct: TestContext.Current.CancellationToken));
     }
 }
 

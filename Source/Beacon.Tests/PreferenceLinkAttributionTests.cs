@@ -30,7 +30,7 @@ public sealed partial class PreferenceLinkAttributionTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _connection.Open();
-        var dbOptions = new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options;
+        var dbOptions = new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options;
         using (var db = new BeaconDbContext(dbOptions))
             db.Database.EnsureCreated();
 

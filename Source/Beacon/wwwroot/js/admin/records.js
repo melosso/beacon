@@ -460,6 +460,7 @@ async function loadBucket(bucket = currentBucket) {
     [`/api/admin/buckets/${encodeURIComponent(bucket)}`, url],
     isCurrent,
     renderBucket,
+    isContactSort(sortBy) && (() => toggleSort("lastchanged")),
   );
   if (shown) loadWebhookErrors(bucket);
 }

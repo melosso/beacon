@@ -10,6 +10,7 @@
   let email = "anna@example.com";
   let delay = 0;
   let status = 200;
+  let refused = "none";
   window.fetch = async (url, options = {}) => {
     const path = String(url).split("?")[0];
     const row = { emailHash: hash, email, name: "Anna", bucketCount: 1 };
@@ -24,6 +25,11 @@
               ? { records: [{ ...row, permissions: { news: true } }], total: 1 }
               : null;
     if (!body) return stub(url, options);
+    if (String(url).includes(refused))
+      return new Response(
+        JSON.stringify({ errors: [{ code: "too_many_rows", message: "Too many subscribers." }] }),
+        { status: 422, headers: { "content-type": "application/json" } },
+      );
     await wait(delay);
     return new Response(JSON.stringify(body), {
       status,
@@ -69,6 +75,23 @@
   check(!list().includes("@"), "a write drops the stored rows");
   await wait(450);
   check(list().includes(email), "rows return after the request");
+
+  refused = "sortBy=email";
+  toggleSubSort("email");
+  await wait(900);
+  check(
+    subSortBy === "lastchanged" && list().includes(email),
+    "a refused subscriber sort returns to Updated",
+  );
+  showBucket("newsletter");
+  await wait(450);
+  toggleSort("email");
+  await wait(900);
+  check(
+    sortBy === "lastchanged" && $("bucketBody").textContent.includes(email),
+    "a refused bucket sort returns to Updated",
+  );
+  refused = "none";
 
   status = 404;
   showIdentityDetails(hash);

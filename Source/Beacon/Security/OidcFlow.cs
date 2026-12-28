@@ -35,6 +35,10 @@ public static class OidcFlow
     public static bool AllowsPlainHttp(string authority) =>
         Uri.TryCreate(authority, UriKind.Absolute, out var uri) && uri.IsLoopback;
 
+    internal static Uri? TokenEndpoint(OpenIdConnectConfiguration document, string authority) =>
+        Uri.TryCreate(document.TokenEndpoint, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && AllowsPlainHttp(authority))) ? uri : null;
+
     internal static (Start Start, OidcPendingFlow Flow) Begin(OpenIdConnectConfiguration document, OidcProvider provider, string redirectUri, DateTime now, Guid? linkUserId = null)
     {
         if (!Uri.TryCreate(document.AuthorizationEndpoint, UriKind.Absolute, out var endpoint)
@@ -120,7 +124,11 @@ public sealed class OidcClient(bool allowPrivateNetwork) : IDisposable
     public async Task<OidcIdentity?> CompleteAsync(OidcProvider provider, string clientSecret, OidcPendingFlow flow, string code, CancellationToken ct)
     {
         var document = await DocumentAsync(provider, ct);
-        if (string.IsNullOrEmpty(document.TokenEndpoint)) return null;
+        if (OidcFlow.TokenEndpoint(document, provider.Authority) is not { } tokenEndpoint)
+        {
+            Log.Warning("Provider {Provider} declares no https token endpoint.", provider.Slug);
+            return null;
+        }
 
         var form = new Dictionary<string, string>
         {
@@ -134,7 +142,7 @@ public sealed class OidcClient(bool allowPrivateNetwork) : IDisposable
         var basic = clientSecret.Length > 0 && PrefersBasic(document);
         if (clientSecret.Length > 0 && !basic) form["client_secret"] = clientSecret;
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, document.TokenEndpoint) { Content = new FormUrlEncodedContent(form) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint) { Content = new FormUrlEncodedContent(form) };
         if (basic)
         {
             var credentials = $"{Uri.EscapeDataString(provider.ClientId)}:{Uri.EscapeDataString(clientSecret)}";

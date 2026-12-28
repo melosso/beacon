@@ -154,10 +154,18 @@ public sealed class ConsentRepository : IConsentRepository
         {
             var text = actorSearch.Trim().ToLowerInvariant();
             var likePat = text.Contains('*') ? text.Replace('*', '%') : $"%{text}%";
-            var hashes = emailHashes ?? [];
-            query = query.Where(e => hashes.Contains(e.EmailHash)
-                || EF.Functions.Like(e.ActorId!.ToLower(), likePat)
-                || EF.Functions.Like(e.IssuedBy!.ToLower(), likePat));
+            var byActor = query.Where(e => EF.Functions.Like(e.ActorId!.ToLower(), likePat) || EF.Functions.Like(e.IssuedBy!.ToLower(), likePat));
+            if (emailHashes is { Count: > 0 })
+            {
+                var matches = query.Where(e => emailHashes.Contains(e.EmailHash)).Select(e => new { e.Id, e.ChangedAt })
+                    .Union(byActor.Select(e => new { e.Id, e.ChangedAt }));
+                var count = await matches.CountAsync(ct);
+                var ids = await matches.OrderByDescending(e => e.ChangedAt).Skip((page - 1) * pageSize).Take(pageSize).Select(e => e.Id).ToListAsync(ct);
+                var entries = await _context.ConsentAuditEntries.AsNoTracking().Where(e => ids.Contains(e.Id)).OrderByDescending(e => e.ChangedAt).ToListAsync(ct);
+                return new PagedResult<ConsentAuditEntry> { Records = entries, Total = count, Page = page, PageSize = pageSize };
+            }
+
+            query = byActor;
         }
         else if (emailHashes is { Count: > 0 })
         {
@@ -544,10 +552,8 @@ public sealed class ConsentRepository : IConsentRepository
         return rows.ToDictionary(r => r.EmailHash, r => new EncryptedContact(r.EncryptedEmail, r.EncryptedName));
     }
 
-    public async Task<IReadOnlyList<(string EmailHash, string? EncryptedEmail, string? EncryptedName)>> GetEmailHashMappingsAsync()
+    public async Task<IReadOnlyList<(string EmailHash, string? EncryptedEmail, string? EncryptedName)>> GetEmailHashMappingsAsync(int limit, CancellationToken ct = default)
     {
-        // Capped: encrypted values cannot be searched in SQL, so we decrypt in memory.
-        // 10k is a pragmatic upper bound to prevent unbounded work.
         var rows = await _context.ConsentRecords
             .GroupBy(r => r.EmailHash)
             .Select(g => new
@@ -557,8 +563,8 @@ public sealed class ConsentRepository : IConsentRepository
                 EncryptedName = g.Where(r => r.EncryptedName != null).Select(r => r.EncryptedName).FirstOrDefault()
             })
             .OrderBy(r => r.EmailHash)
-            .Take(10_000)
-            .ToListAsync();
+            .Take(limit)
+            .ToListAsync(ct);
 
         return rows.Select(r => (r.EmailHash, r.EncryptedEmail, r.EncryptedName)).ToList();
     }

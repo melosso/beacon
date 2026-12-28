@@ -34,6 +34,7 @@ public static class AdminEndpoints
     internal const int MaxBatchItems = 1000;
     internal const int MaxExpiryDays = 3650;
     internal const int MaxExportIdentities = 50_000;
+    internal const int MaxContactScan = 50_000;
     internal const int PreferenceLinkExpiryDays = 1;
     internal const int MaxPageSize = 1000;
     internal const int DefaultPageSize = 100;
@@ -134,6 +135,7 @@ public static class AdminEndpoints
 
         routes.MapGet("/api/admin/buckets/{bucket}/records", GetBucketRecords)
             .RequireAuthorization("ConsentRead")
+            .RequireRateLimiting("records")
             .ExcludeFromDescription();
 
         routes.MapPost("/api/admin/buckets/{bucket}/archive", ArchiveBucket)
@@ -170,6 +172,7 @@ public static class AdminEndpoints
 
         routes.MapGet("/api/admin/identities", GetIdentities)
             .RequireAuthorization("ConsentRead")
+            .RequireRateLimiting("records")
             .ExcludeFromDescription();
 
         routes.MapGet("/api/admin/identities/{emailHash}", GetIdentityDetails)
@@ -1010,7 +1013,9 @@ public static class AdminEndpoints
         searchType = ResolveSearchType(searchType, search);
         var contactSearch = !string.IsNullOrWhiteSpace(search) && searchType is "any" or "email" or "name";
         if (contactSearch || IsContactSort(sortBy))
-            return Results.Ok(await GetBucketRecordsSortedByContactAsync(normalizedBucket, page, pageSize, sortBy, sortDir, search, searchType, repository!, encryptor!, ct));
+            return await GetBucketRecordsSortedByContactAsync(normalizedBucket, page, pageSize, sortBy, sortDir, search, searchType, repository!, encryptor!, ct) is { } sorted
+                ? Results.Ok(sorted)
+                : TooManyContacts();
 
         var result = await repository!.GetBucketRecordsAsync(normalizedBucket, page, pageSize, sortBy, sortDir, search);
 
@@ -1032,6 +1037,9 @@ public static class AdminEndpoints
         });
     }
 
+    private static IResult TooManyContacts() => Results.UnprocessableEntity(new ApiError(ApiErrorCode.TooManyRows,
+        $"Sort and search by email or name support up to {MaxContactScan} subscribers. Search by subscriber ID, or export one bucket."));
+
     private static bool IsContactSort(string? sortBy) =>
         sortBy is not null && (sortBy.Equals("email", StringComparison.OrdinalIgnoreCase) || sortBy.Equals("name", StringComparison.OrdinalIgnoreCase));
 
@@ -1050,12 +1058,14 @@ public static class AdminEndpoints
             _ => MatchesWildcard(hash, pattern)
         };
 
-    // Email and name are encrypted: load the bucket, decrypt, sort and page in memory.
-    internal static async Task<object> GetBucketRecordsSortedByContactAsync(
+    // Email and name are encrypted: load the bucket, decrypt, sort and page in memory. Null above MaxContactScan.
+    internal static async Task<object?> GetBucketRecordsSortedByContactAsync(
         string bucket, int page, int pageSize, string? sortBy, string? sortDir, string? search, string? searchType,
         IConsentRepository repository, Encryptor encryptor, CancellationToken ct = default)
     {
-        var all = await repository.GetAllBucketRecordsAsync(bucket, ct);
+        var (all, next) = await repository.GetBucketRecordsPageAsync(bucket, null, MaxContactScan, ct);
+        if (next is not null) return null;
+
         foreach (var record in all)
         {
             record.Email = TryDecrypt(encryptor, record.EncryptedEmail);
@@ -1524,11 +1534,12 @@ public static class AdminEndpoints
         });
     }
 
-    private static async Task<IResult> SaveWebhookConfig(
+    internal static async Task<IResult> SaveWebhookConfig(
         string bucket,
         [FromBody] WebhookConfigRequest request,
         [FromServices] IWebhookService webhookService,
-        [FromServices] BucketRepository bucketRepository)
+        [FromServices] BucketRepository bucketRepository,
+        [FromServices] Beacon.Security.OutboundNetwork network)
     {
         var bucketValidation = InputValidator.ValidateBucket(bucket);
         if (!bucketValidation.IsValid)
@@ -1565,7 +1576,7 @@ public static class AdminEndpoints
         }
 
         // SSRF protection: same guard the delivery path uses, so the two cannot drift apart.
-        if (await Beacon.Security.SsrfGuard.ResolveAndValidateAsync(request.Url) is null)
+        if (await Beacon.Security.SsrfGuard.ResolveAndValidateAsync(request.Url, network.AllowPrivateNetwork) is null)
         {
             return Results.BadRequest(new { error = "URL must not point to a private or reserved address" });
         }
@@ -1889,17 +1900,19 @@ public static class AdminEndpoints
             return Results.BadRequest(new { error = "Invalid sortBy field" });
 
         PagedResult<IdentityInfo> result;
+        var contactSearch = searchType is "any" or "email" or "name" && !string.IsNullOrWhiteSpace(search);
+        var mappings = contactSearch || IsContactSort(sortBy) ? await repository.GetEmailHashMappingsAsync(MaxContactScan + 1, ct) : [];
+        if (mappings.Count > MaxContactScan) return TooManyContacts();
 
         if (IsContactSort(sortBy))
         {
             // Encrypted columns: decrypt in parallel, sort in memory, then paginate.
             result = await GetIdentitiesSortedByContactAsync(
-                page, pageSize, sortBy!, sortDir, search, searchType, repository, encryptor, ct);
+                page, pageSize, sortBy!, sortDir, search, searchType, mappings, repository, encryptor, ct);
         }
-        else if (searchType is "any" or "email" or "name" && !string.IsNullOrWhiteSpace(search))
+        else if (contactSearch)
         {
-            var searchLower = search.Trim().ToLowerInvariant();
-            var mappings = await repository.GetEmailHashMappingsAsync();
+            var searchLower = search!.Trim().ToLowerInvariant();
             var matchingHashes = new System.Collections.Concurrent.ConcurrentBag<string>();
             await Parallel.ForEachAsync(mappings,
                 new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct },
@@ -1939,10 +1952,9 @@ public static class AdminEndpoints
 
     private static async Task<PagedResult<IdentityInfo>> GetIdentitiesSortedByContactAsync(
         int page, int pageSize, string sortBy, string? sortDir, string? search, string? searchType,
+        IReadOnlyList<(string EmailHash, string? EncryptedEmail, string? EncryptedName)> mappings,
         IConsentRepository repository, Encryptor encryptor, CancellationToken ct)
     {
-        var mappings = await repository.GetEmailHashMappingsAsync();
-
         var decrypted = new System.Collections.Concurrent.ConcurrentBag<(string Hash, string? Email, string? Name)>();
         await Parallel.ForEachAsync(mappings,
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct },
@@ -2411,7 +2423,7 @@ public static class AdminEndpoints
         // A custom endpoint is an arbitrary URL; without this the probe is an internal port scanner
         // whose results are read back through the error message.
         if (!network.AllowPrivateNetwork && !string.IsNullOrWhiteSpace(request.Endpoint) &&
-            await Beacon.Security.SsrfGuard.ResolveAndValidateAsync(request.Endpoint, ct) is null)
+            await Beacon.Security.SsrfGuard.ResolveAndValidateAsync(request.Endpoint, ct: ct) is null)
         {
             return Fail("Endpoint must be an http(s) URL that resolves to a public address. Set ALLOW_PRIVATE_NETWORK=true to allow storage on your own network.");
         }
@@ -3066,7 +3078,8 @@ public static class AdminEndpoints
         {
             // Resolve email pattern to matching hashes (supports * wildcards)
             var searchLower = contactSearch.Trim().ToLowerInvariant();
-            var mappings = await repository.GetEmailHashMappingsAsync();
+            var mappings = await repository.GetEmailHashMappingsAsync(MaxContactScan + 1, ct);
+            if (mappings.Count > MaxContactScan) return TooManyContacts();
             var found = new List<string>();
             foreach (var m in mappings)
             {

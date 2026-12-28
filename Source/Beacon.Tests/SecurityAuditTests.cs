@@ -32,7 +32,7 @@ public class SecurityAuditTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         _db.Database.EnsureCreated();
     }
 
@@ -207,7 +207,7 @@ public class SecurityAuditTests : IDisposable
         await new ApiKeyRepository(_db).CreateAsync("jane", keyHash, ["consent:read"], true, null, null);
 
         using var provider = new ServiceCollection()
-            .AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection))
+            .AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions))
             .AddScoped<UserRepository>()
             .AddScoped<ApiKeyRepository>()
             .BuildServiceProvider();
@@ -226,7 +226,7 @@ public class SecurityAuditTests : IDisposable
     private async Task<AuthenticateResult> ApiKeyAuthAsync(Action<HttpRequest> setHeaders, string adminKey = "")
     {
         using var provider = new ServiceCollection()
-            .AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection))
+            .AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions))
             .AddScoped<UserRepository>()
             .AddScoped<ApiKeyRepository>()
             .BuildServiceProvider();
@@ -536,6 +536,31 @@ public class SecurityAuditTests : IDisposable
             Assert.Equal(401, await LoginStatusAsync(lockout, new(ApiKey: "wrong-key", Username: $"user{i}"), userAuthentication));
 
         Assert.Equal(429, await LoginStatusAsync(lockout, new(ApiKey: "admin-key", Username: "other"), userAuthentication));
+    }
+
+    [Fact]
+    public async Task Login_UsernameVariantsShareOneLock()
+    {
+        var lockout = new LoginLockout();
+        string[] variants = ["User", "USER", " User "];
+
+        for (var i = 0; i < 10; i++)
+            Assert.Equal(401, await LoginStatusAsync(lockout, new(Username: variants[i % 3], Password: "wrong"), "user"));
+
+        Assert.All(variants, v => Assert.True(lockout.IsLocked($"user:{v.Trim()}", out _)));
+        Assert.Equal(429, await LoginStatusAsync(lockout, new(Username: "user ", Password: "wrong"), "user"));
+    }
+
+    [Theory]
+    [InlineData(257, 5)]
+    [InlineData(5, 1025)]
+    public async Task Login_OversizedCredentials_AreRefusedAndNotStored(int usernameLength, int passwordLength)
+    {
+        var lockout = new LoginLockout();
+        var request = new AuthEndpoints.LoginRequest(Username: new string('u', usernameLength), Password: new string('p', passwordLength));
+
+        for (var i = 0; i < 11; i++)
+            Assert.Equal(401, await LoginStatusAsync(lockout, request, "user"));
     }
 
     [Fact]

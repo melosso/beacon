@@ -24,7 +24,7 @@ public sealed class IdentityManagementTests : IDisposable
     public IdentityManagementTests()
     {
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         _db.Database.EnsureCreated();
         _repository = new ConsentRepository(_db);
     }
