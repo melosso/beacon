@@ -20,7 +20,7 @@ npm install --prefix "$CACHE" --no-audit --no-fund --silent playwright@1.66.1 ff
 cd "$WORK/app"
 key() { printf "%032d" "$1" | base64; }
 ASPNETCORE_ENVIRONMENT=Production SIGNING_KEY=$(key 1) ENCRYPTION_KEY=$(key 2) PEPPER=$(key 3) \
-  PUBLIC_URL=https://consent.companyname.com DATABASE_PROVIDER=sqlite CONNECTION_STRING="Data Source=$WORK/beacon.db" \
+  PUBLIC_URL=https://consent.acme-corporation.com DATABASE_PROVIDER=sqlite CONNECTION_STRING="Data Source=$WORK/beacon.db" \
   RATE_LIMIT_PER_MINUTE=100000 ./Beacon > "$WORK/beacon.log" 2>&1 &
 trap 'kill %1 2>/dev/null' EXIT
 for _ in $(seq 1 60); do curl -sf "http://localhost:$ADMIN_PORT/health" >/dev/null && break; sleep 0.5; done

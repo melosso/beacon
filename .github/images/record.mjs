@@ -100,14 +100,13 @@ const generate = page.locator('#generateTokenBtn');
 await click(generate, 200, 900);
 await clearToasts();
 const link = page.locator('#tokenOutput');
-const token = new URL(await link.textContent()).pathname;
-await link.evaluate((node, path) => (node.textContent = `https://consent.companyname.com${path}`), token);
-await link.scrollIntoViewIfNeeded();
+const { hostname, pathname: token } = new URL(await link.inputValue());
+assert.equal(hostname, 'consent.acme-corporation.com');
 await snap(120);
 hold(1100);
 
 // Recipient: preference page
-await moveTo(link);
+await moveTo(page.locator('#tokenCopyBtn'));
 clicks.push(now);
 await page.goto(`http://localhost:${API_PORT}${token}`);
 hold(100);

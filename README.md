@@ -14,8 +14,6 @@ Beacon is a lightweight service for email consent and opt-out management.
 
 Store your consent and communication preferences independently of any CRM, ERP, and marketing automation tools. Beacon generates signed, expiring opt-out links, validates them, and exposes consent status through a REST API.
 
-![A brief preview of Beacon](.github/images/beacon.gif)
-
 ## What is Beacon?
 
 Beacon serves as a **single source of truth** for consent and communication preferences, decoupling user choices from your sending tools. Permissions are grouped in **Buckets** (for example, newsletters or campaigns). Recipients manage preferences through signed, embeddable links.
@@ -139,7 +137,7 @@ Requests authenticate with an API key as a Bearer token (`Authorization: Bearer 
 Creates consent records and returns signed opt-out tokens.
 
 ```bash
-curl -X POST http://localhost:5000/api/tokens/generate \
+curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -168,7 +166,7 @@ GET /u/{token}
 Returns the consent status of a permission. Call before sending email.
 
 ```bash
-curl -X POST http://localhost:5000/api/consent/check \
+curl -X POST https://beacon.acme-corporation.com/api/consent/check \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter"}'
@@ -178,7 +176,7 @@ curl -X POST http://localhost:5000/api/consent/check \
 Sets the consent status of a permission.
 
 ```bash
-curl -X POST http://localhost:5000/api/consent/override \
+curl -X POST https://beacon.acme-corporation.com/api/consent/override \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter", "status": "opted_in"}'
@@ -188,14 +186,14 @@ curl -X POST http://localhost:5000/api/consent/override \
 Deletes a bucket.
 
 ```bash
-curl -X DELETE http://localhost:5000/api/admin/buckets/q1-campaign \
+curl -X DELETE https://beacon.acme-corporation.com/api/admin/buckets/q1-campaign \
   -H "Authorization: Bearer your-api-key"
 ```
 
 #### Generate Token with Optional Features
 ```bash
 # Supported languages: en (default), de, fr, nl, pl, es, it, pt, ja
-curl -X POST http://localhost:5000/api/tokens/generate \
+curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -216,9 +214,18 @@ curl -X POST http://localhost:5000/api/tokens/generate \
   }]'
 ```
 
-## Configuration
+## Documentation
 
-Settings are read from `.env`, `docker-compose.yml`, or `appsettings.json`. Check out the [Configuration](https://melosso.github.io/beacon/guide/configuration) page which contains all settings.
+The OpenAPI documentation endpoint is configurable and can be disabled.
+
+### Interactive documentation
+The application uses [Scalar](https://github.com/scalar/scalar) to render your OpenAPI specification as interactive API documentation. That makes building with Beacon fast for your developers and coding agents.
+
+### Walkthrough
+The [documentation](https://melosso.github.io/beacon/) describes setup, usage and advanced configuration,.
+
+![A brief preview of Beacon](.github/images/beacon.gif)
+
 
 ## License
 
