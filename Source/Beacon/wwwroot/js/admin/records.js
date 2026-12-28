@@ -237,9 +237,9 @@ function searchOverview(query) {
 }
 
 // Same rule as the server's MatchesWildcard: without * a substring match, with * a full match.
-function overviewMatches(b) {
-  if (!overviewQuery) return true;
-  const q = overviewQuery.toLowerCase();
+function bucketMatches(b, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
   const test = q.includes("*")
     ? (text) =>
         new RegExp(
@@ -349,7 +349,7 @@ function renderOverview() {
 
   const body = document.getElementById("overviewBody");
   const dir = overviewSortDir === "asc" ? 1 : -1;
-  const shown = buckets.filter(overviewMatches);
+  const shown = buckets.filter((b) => bucketMatches(b, overviewQuery));
   if (overviewSortBy === "name")
     shown.sort((a, b) => dir * a.name.localeCompare(b.name));
   else if (overviewSortBy === "records")

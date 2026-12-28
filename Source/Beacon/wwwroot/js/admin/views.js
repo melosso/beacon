@@ -170,9 +170,7 @@ function showBucket(bucket, pushState = true) {
   document.getElementById("bucketTitle").textContent = formatPermission(bucket);
   document.getElementById("bucketHeading").dataset.tooltip = bucket;
 
-  document
-    .querySelector(`.nav-item[data-bucket="${CSS.escape(bucket)}"]`)
-    ?.classList.add("active");
+  markCurrentBucket();
 
   if (pushState) syncBucketUrl();
   loadBucket(bucket);

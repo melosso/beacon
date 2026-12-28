@@ -27,12 +27,6 @@ const sidebarPrefs = JSON.parse(
 if (!sidebarPrefs.sort) sidebarPrefs.sort = "default";
 if (!sidebarPrefs.display) sidebarPrefs.display = "description";
 
-function toggleSidebarBuckets() {
-  sidebarPrefs.expanded = !sidebarPrefs.expanded;
-  saveSidebarPrefs();
-  renderBucketsSidebar();
-}
-
 function saveSidebarPrefs() {
   localStorage.setItem("beacon_sidebar_prefs", JSON.stringify(sidebarPrefs));
 }
@@ -105,61 +99,52 @@ function updateSidebarButtons() {
 function renderBucketsSidebar() {
   const container = document.getElementById("bucketsList");
   updateSidebarButtons();
-  if (buckets.length === 0) {
-    paint(container, html`<div class="nav-empty">No buckets, yet!</div>`);
-    return;
-  }
+  document.getElementById("navBuckets").hidden = buckets.length === 0;
 
-  let sorted = [...buckets];
+  const query = document.getElementById("bucketFilter").value;
+  const sorted = buckets.filter((b) => bucketMatches(b, query));
   if (sidebarPrefs.sort === "az")
     sorted.sort((a, b) => a.name.localeCompare(b.name));
   else if (sidebarPrefs.sort === "za")
     sorted.sort((a, b) => b.name.localeCompare(a.name));
   else sorted.sort((a, b) => Number(!!a.isArchived) - Number(!!b.isArchived));
 
-  const expanded = Boolean(sidebarPrefs.expanded);
-  const displayBuckets = expanded
-    ? sorted
-    : sorted.slice(0, MAX_SIDEBAR_BUCKETS);
   const showCode = sidebarPrefs.display === "code";
-  const remaining = buckets.length - MAX_SIDEBAR_BUCKETS;
   paint(
     container,
-    html` ${displayBuckets.map(
-      (b) =>
-        html`<a
-          href="#"
-          class="nav-item ${b.isArchived ? "nav-item--archived" : ""}"
-          data-bucket=${b.name}
-          data-tooltip=${`${formatPermission(b.name)} (${b.name})${b.isArchived ? ", archived" : ""}`}
-          @click=${(e) => {
-            e.preventDefault();
-            showBucket(b.name);
-          }}
-          ><span class="nav-item-text">${showCode ? b.name : formatPermission(b.name)}</span>${
-            b.isArchived
-              ? html`<svg class="nav-item-badge" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Archived" role="img"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`
-              : nothing
-          }</a
-        >`,
-    )}
-    ${
-      remaining > 0
-        ? html`<button
-          type="button"
-          class="nav-item show-more"
-          aria-expanded=${expanded ? "true" : "false"}
-          @click=${toggleSidebarBuckets}
-        >
-          ${expanded ? "Show less" : `… ${remaining} more`}
-        </button>`
-        : nothing
-    }`,
+    sorted.length === 0
+      ? html`<div class="nav-empty">No buckets match.</div>`
+      : html`${sorted.map(
+          (b) =>
+            html`<a
+              href="#"
+              class="nav-item ${b.isArchived ? "nav-item--archived" : ""}"
+              data-bucket=${b.name}
+              data-tooltip=${`${formatPermission(b.name)} (${b.name})${b.isArchived ? ", archived" : ""}`}
+              @click=${(e) => {
+                e.preventDefault();
+                showBucket(b.name);
+              }}
+              ><span class="nav-item-text"
+                >${showCode ? b.name : formatPermission(b.name)}</span
+              >${
+                b.isArchived
+                  ? html`<svg class="nav-item-badge" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Archived" role="img"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`
+                  : nothing
+              }</a
+            >`,
+        )}`,
   );
-  if (currentView === "bucket")
-    container
-      .querySelector(`.nav-item[data-bucket="${CSS.escape(currentBucket)}"]`)
-      ?.classList.add("active");
+  markCurrentBucket();
+}
+
+function markCurrentBucket() {
+  if (currentView !== "bucket") return;
+  const item = document.querySelector(
+    `#bucketsList [data-bucket="${CSS.escape(currentBucket)}"]`,
+  );
+  item?.classList.add("active");
+  item?.scrollIntoView({ block: "nearest" });
 }
 
 let tokenPermissions = new Set();

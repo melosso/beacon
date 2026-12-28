@@ -2,7 +2,6 @@
 
 document.getElementById("openapi-link").href =
   (typeof API_BASE !== "undefined" && API_BASE ? API_BASE : "") + "/openapi";
-const MAX_SIDEBAR_BUCKETS = 10;
 // Preference page and form languages (FormLocalization.SupportedLanguages): English first, then by native name.
 const LANGUAGES = [
   ["en", "English"],
