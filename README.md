@@ -216,16 +216,14 @@ curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
 
 ## Documentation
 
-The OpenAPI documentation endpoint is configurable and can be disabled.
+The [documentation](https://melosso.github.io/beacon/) covers installation, configuration, buckets, webhooks and submission forms.
 
-### Interactive documentation
-The application uses [Scalar](https://github.com/scalar/scalar) to render your OpenAPI specification as interactive API documentation. That makes building with Beacon fast for your developers and coding agents.
+Every Beacon instance also includes an API reference on the API port. It requires no API key:
 
-### Walkthrough
-The [documentation](https://melosso.github.io/beacon/) describes setup, usage and advanced configuration,.
+- `/openapi`: interactive reference with a request client, built with [Scalar](https://github.com/scalar/scalar).
+- `/openapi/v1.json`: OpenAPI document for client generators and coding agents.
 
 ![A brief preview of Beacon](.github/images/beacon.gif)
-
 
 ## License
 
