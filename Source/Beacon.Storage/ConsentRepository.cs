@@ -141,16 +141,34 @@ public sealed class ConsentRepository : IConsentRepository
 
     public async Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(
         string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default,
-        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null)
+        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null, string? actorSearch = null)
     {
-        var query = _context.ConsentAuditEntries.AsNoTracking().AsQueryable();
+        var query = _context.ConsentAuditEntries.AsNoTracking();
         if (kind is { } type)
             query = query.Where(e => e.Kind == type);
         if (!string.IsNullOrWhiteSpace(bucket))
             query = query.Where(e => e.Bucket == bucket);
         if (!string.IsNullOrWhiteSpace(actorId))
             query = query.Where(e => e.ActorId == actorId || e.IssuedBy == actorId);
-        if (emailHashes is { Count: > 0 })
+        if (emailHashes is { Count: > MaxHashesPerQuery })
+            return await ScanAuditAsync(query, emailHashes.ToHashSet(), actorSearch, page, pageSize, ct);
+        if (!string.IsNullOrWhiteSpace(actorSearch))
+        {
+            var likePat = ContainsPattern(actorSearch);
+            var byActor = query.Where(e => EF.Functions.Like(e.ActorId!.ToLower(), likePat) || EF.Functions.Like(e.IssuedBy!.ToLower(), likePat));
+            if (emailHashes is { Count: > 0 })
+            {
+                var matches = query.Where(e => emailHashes.Contains(e.EmailHash)).Select(e => new { e.Id, e.ChangedAt })
+                    .Union(byActor.Select(e => new { e.Id, e.ChangedAt }));
+                var count = await matches.CountAsync(ct);
+                var ids = await matches.OrderByDescending(e => e.ChangedAt).Skip((page - 1) * pageSize).Take(pageSize).Select(e => e.Id).ToListAsync(ct);
+                var entries = await _context.ConsentAuditEntries.AsNoTracking().Where(e => ids.Contains(e.Id)).OrderByDescending(e => e.ChangedAt).ToListAsync(ct);
+                return new PagedResult<ConsentAuditEntry> { Records = entries, Total = count, Page = page, PageSize = pageSize };
+            }
+
+            query = byActor;
+        }
+        else if (emailHashes is { Count: > 0 })
         {
             query = query.Where(e => emailHashes.Contains(e.EmailHash));
         }
@@ -176,6 +194,38 @@ public sealed class ConsentRepository : IConsentRepository
             Page = page,
             PageSize = pageSize
         };
+    }
+
+    internal const int MaxHashesPerQuery = 50_000;
+
+    private static string ContainsPattern(string search)
+    {
+        var text = search.Trim().ToLowerInvariant();
+        return text.Contains('*') ? text.Replace('*', '%') : $"%{text}%";
+    }
+
+    private async Task<PagedResult<ConsentAuditEntry>> ScanAuditAsync(
+        IQueryable<ConsentAuditEntry> query, HashSet<string> emailHashes, string? actorSearch, int page, int pageSize, CancellationToken ct)
+    {
+        var likePat = string.IsNullOrWhiteSpace(actorSearch) ? "" : ContainsPattern(actorSearch);
+        var rows = query.OrderByDescending(e => e.ChangedAt).Select(e => new
+        {
+            e.Id,
+            e.EmailHash,
+            ByActor = EF.Functions.Like(e.ActorId!.ToLower(), likePat) || EF.Functions.Like(e.IssuedBy!.ToLower(), likePat)
+        }).AsAsyncEnumerable();
+
+        var skip = (page - 1L) * pageSize;
+        var total = 0;
+        var ids = new List<Guid>(pageSize);
+        await foreach (var row in rows.WithCancellation(ct))
+        {
+            if (!emailHashes.Contains(row.EmailHash) && !(likePat.Length > 0 && row.ByActor)) continue;
+            if (++total > skip && ids.Count < pageSize) ids.Add(row.Id);
+        }
+
+        var entries = await _context.ConsentAuditEntries.AsNoTracking().Where(e => ids.Contains(e.Id)).OrderByDescending(e => e.ChangedAt).ToListAsync(ct);
+        return new PagedResult<ConsentAuditEntry> { Records = entries, Total = total, Page = page, PageSize = pageSize };
     }
 
     public async Task<IReadOnlyList<BucketInfo>> GetBucketsAsync()
@@ -246,9 +296,7 @@ public sealed class ConsentRepository : IConsentRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var searchLower = search.ToLowerInvariant();
-            var likePat = searchLower.Contains('*') ? searchLower.Replace('*', '%') : searchLower + '%';
-            baseQuery = baseQuery.Where(r => EF.Functions.Like(r.EmailHash, likePat));
+            baseQuery = WhereHash(baseQuery, search);
         }
 
         // Group at DB level to get one row per identity with a sort key.
@@ -277,32 +325,7 @@ public sealed class ConsentRepository : IConsentRepository
         if (hashPage.Count == 0)
             return new PagedResult<EmailPermissions> { Records = [], Total = total, Page = page, PageSize = pageSize };
 
-        var emailHashes = hashPage.Select(h => h.EmailHash).ToList();
-
-        // Load records for this page only.
-        var pageRecords = await _context.ConsentRecords
-            .Where(r => r.Bucket == bucket && emailHashes.Contains(r.EmailHash))
-            .ToListAsync();
-
-        var emailGroups = pageRecords
-            .GroupBy(r => r.EmailHash)
-            .ToDictionary(g => g.Key, g => new EmailPermissions
-            {
-                EmailHash = g.Key,
-                EncryptedEmail = g.FirstOrDefault(r => r.EncryptedEmail != null)?.EncryptedEmail,
-                EncryptedName = g.FirstOrDefault(r => r.EncryptedName != null)?.EncryptedName,
-                Permissions = g.ToDictionary(r => r.Permission, r => r.Status == ConsentStatus.OptedIn),
-                PendingPermissions = g.Where(r => r.Status == ConsentStatus.PendingConfirmation).Select(r => r.Permission).ToList(),
-                FirstSeen = g.Min(r => r.ChangedAt),
-                LastChanged = g.Max(r => r.ChangedAt),
-                CustomFields = DeserializeCustomFields(g.FirstOrDefault(r => r.CustomFields != null)?.CustomFields)
-            });
-
-        // Preserve DB sort order.
-        var pagedRecords = hashPage
-            .Where(h => emailGroups.ContainsKey(h.EmailHash))
-            .Select(h => emailGroups[h.EmailHash])
-            .ToList();
+        var pagedRecords = await GetBucketRecordsByHashesAsync(bucket, hashPage.Select(h => h.EmailHash).ToList());
 
         return new PagedResult<EmailPermissions>
         {
@@ -311,6 +334,21 @@ public sealed class ConsentRepository : IConsentRepository
             Page = page,
             PageSize = pageSize
         };
+    }
+
+    public async Task<IReadOnlyList<EmailPermissions>> GetBucketRecordsByHashesAsync(string bucket, IReadOnlyList<string> hashes, CancellationToken ct = default)
+    {
+        var rows = await _context.ConsentRecords.AsNoTracking().Where(r => r.Bucket == bucket && hashes.Contains(r.EmailHash)).ToListAsync(ct);
+        var byHash = GroupByEmail(rows).ToDictionary(e => e.EmailHash);
+        return hashes.Where(byHash.ContainsKey).Select(h => byHash[h]).ToList();
+    }
+
+    private static IQueryable<ConsentRecord> WhereHash(IQueryable<ConsentRecord> records, string search)
+    {
+        var hash = search.Trim().ToLowerInvariant();
+        if (hash.Length == 64 && !hash.Contains('*')) return records.Where(r => r.EmailHash == hash);
+        var likePat = hash.Contains('*') ? hash.Replace('*', '%') : hash + '%';
+        return records.Where(r => EF.Functions.Like(r.EmailHash, likePat));
     }
 
     public async Task<IReadOnlyList<EmailPermissions>> GetAllBucketRecordsAsync(string bucket, CancellationToken ct = default)
@@ -465,9 +503,7 @@ public sealed class ConsentRepository : IConsentRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var searchLower = search.ToLowerInvariant();
-            var likePat = searchLower.Contains('*') ? searchLower.Replace('*', '%') : searchLower + '%';
-            baseQuery = baseQuery.Where(r => EF.Functions.Like(r.EmailHash, likePat));
+            baseQuery = WhereHash(baseQuery, search);
         }
 
         // Count distinct identities for pagination total, separate query so EF
@@ -487,23 +523,7 @@ public sealed class ConsentRepository : IConsentRepository
                 LastChanged = g.Max(r => r.ChangedAt)
             });
 
-        IQueryable<IdentityInfo> sorted = sortBy?.ToLowerInvariant() switch
-        {
-            "id" => sortDir == "asc"
-                ? grouped.OrderBy(i => i.EmailHash)
-                : grouped.OrderByDescending(i => i.EmailHash),
-            "buckets" => sortDir == "asc"
-                ? grouped.OrderBy(i => i.BucketCount)
-                : grouped.OrderByDescending(i => i.BucketCount),
-            "firstseen" => sortDir == "asc"
-                ? grouped.OrderBy(i => i.FirstSeen)
-                : grouped.OrderByDescending(i => i.FirstSeen),
-            _ => sortDir == "asc"
-                ? grouped.OrderBy(i => i.LastChanged)
-                : grouped.OrderByDescending(i => i.LastChanged)
-        };
-
-        var paged = await sorted
+        var paged = await SortIdentities(grouped, sortBy, sortDir)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);
@@ -535,24 +555,40 @@ public sealed class ConsentRepository : IConsentRepository
         return rows.ToDictionary(r => r.EmailHash, r => new EncryptedContact(r.EncryptedEmail, r.EncryptedName));
     }
 
-    public async Task<IReadOnlyList<(string EmailHash, string? EncryptedEmail, string? EncryptedName)>> GetEmailHashMappingsAsync()
+    public IAsyncEnumerable<IdentityInfo> StreamIdentitiesAsync(string? bucket = null, string? sortBy = null, string? sortDir = null, CancellationToken ct = default)
     {
-        // Capped: encrypted values cannot be searched in SQL, so we decrypt in memory.
-        // 10k is a pragmatic upper bound to prevent unbounded work.
-        var rows = await _context.ConsentRecords
+        _context.Database.SetCommandTimeout(TimeSpan.FromMinutes(5));
+        var grouped = _context.ConsentRecords.AsNoTracking()
+            .Where(r => bucket == null || r.Bucket == bucket)
             .GroupBy(r => r.EmailHash)
-            .Select(g => new
+            .Select(g => new IdentityInfo
             {
                 EmailHash = g.Key,
-                EncryptedEmail = g.Where(r => r.EncryptedEmail != null).Select(r => r.EncryptedEmail).FirstOrDefault(),
-                EncryptedName = g.Where(r => r.EncryptedName != null).Select(r => r.EncryptedName).FirstOrDefault()
-            })
-            .OrderBy(r => r.EmailHash)
-            .Take(10_000)
-            .ToListAsync();
-
-        return rows.Select(r => (r.EmailHash, r.EncryptedEmail, r.EncryptedName)).ToList();
+                EncryptedEmail = g.Max(r => r.EncryptedEmail),
+                EncryptedName = g.Max(r => r.EncryptedName),
+                BucketCount = g.Select(r => r.Bucket).Distinct().Count(),
+                FirstSeen = g.Min(r => r.ChangedAt),
+                LastChanged = g.Max(r => r.ChangedAt)
+            });
+        return SortIdentities(grouped, sortBy, sortDir).AsAsyncEnumerable();
     }
+
+    private static IQueryable<IdentityInfo> SortIdentities(IQueryable<IdentityInfo> grouped, string? sortBy, string? sortDir) =>
+        sortBy?.ToLowerInvariant() switch
+    {
+        "id" => sortDir == "asc"
+            ? grouped.OrderBy(i => i.EmailHash)
+            : grouped.OrderByDescending(i => i.EmailHash),
+        "buckets" => sortDir == "asc"
+            ? grouped.OrderBy(i => i.BucketCount)
+            : grouped.OrderByDescending(i => i.BucketCount),
+        "firstseen" => sortDir == "asc"
+            ? grouped.OrderBy(i => i.FirstSeen)
+            : grouped.OrderByDescending(i => i.FirstSeen),
+        _ => sortDir == "asc"
+            ? grouped.OrderBy(i => i.LastChanged)
+            : grouped.OrderByDescending(i => i.LastChanged)
+    };
 
     public async Task<PagedResult<IdentityInfo>> GetIdentitiesByHashesAsync(
         IReadOnlyList<string> hashes, int page, int pageSize,
@@ -580,23 +616,7 @@ public sealed class ConsentRepository : IConsentRepository
                 LastChanged = g.Max(r => r.ChangedAt)
             });
 
-        IQueryable<IdentityInfo> sorted = sortBy?.ToLowerInvariant() switch
-        {
-            "id" => sortDir == "asc"
-                ? grouped.OrderBy(i => i.EmailHash)
-                : grouped.OrderByDescending(i => i.EmailHash),
-            "buckets" => sortDir == "asc"
-                ? grouped.OrderBy(i => i.BucketCount)
-                : grouped.OrderByDescending(i => i.BucketCount),
-            "firstseen" => sortDir == "asc"
-                ? grouped.OrderBy(i => i.FirstSeen)
-                : grouped.OrderByDescending(i => i.FirstSeen),
-            _ => sortDir == "asc"
-                ? grouped.OrderBy(i => i.LastChanged)
-                : grouped.OrderByDescending(i => i.LastChanged)
-        };
-
-        var paged = await sorted
+        var paged = await SortIdentities(grouped, sortBy, sortDir)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);

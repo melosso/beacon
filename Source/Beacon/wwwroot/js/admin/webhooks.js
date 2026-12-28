@@ -186,7 +186,6 @@ function closeOptionsModal(force) {
   webhookHeaders = {};
   bucketPermsData = [];
   document.getElementById("newBucketPermInput").value = "";
-  if (currentBucket) loadBucketFeatureBadges(currentBucket);
 
   // Remove modal param from URL
   const url = new URL(window.location);
@@ -205,9 +204,9 @@ async function loadBucketOptions() {
   const reason = emailDisabled
     ? "Email is turned off on this server (DISABLE_EMAIL_NOTIFICATIONS), so confirmation emails cannot be sent."
     : !appSettings.emailNotifications
-      ? "Email notifications are off. Turn them on under Settings, Email & storage to send confirmation emails."
+      ? "Email notifications are off. Turn them on under Settings, Connections to send confirmation emails."
       : (appSettings.emailProvider ?? "none") === "none"
-        ? "No email provider is set. Choose one under Settings, Email & storage to send confirmation emails."
+        ? "No email provider is set. Choose one under Settings, Connections to send confirmation emails."
         : !appSettings.enableDoubleOptIn
           ? "Double opt-in is off for all buckets. Turn it on under Settings, Modules to set it per bucket."
           : null;
@@ -887,7 +886,7 @@ function openEditPermissions(record) {
   );
 
   document.getElementById("editLanguage").value =
-    appSettings.uiLanguage || "en";
+    appSettings.defaultLanguage || "en";
 
   // Populate custom fields
   editCustomFields = { ...(editingRecord.customFields || {}) };
@@ -1064,6 +1063,7 @@ async function openOptOutPage(record) {
 
 // SSE WEBHOOK ERROR NOTIFICATIONS
 let eventSource = null;
+let streamOpened = false;
 
 // EventSource reconnects on network errors by itself; an HTTP error (expired session) closes it.
 function connectSSE() {
@@ -1073,9 +1073,22 @@ function connectSSE() {
     eventSource.addEventListener(type, (e) => handleSSEEvent(type, e.data));
   }
   // Reload workflow tasks on reconnect: the stream does not replay missed events.
-  eventSource.addEventListener("open", refreshWorkflow);
+  eventSource.addEventListener("open", () => {
+    if (streamOpened) refreshWorkflow();
+    streamOpened = true;
+  });
   eventSource.addEventListener("workflow-update", refreshWorkflow);
+  eventSource.addEventListener("error", checkConnection);
 }
+
+window.addEventListener("connectionrestored", () => {
+  if (eventSource?.readyState === EventSource.CLOSED) connectSSE();
+  // A reload of the view discards unsaved edits.
+  const scopes = document.querySelectorAll(".view.active");
+  if (document.querySelector("dialog[open]") || [...scopes].some(isDirty))
+    return;
+  restoreViewFromUrl();
+});
 
 function refreshWorkflow() {
   if (
@@ -1161,7 +1174,7 @@ function _flushConsentUpdates() {
 
     // Only re-render sidebar DOM when the bucket list itself changed
     if (sidebarChanged) {
-      renderBucketsSidebar();
+      renderBucketSwitch();
     }
 
     if (currentView === "overview") {

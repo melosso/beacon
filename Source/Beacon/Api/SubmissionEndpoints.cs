@@ -53,6 +53,7 @@ public static class SubmissionEndpoints
 
         routes.MapPost("/api/submission/{id:guid}/subscribe", Subscribe)
             .AllowAnonymous()
+            .WithMetadata(new RequestSizeLimitAttribute(64 * 1024))
             .RequireCors("PublicSubmission")
             .DisableAntiforgery()
             .WithTags(SubmissionTag)
@@ -840,13 +841,6 @@ public static class SubmissionEndpoints
         if (await bucketRepository.IsArchivedAsync(form.Bucket.Trim().ToLowerInvariant()))
             return ApiError.Conflict(ApiErrorCode.BucketArchived, "Bucket is archived.");
 
-        // Parse request body (JSON or form-encoded)
-        string? email = null;
-        string? name = null;
-        string? website = null;
-        string? consent = null;
-        string? redirectSuccess = null;
-        string? redirectError = null;
         var contentType = context.Request.ContentType ?? "";
         var isFormPost = contentType.Contains("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
 
@@ -855,45 +849,7 @@ public static class SubmissionEndpoints
             a != null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase)))
             isFormPost = false;
 
-        if (isFormPost)
-        {
-            var formData = await context.Request.ReadFormAsync();
-            email = formData["email"].FirstOrDefault();
-            name = formData["name"].FirstOrDefault();
-            website = formData["website"].FirstOrDefault();
-            consent = formData["consent"].FirstOrDefault();
-            redirectSuccess = formData["redirect_success"].FirstOrDefault();
-            redirectError = formData["redirect_error"].FirstOrDefault();
-        }
-        else
-        {
-            var request = await context.Request.ReadFromJsonAsync<SubmissionSubscribeRequest>();
-            email = request?.Email;
-            name = request?.Name;
-            website = request?.Website;
-            consent = request?.Consent;
-        }
-
-        if (name != null && name.Length > 250)
-            name = name[..250];
-
-        // Validate POST-supplied redirects against allowed origins; fall back to form-level redirects
-        if (isFormPost)
-        {
-            if (redirectSuccess != null && !IsRedirectAllowedForForm(form, redirectSuccess))
-                redirectSuccess = null;
-            if (redirectError != null && !IsRedirectAllowedForForm(form, redirectError))
-                redirectError = null;
-
-            redirectSuccess ??= form.RedirectSuccess;
-            redirectError ??= form.RedirectError;
-
-            if (form.DisableRedirects || !form.RedirectFormPost)
-            {
-                redirectSuccess = null;
-                redirectError = null;
-            }
-        }
+        var redirectError = isFormPost && !form.DisableRedirects && form.RedirectFormPost ? form.RedirectError : null;
 
         // Validate origin
         var origin = context.Request.Headers.Origin.FirstOrDefault()
@@ -929,6 +885,60 @@ public static class SubmissionEndpoints
             if (isFormPost)
                 return FormPostHtmlResult(form, "Too many requests. Try again in a minute.", StatusCodes.Status429TooManyRequests, BackUrl(form, context));
             return Results.Json(BuildJsonError("Too many requests. Try again in a minute.", form, ApiErrorCode.RateLimited), statusCode: StatusCodes.Status429TooManyRequests);
+        }
+
+        // Parse request body (JSON or form-encoded)
+        string? email = null;
+        string? name = null;
+        string? website = null;
+        string? consent = null;
+        string? redirectSuccess = null;
+        string? postedRedirectError = null;
+
+        try
+        {
+            if (isFormPost)
+            {
+                var formData = await context.Request.ReadFormAsync();
+                email = formData["email"].FirstOrDefault();
+                name = formData["name"].FirstOrDefault();
+                website = formData["website"].FirstOrDefault();
+                consent = formData["consent"].FirstOrDefault();
+                redirectSuccess = formData["redirect_success"].FirstOrDefault();
+                postedRedirectError = formData["redirect_error"].FirstOrDefault();
+            }
+            else
+            {
+                var request = await context.Request.ReadFromJsonAsync<SubmissionSubscribeRequest>();
+                email = request?.Email;
+                name = request?.Name;
+                website = request?.Website;
+                consent = request?.Consent;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or InvalidDataException)
+        {
+            throw new BadHttpRequestException("The request body is not valid JSON or form data.", ex);
+        }
+
+        if (name != null && name.Length > 250)
+            name = name[..250];
+
+        // Validate POST-supplied redirects against allowed origins; fall back to form-level redirects
+        if (isFormPost)
+        {
+            if (redirectSuccess != null && !IsRedirectAllowedForForm(form, redirectSuccess))
+                redirectSuccess = null;
+            if (IsRedirectAllowedForForm(form, postedRedirectError))
+                redirectError = postedRedirectError;
+
+            redirectSuccess ??= form.RedirectSuccess;
+
+            if (form.DisableRedirects || !form.RedirectFormPost)
+            {
+                redirectSuccess = null;
+                redirectError = null;
+            }
         }
 
         // Honeypot check
@@ -1081,7 +1091,8 @@ public static class SubmissionEndpoints
     {
         if (string.IsNullOrWhiteSpace(url))
             return false;
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        return url.All(c => c is >= ' ' and <= '~')
+               && Uri.TryCreate(url, UriKind.Absolute, out var uri)
                && (uri.Scheme == "http" || uri.Scheme == "https");
     }
 

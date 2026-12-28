@@ -82,6 +82,15 @@ public sealed class WebhookRepository : IWebhookRepository
             .ToListAsync();
     }
 
+    public Task<List<WebhookDeliveryError>> GetRecentErrorsAsync(IReadOnlyList<string> buckets, int countPerBucket = 5) =>
+        _context.WebhookConfigs
+            .Where(c => buckets.Contains(c.Bucket))
+            .SelectMany(c => _context.WebhookDeliveryErrors
+                .Where(e => e.Bucket == c.Bucket)
+                .OrderByDescending(e => e.OccurredAt)
+                .Take(countPerBucket))
+            .ToListAsync();
+
     public async Task DeleteErrorAsync(Guid id)
     {
         var error = await _context.WebhookDeliveryErrors.FindAsync(id);

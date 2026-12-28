@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Beacon.Core.Models;
 using Beacon.Core.Security;
@@ -78,9 +79,8 @@ public static partial class OidcEndpoints
         [FromServices] ILogger<Program> logger,
         CancellationToken ct)
     {
-        var bound = StateMatches(context.Request, state);
-        context.Response.Cookies.Delete(StateCookie, new CookieOptions { Path = FlowBase });
-        if (!bound) return Results.Redirect(Back(OidcFlow.Failed));
+        if (!StateMatches(context.Request, state)) return Results.Redirect(Back(OidcFlow.Failed));
+        context.Response.Cookies.Delete(StateCookie(state), new CookieOptions { Path = FlowBase });
 
         var flow = await OidcFlow.ClaimAsync(db, state, ct);
         if (flow is null) return Results.Redirect(Back(OidcFlow.Failed));
@@ -405,7 +405,7 @@ public static partial class OidcEndpoints
     }
 
     internal static async Task<string?> IssuerProblemAsync(OidcClient oidc, string authority, CancellationToken ct = default) =>
-        oidc.AllowPrivateNetwork || await SsrfGuard.ResolveAndValidateAsync(authority, ct) is not null
+        oidc.AllowPrivateNetwork || await SsrfGuard.ResolveAndValidateAsync(authority, ct: ct) is not null
             ? null
             : "The issuer resolves to a private or reserved address. Set ALLOW_PRIVATE_NETWORK=true to allow providers on your own network.";
 
@@ -414,10 +414,10 @@ public static partial class OidcEndpoints
             ? db.OidcProviders.FirstOrDefaultAsync(p => p.Slug == slug && p.IsEnabled, ct)
             : Task.FromResult<OidcProvider?>(null);
 
-    internal const string StateCookie = "beacon_oidc_state";
+    internal static string StateCookie(string state) => $"beacon_oidc_state_{state[..Math.Min(state.Length, 8)]}";
 
     internal static void BindState(HttpContext context, IWebHostEnvironment env, string state) =>
-        context.Response.Cookies.Append(StateCookie, state, new CookieOptions
+        context.Response.Cookies.Append(StateCookie(state), state, new CookieOptions
         {
             HttpOnly = true,
             Secure = !env.IsDevelopment(),
@@ -426,9 +426,9 @@ public static partial class OidcEndpoints
             MaxAge = OidcFlow.FlowLifetime
         });
 
-    internal static bool StateMatches(HttpRequest request, string? state) =>
+    internal static bool StateMatches(HttpRequest request, [NotNullWhen(true)] string? state) =>
         !string.IsNullOrEmpty(state)
-        && request.Cookies.TryGetValue(StateCookie, out var bound)
+        && request.Cookies.TryGetValue(StateCookie(state), out var bound)
         && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
             System.Text.Encoding.UTF8.GetBytes(bound), System.Text.Encoding.UTF8.GetBytes(state));
 

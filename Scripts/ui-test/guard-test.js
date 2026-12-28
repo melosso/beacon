@@ -48,7 +48,7 @@
     "sidebar bucket": () => showBucket("newsletter"),
     Cancel: () =>
       document
-        .querySelector('#nlStep1 [data-click="showView submissions"]')
+        .querySelector('#nlFormPanel [data-click="showView submissions"]')
         .click(),
     back: () => history.back(),
   };

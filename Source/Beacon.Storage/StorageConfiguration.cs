@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Beacon.Storage;
@@ -17,7 +18,7 @@ public static class StorageConfiguration
             switch (provider.ToLowerInvariant())
             {
                 case "sqlite":
-                    options.UseSqlite(connectionString).AddInterceptors(SqliteTempStoreInterceptor.Instance);
+                    options.UseSqlite(connectionString, SqliteOptions).AddInterceptors(SqliteTempStoreInterceptor.Instance);
                     break;
                 case "sqlserver":
                     options.UseSqlServer(connectionString);
@@ -54,6 +55,9 @@ public static class StorageConfiguration
 
         return services;
     }
+
+    internal static void SqliteOptions(SqliteDbContextOptionsBuilder options) =>
+        options.UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
 
     // EF Core creates a savepoint per SaveChanges in a transaction. SQLite writes savepoint journals over 64 KiB to temp files.
     private sealed class SqliteTempStoreInterceptor : DbConnectionInterceptor

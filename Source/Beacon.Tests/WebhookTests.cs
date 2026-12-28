@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Beacon.Core.Models;
 using Beacon.Core.Security;
 using Beacon.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Beacon.Tests;
@@ -290,7 +292,7 @@ public class WebhookTests
     private static (WebhookService service, WebhookDeliveryQueue queue) CreateSqliteWebhookService(SqliteConnection connection)
     {
         connection.Open();
-        var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection).Options);
+        var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         db.Database.EnsureCreated();
         var queue = new WebhookDeliveryQueue();
         return (new WebhookService(new WebhookRepository(db), new Encryptor(TestEncryptionKey), queue), queue);
@@ -338,7 +340,7 @@ public class WebhookTests
     {
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
-        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection).Options);
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
         var queue = new WebhookDeliveryQueue();
         var service = new WebhookService(new WebhookRepository(db), new Encryptor(TestEncryptionKey), queue);
@@ -363,6 +365,51 @@ public class WebhookTests
         await service.ReplayPendingAsync(DateTime.UtcNow.AddSeconds(1));
         Assert.False(await HasMessageAsync(queue));
         Assert.Equal(0, await db.PendingWebhooks.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Webhook_LoopbackReceiver_RequiresAllowPrivateNetwork(bool allowPrivateNetwork)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var url = $"http://127.0.0.1:{((System.Net.IPEndPoint)listener.LocalEndpoint).Port}/hook";
+        var network = new Beacon.Security.OutboundNetwork(allowPrivateNetwork);
+        var database = $"DataSource={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        using var connection = new SqliteConnection(database);
+        var (service, queue) = CreateSqliteWebhookService(connection);
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(database, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
+
+        var saved = (Microsoft.AspNetCore.Http.IStatusCodeHttpResult)await AdminEndpoints.SaveWebhookConfig(
+            TestBucket, new WebhookConfigRequest { Url = url, Method = "POST" }, service, new BucketRepository(db, new NullBeaconCacheService(), new Fakes.StubSystemConfigurationService(new SystemConfig())), network);
+        Assert.Equal(allowPrivateNetwork ? 200 : 400, saved.StatusCode);
+        if (!allowPrivateNetwork) await service.SaveWebhookConfigAsync(TestBucket, url, "POST", null, null);
+
+        var services = new ServiceCollection();
+        services.AddDbContext<BeaconDbContext>(o => o.UseSqlite(database, Beacon.Storage.StorageConfiguration.SqliteOptions));
+        services.AddSingleton(queue);
+        services.AddSingleton(new Encryptor(TestEncryptionKey));
+        services.AddScoped<IWebhookRepository, WebhookRepository>();
+        services.AddScoped<IWebhookService, WebhookService>();
+        await using var provider = services.BuildServiceProvider();
+        using var delivery = new WebhookDeliveryService(queue, provider.GetRequiredService<IServiceScopeFactory>(), new AdminNotificationService(), network, NullLogger<WebhookDeliveryService>.Instance);
+        await delivery.StartAsync(ct);
+        await service.TriggerWebhookAsync(TestBucket, CreateTriggerData());
+
+        if (allowPrivateNetwork)
+        {
+            using var client = await listener.AcceptTcpClientAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+            await client.GetStream().WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"u8.ToArray(), ct);
+        }
+        else
+        {
+            for (var i = 0; i < 100 && !await db.WebhookDeliveryErrors.AsNoTracking().AnyAsync(ct); i++) await Task.Delay(50, ct);
+            Assert.Contains("private/reserved", (await db.WebhookDeliveryErrors.AsNoTracking().SingleAsync(ct)).ErrorMessage);
+            Assert.False(listener.Pending());
+        }
+        await delivery.StopAsync(ct);
     }
 
     private static string Sign(string secret, string body) =>
@@ -895,6 +942,9 @@ public class WebhookTests
                     .Take(count)
                     .ToList());
         }
+
+        public async Task<List<WebhookDeliveryError>> GetRecentErrorsAsync(IReadOnlyList<string> buckets, int countPerBucket = 5) =>
+            [.. (await Task.WhenAll(buckets.Select(b => GetRecentErrorsAsync(b, countPerBucket)))).SelectMany(e => e)];
 
         public Task DeleteErrorAsync(Guid id)
         {

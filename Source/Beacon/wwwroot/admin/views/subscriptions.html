@@ -2,6 +2,7 @@
 <div id="view-subscriptions" class="view">
   <section class="header-container">
     <div>
+      <a href="#" class="crumb" id="subCrumb" data-click="loadIdentities" hidden>Subscribers</a>
       <h1 class="select-none" id="subTitle">Subscribers</h1>
       <span class="status-badge select-none" id="subBadge" hidden></span>
       <span
@@ -13,14 +14,6 @@
       >
     </div>
     <div class="bucket-actions">
-      <button
-        class="btn btn-outline"
-        id="subBackBtn"
-        data-click="loadIdentities"
-        hidden
-      >
-        Back
-      </button>
       <span class="relative" id="subIdentityActions" hidden>
         <button
           class="btn btn-outline"
@@ -96,25 +89,31 @@
     </div>
   </section>
 
-  <!-- Bulk action bar (visible when rows are selected) -->
-  <div class="bulk-bar" id="subBulkBar" hidden>
-    <span class="text-muted" id="subBulkCount">0 selected</span>
-    <button
-      class="btn btn-outline btn-sm"
-      data-click="openSubExportModal"
-      data-admin-only
-    >
-      Export
-    </button>
-    <button class="btn btn-outline btn-sm" data-click="openIdentityDeleteModal">
-      Delete
-    </button>
-    <button
-      class="btn btn-outline btn-sm ml-auto"
-      data-click="clearSubSelection"
-    >
-      Clear
-    </button>
+  <div class="table-toolbar" id="subToolbar">
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="subSearch" placeholder="Search subscribers" aria-label="Search subscribers" autocomplete="off" spellcheck="false" data-input="searchIdentities">
+    </label>
+    <!-- Bulk action bar (visible when rows are selected) -->
+    <div class="bulk-bar" id="subBulkBar" hidden>
+      <span class="text-muted" id="subBulkCount">0 selected</span>
+      <button
+        class="btn btn-outline btn-sm"
+        data-click="openSubExportModal"
+        data-admin-only
+      >
+        Export
+      </button>
+      <button class="btn btn-outline btn-sm" data-click="openIdentityDeleteModal">
+        Delete
+      </button>
+      <button
+        class="btn btn-outline btn-sm ml-auto"
+        data-click="clearSubSelection"
+      >
+        Clear
+      </button>
+    </div>
   </div>
 
   <div class="table-wrapper">

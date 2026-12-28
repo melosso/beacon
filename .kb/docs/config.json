@@ -73,7 +73,6 @@
     {
       "text": "More",
       "items": [
-        { "text": "Demo", "link": "https://beacon-demo.melosso.com/" },
         { "text": "Downloads", "link": "https://github.com/melosso/beacon/releases" }
       ]
     }

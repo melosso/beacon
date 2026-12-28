@@ -44,7 +44,7 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
 
     public Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(
         string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default,
-        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null)
+        IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null, string? actorSearch = null)
         => Task.FromResult(new PagedResult<ConsentAuditEntry>
             { Records = [], Total = 0, Page = page, PageSize = pageSize });
 
@@ -207,7 +207,10 @@ internal sealed class InMemoryConsentRepository : IConsentRepository
     public Task<PagedResult<IdentityInfo>> GetIdentitiesAsync(int page, int pageSize, string? sortBy = null, string? sortDir = null, string? search = null, CancellationToken ct = default)
         => throw new NotImplementedException();
 
-    public Task<IReadOnlyList<(string EmailHash, string? EncryptedEmail, string? EncryptedName)>> GetEmailHashMappingsAsync()
+    public Task<IReadOnlyList<EmailPermissions>> GetBucketRecordsByHashesAsync(string bucket, IReadOnlyList<string> hashes, CancellationToken ct = default)
+        => throw new NotImplementedException();
+
+    public IAsyncEnumerable<IdentityInfo> StreamIdentitiesAsync(string? bucket = null, string? sortBy = null, string? sortDir = null, CancellationToken ct = default)
         => throw new NotImplementedException();
 
     public Task<PagedResult<IdentityInfo>> GetIdentitiesByHashesAsync(IReadOnlyList<string> hashes, int page, int pageSize, string? sortBy = null, string? sortDir = null, CancellationToken ct = default)

@@ -48,7 +48,7 @@ In Production, Beacon encrypts the required keys and `CONNECTION_STRING` in `app
 
 SQLite runs in WAL mode, so your database consists of three files: `Beacon.db`, `Beacon.db-wal` and `Beacon.db-shm`. Back up all three together, or use `sqlite3 Beacon.db ".backup copy.db"`.
 
-Turn on database optimization (Settings > System > Enable optimization) to run `VACUUM` and `ANALYZE` on the schedule in `optimizationCron` (default `0 3 * * 0`, UTC). Make sure you have free disk space equal to the database size, as `VACUUM` needs it. Writes wait until `VACUUM` completes. Other providers maintain storage and statistics themselves.
+Turn on database optimization (Settings > Maintenance > **Optimization**) to run `VACUUM` and `ANALYZE` on the schedule in `optimizationCron` (default `0 3 * * 0`, UTC). Make sure you have free disk space equal to the database size, as `VACUUM` needs it. Writes wait until `VACUUM` completes. Other providers maintain storage and statistics themselves.
 
 ## Host-based routing
 
@@ -62,7 +62,18 @@ Use host-based routing to separate public API and admin traffic by subdomain, be
 | `TRUST_FORWARDED_HEADERS` | Trust `X-Forwarded-*` headers | `true` |
 | `KNOWN_PROXIES` | Trusted proxy IPs or CIDRs. Defaults to private and loopback ranges | `10.0.0.0/8` |
 | `RATE_LIMIT_PER_MINUTE` | Requests per client IP per minute. Sign-in and export endpoints keep a limit of 10. Default: `1500` | `6000` |
-| `PUBLIC_URL` | Base URL of confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry | `https://beacon-api.example.com` |
+| `PUBLIC_URL` | Base URL of preference links, embed code and confirmation email links. Defaults to `https://` plus the first `API_HOSTS` entry | `https://beacon-api.example.com` |
+
+## HTTPS
+
+Serve the admin panel over HTTPS. The admin session cookie is `Secure`: browsers accept it on `http://localhost` and refuse it on a plain-HTTP LAN address. Plain HTTP also exposes passwords and API keys to the network.
+
+1. Terminate TLS in a reverse proxy in front of `API_PORT` and `ADMIN_PORT`.
+2. Set `PUBLIC_URL`, `API_HOSTS` and `ADMIN_HOSTS` to your public host names.
+3. Set `TRUST_FORWARDED_HEADERS=true` and set `KNOWN_PROXIES` to the address of your proxy.
+4. Block direct access to `API_PORT` and `ADMIN_PORT`. A trusted address sets the client IP that the rate limits use.
+
+Beacon logs a warning at startup if `TRUST_FORWARDED_HEADERS` is on and `KNOWN_PROXIES` is empty. In Docker, your proxy connects from its container or network gateway address, not from `127.0.0.1`.
 
 ## Port-based routing
 
@@ -80,8 +91,9 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 | `USER_AUTHENTICATION` | `user`, `api` or `both`. Empty: `ADMIN_API_KEY` is the sole credential | `both` |
 | `ENFORCE_HTTPS` | Redirect HTTP to HTTPS and send HSTS headers. Set if Beacon terminates TLS | `false` |
 | `DISABLE_EMAIL_NOTIFICATIONS` | Disable all outgoing email. Not editable in the admin panel | `false` |
-| `DEMO_MODE` | Block non-admin users from changing their own password or API key. Not editable in the admin panel | `false` |
 | `ALLOW_PRIVATE_NETWORK` | Allow sign-in providers and object storage on private, loopback or link-local addresses. Off: Beacon refuses to contact a provider or storage endpoint that resolves to such an address | `false` |
+
+Beacon pauses email after 10 failed emails in a row and keeps the queue. Fix the email settings, then select **Resume sending** in the admin panel. Change the limit under Settings > Connections > **Error limit**; `0` never pauses.
 
 ## Admin sessions
 
@@ -107,13 +119,13 @@ Use roles to decide who can change how Beacon works. For instance, give your mar
 | `admin` | Everything, including settings, users, API keys, webhooks, workflow approvals, exports and bucket removal |
 | `user` | Look up and update subscribers and consent, archive buckets, edit permissions and forms, and read the audit log |
 
-Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Users, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
+Admin-only controls stay visible for a `user`, but disabled. Hover a control to see "Admins only". Change a role under Settings > Access, or with `accounts promote` and `accounts demote` (see [Command line](/guide/cli)).
 
 ## Object storage
 
 Use object storage to keep uploaded logos and exports in an S3-compatible bucket, such as AWS S3, Cloudflare R2 or MinIO.
 
-1. Open Settings > Email & storage > **Object storage**.
+1. Open Settings > Connections > **Object storage**.
 2. Select a provider and enter the bucket name, access key ID and secret access key.
 3. For Cloudflare R2 and MinIO, enter the endpoint URL. For AWS S3, enter the region.
 4. Enter the public URL that serves the files.
@@ -128,7 +140,7 @@ Good to know:
 
 ## Data protection
 
-Manage data protection in the admin panel (Settings, Data policies and Connectors). Beacon stores these values in the database.
+Manage data protection in the admin panel (Settings > Maintenance and Settings > Connections). Beacon stores these values in the database.
 
 | Setting | Behavior | Default |
 |---|---|---|

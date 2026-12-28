@@ -19,7 +19,7 @@ public class ConsentAuditRepositoryTests : IDisposable
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
         var options = new DbContextOptionsBuilder<BeaconDbContext>()
-            .UseSqlite(_connection)
+            .UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions)
             .Options;
         _db = new BeaconDbContext(options);
         _db.Database.EnsureCreated();
@@ -53,6 +53,13 @@ public class ConsentAuditRepositoryTests : IDisposable
 
         var byIssuer = await _repository.GetAuditAsync(null, null, 1, 10, TestContext.Current.CancellationToken, actorId: "anna");
         Assert.Equal(user.Id, Assert.Single(byIssuer.Records).Id);
+
+        async Task<IEnumerable<Guid>> SearchAsync(string text, params string[] hashes) =>
+            (await _repository.GetAuditAsync(null, null, 1, 10, TestContext.Current.CancellationToken, hashes, actorSearch: text)).Records.Select(e => e.Id);
+        Assert.Equal([user.Id], await SearchAsync("ANN"));
+        Assert.Equal([admin.Id], await SearchAsync("admin*"));
+        Assert.Empty(await SearchAsync("dmin*"));
+        Assert.Equal(new[] { admin.Id, user.Id }.Order(), (await SearchAsync("anna", admin.EmailHash)).Order());
     }
 
     [Fact]
@@ -202,7 +209,7 @@ public class ConsentAuditRepositoryTests : IDisposable
         _db.ChangeTracker.Clear();
 
         var failing = new FailingSaveInterceptor();
-        await using (var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).AddInterceptors(failing).Options))
+        await using (var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).AddInterceptors(failing).Options))
         {
             failing.Armed = true;
             await Assert.ThrowsAsync<DbUpdateException>(() => new ConsentRepository(db).DeleteRecordAsync("bucket-a", "hash1", "ops"));

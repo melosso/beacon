@@ -14,6 +14,9 @@ public sealed class EmailQueueEntry
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? SentAt { get; set; }
     public DateTime? ConfirmedAt { get; set; }
+    /// <summary>Lifetime of a confirmation link. Restarts when the email is sent.</summary>
+    public static readonly TimeSpan LinkLifetime = TimeSpan.FromDays(7);
+
     public DateTime ExpiresAt { get; set; }
     public int AttemptCount { get; set; } = 0;
     public string? LastError { get; set; }

@@ -39,7 +39,7 @@ public sealed class StateMachineTests : IDisposable
     {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
-        _options = new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options;
+        _options = new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options;
         _db = new BeaconDbContext(_options);
         _db.Database.EnsureCreated();
     }
@@ -190,7 +190,7 @@ public sealed class StateMachineTests : IDisposable
     {
         await Consent().OverrideAsync(Bucket, Email, Permission, ConsentStatus.PendingConfirmation);
         var renew = new RenewBeforeUpdate();
-        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).AddInterceptors(renew).Options);
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).AddInterceptors(renew).Options);
 
         var purged = await new ConsentRepository(db).PurgePendingConfirmationAsync(DateTime.UtcNow.AddSeconds(1), "test", Ct);
 
@@ -238,7 +238,7 @@ public sealed class StateMachineTests : IDisposable
             other.ConsentRecords.Add(Record(winner));
             other.SaveChanges();
         });
-        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).AddInterceptors(race).Options);
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).AddInterceptors(race).Options);
 
         var wrote = await new ConsentRepository(db).UpsertAsync(Record(incoming), insertOnly: insertOnly);
 
@@ -256,7 +256,7 @@ public sealed class StateMachineTests : IDisposable
             using var other = new BeaconDbContext(_options);
             other.ConsentRecords.ExecuteUpdate(s => s.SetProperty(r => r.Status, ConsentStatus.OptedIn));
         });
-        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).AddInterceptors(race).Options);
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).AddInterceptors(race).Options);
 
         var wrote = await new ConsentRepository(db).UpsertAsync(Record(ConsentStatus.PendingConfirmation));
 
@@ -478,6 +478,8 @@ public sealed class StateMachineTests : IDisposable
         Assert.Equal(task.ScheduledAt.AddDays(1), cutoff);
     }
 
+    private static readonly string[] RecordReads = ["/api/bucket/{bucket}/records", "/api/admin/buckets/{bucket}/records", "/api/admin/identities"];
+
     [Fact]
     public void BulkReadEndpoints_RequireExportRateLimit()
     {
@@ -488,12 +490,12 @@ public sealed class StateMachineTests : IDisposable
             .SelectMany(d => d.Endpoints)
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText is { } route
-                && (route.EndsWith("/export", StringComparison.Ordinal) || route.EndsWith("/bucket/{bucket}/records", StringComparison.Ordinal)))
+                && (route.EndsWith("/export", StringComparison.Ordinal) || RecordReads.Contains(route)))
             .ToList();
 
-        Assert.Contains(bulk, e => e.RoutePattern.RawText == "/api/bucket/{bucket}/records");
+        Assert.All(RecordReads, route => Assert.Contains(bulk, e => e.RoutePattern.RawText == route));
         // Paged record reads use the records budget (Program.cs).
-        Assert.All(bulk, e => Assert.Equal(e.RoutePattern.RawText!.EndsWith("/bucket/{bucket}/records", StringComparison.Ordinal) ? "records" : "export",
+        Assert.All(bulk, e => Assert.Equal(RecordReads.Contains(e.RoutePattern.RawText) ? "records" : "export",
             e.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName));
     }
 
@@ -803,7 +805,7 @@ public sealed class SqliteMigratorTests
     {
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
-        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection).Options);
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         db.Database.EnsureCreated();
         db.Database.ExecuteSqlRaw("DROP TABLE SurveyResponses");
         db.Database.ExecuteSqlRaw("""
@@ -833,7 +835,7 @@ public sealed class SqliteMigratorTests
     {
         using var connection = new SqliteConnection("DataSource=:memory:");
         connection.Open();
-        using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection).Options);
+        using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         db.Database.EnsureCreated();
         db.Database.ExecuteSqlRaw("ALTER TABLE ConsentRecords DROP COLUMN EncryptedName");
         db.Database.ExecuteSqlRaw("ALTER TABLE WorkflowTasks DROP COLUMN PolicyDays");

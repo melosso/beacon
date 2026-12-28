@@ -14,6 +14,9 @@ public sealed class EmailSenderService {
     // A single, static instance prevents socket exhaustion under concurrent load.
     private static readonly HttpClient _httpClient = new HttpClient();
 
+    // SmtpClient applies its own Timeout to synchronous sends only.
+    internal TimeSpan SendTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     private readonly Encryptor _encryptor;
     private readonly ILogger<EmailSenderService> _logger;
     private readonly BrandIdentityService _brandService;
@@ -30,12 +33,15 @@ public sealed class EmailSenderService {
         var provider = config.EmailProvider?.Trim().ToLowerInvariant() ?? string.Empty;
         _logger.LogInformation("Email queue: sending confirmation email via {Provider} to {Email} (queue={Id})", provider, toEmail[..3] + "...", entry.Id);
 
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(SendTimeout);
+
         try
         {
             var result = await (provider switch
             {
-                "resend" => SendViaResendAsync(toEmail, entry, config, cancellationToken),
-                "smtp"   => SendViaSmtpAsync(toEmail, entry, config, cancellationToken),
+                "resend" => SendViaResendAsync(toEmail, entry, config, timeout.Token),
+                "smtp"   => SendViaSmtpAsync(toEmail, entry, config, timeout.Token),
                 _        => Task.FromResult(false)
             });
 
@@ -50,6 +56,15 @@ public sealed class EmailSenderService {
 
             return result;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ServerErrorCode(ex, toEmail) is { } code)
+        {
+            _logger.LogError("Email queue: {Provider} server error {Code} (queue={Id}): {Message}", provider, code, entry.Id, ex.Message);
+            throw new EmailServerException(code, ex);
+        }
         catch (System.Net.Mail.SmtpException ex)
         {
             _logger.LogError("Email queue: SMTP error sending confirmation email via {Provider} (queue={Id}): {Message}", provider, entry.Id, ex.Message);
@@ -61,6 +76,22 @@ public sealed class EmailSenderService {
             throw;
         }
     }
+
+    // Null: the error concerns one recipient or one message.
+    private static string? ServerErrorCode(Exception ex, string toEmail) => ex switch
+    {
+        OperationCanceledException => "Timeout",
+        // SmtpClient refuses a non-ASCII local part with the status of a connection failure.
+        SmtpException { StatusCode: SmtpStatusCode.GeneralFailure } when !Ascii.IsValid(toEmail.AsSpan(0, toEmail.LastIndexOf('@'))) => null,
+        SmtpException { StatusCode: SmtpStatusCode.GeneralFailure } and not SmtpFailedRecipientException => "Connection failed",
+        // 221 and 421: service closing. 454, 530, 534, 535 and 538: TLS or sign-in.
+        SmtpException { StatusCode: var status } and not SmtpFailedRecipientException when (int)status is 221 or 421 or 454 or 530 or 534 or 535 or 538 =>
+            $"SMTP {(int)status}",
+        HttpRequestException { StatusCode: null } => "Connection failed",
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError } http =>
+            $"HTTP {(int)http.StatusCode!}",
+        _ => null
+    };
 
     private async Task<BrandIdentitySettings?> GetBrandSettingsAsync(string bucket, CancellationToken ct)
     {

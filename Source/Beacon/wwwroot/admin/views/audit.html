@@ -3,37 +3,46 @@
   <section class="header-container">
     <div>
       <h1 class="select-none">Audit</h1>
-      <span class="status-badge select-none">Consent and feedback history</span>
-    </div>
-    <div class="bucket-actions">
-      <select
-        id="auditTypeFilter"
-        class="appearance-select"
-        aria-label="Activity type"
-        data-change="setAuditTypeFilter $value"
-      >
-        <option value="">All activity</option>
-        <option value="ConsentChange">Consent changes</option>
-        <option value="Feedback">Feedback</option>
-        <option value="Configuration">Configuration changes</option>
-      </select>
-      <button class="btn btn-outline" data-click="loadAudit">Refresh</button>
     </div>
   </section>
+  <div class="table-toolbar">
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="auditSearch" placeholder="Search subscriber or actor" aria-label="Search by subscriber, actor or workflow ID" autocomplete="off" spellcheck="false" data-input="searchAudit">
+    </label>
+    <select
+      id="auditBucketFilter"
+      class="appearance-select"
+      aria-label="Bucket"
+      data-change="setAuditBucketFilter $value"
+    ></select>
+    <select
+      id="auditTypeFilter"
+      class="appearance-select"
+      aria-label="Activity type"
+      data-change="setAuditTypeFilter $value"
+    >
+      <option value="">All activity</option>
+      <option value="ConsentChange">Consent changes</option>
+      <option value="Feedback">Feedback</option>
+      <option value="Configuration">Configuration changes</option>
+    </select>
+    <button type="button" class="btn btn-ghost" id="auditClearBtn" data-click="clearAuditFilters" hidden>Clear filters</button>
+  </div>
+
   <div class="table-wrapper">
     <div class="scroll-area">
       <table class="table-fixed table-audit">
         <thead>
           <tr id="auditTableHead">
-            <th>Timestamp</th>
-            <th>Type</th>
-            <th>Email or ID</th>
+            <th class="col-date">Time</th>
+            <th class="col-email">Subscriber</th>
             <th>Bucket</th>
             <th>Permission</th>
-            <th>Change</th>
-            <th>Source</th>
-            <th>Actor</th>
-            <th></th>
+            <th class="col-change">Change</th>
+            <th class="col-count">Source</th>
+            <th class="col-actor">Actor</th>
+            <th class="col-actions col-actions--pair"></th>
           </tr>
         </thead>
         <tbody id="auditBody"></tbody>

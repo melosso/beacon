@@ -25,8 +25,7 @@ const KNOWN_PERMISSIONS = [
 let _apiKeysAll = [],
   _apiKeysPage = 1,
   _apiKeysPageSize = 25;
-let _editApiKeyId = null;
-let _rotatedApiKey = "";
+let _editApiKey = null;
 let _newRawApiKey = "";
 
 async function loadApiKeys() {
@@ -75,22 +74,21 @@ function renderApiKeysPagination() {
   });
 }
 
-function renderPermissionBadges(permissions) {
-  if (!permissions?.length) return html`<span class="text-muted">—</span>`;
-  return permissions.map(
-    (p) =>
-      html`<span class="status-badge status-badge--sm${p === "_all" ? "" : " status-badge-muted"}">${p}</span>`,
+function apiKeyPermissions(permissions) {
+  const names = (permissions ?? []).map((p) =>
+    p === "_all" ? "Full access" : p,
   );
+  return names.join(", ") || "—";
 }
 
 function apiKeyStatus(k) {
-  if (!k.isEnabled) return { label: "Disabled", tone: "text-muted" };
+  if (!k.isEnabled) return { label: "Disabled", tone: "unset" };
   const now = new Date();
   if (k.activeFrom && now < parseServerDate(k.activeFrom))
-    return { label: "Pending", tone: "text-warning" };
+    return { label: "Pending", tone: "pending" };
   if (k.activeUntil && now > parseServerDate(k.activeUntil))
-    return { label: "Expired", tone: "text-danger" };
-  return { label: "Active", tone: "text-success" };
+    return { label: "Expired", tone: "opted-out" };
+  return { label: "Active", tone: "opted-in" };
 }
 
 function renderApiKeysTable(keys) {
@@ -112,9 +110,9 @@ function renderApiKeysTable(keys) {
       const st = apiKeyStatus(k);
       return html`
         <tr>
-          <td><strong>${k.name}</strong>${k.user ? html` <span class="status-badge status-badge--sm status-badge-muted">User</span>` : nothing}</td>
-          <td>${renderPermissionBadges(k.permissions)}</td>
-          <td><span class=${st.tone}>${st.label}</span></td>
+          <td><strong>${k.name}</strong>${k.user ? html` <span class="muted">User</span>` : nothing}</td>
+          <td class="muted" data-tooltip=${apiKeyPermissions(k.permissions)}>${apiKeyPermissions(k.permissions)}</td>
+          <td><span class="status-chip ${st.tone}">${st.label}</span></td>
           <td>${k.activeUntil ? parseServerDate(k.activeUntil).toLocaleDateString(UI_LOCALE, { timeZone: "UTC" }) : html`<span class="text-muted">—</span>`}</td>
           <td>${k.createdAt ? parseServerDate(k.createdAt).toLocaleDateString(UI_LOCALE) : "-"}</td>
           <td>${k.lastUsedAt ? formatRelativeTime(k.lastUsedAt) : html`<span class="text-muted">${k.user ? "—" : "Never"}</span>`}</td>
@@ -128,25 +126,7 @@ function renderApiKeysTable(keys) {
                   ],
                 ]
               : [
-                  [
-                    "Edit permissions",
-                    () =>
-                      openEditApiKeyPermissionsModal(
-                        k.id,
-                        k.name,
-                        k.permissions || [],
-                      ),
-                  ],
-                  [
-                    "Edit validity window",
-                    () =>
-                      openEditApiKeyDatesModal(
-                        k.id,
-                        k.name,
-                        k.activeFrom || "",
-                        k.activeUntil || "",
-                      ),
-                  ],
+                  ["Edit API key", () => openEditApiKeyModal(k)],
                   [
                     k.isEnabled ? "Disable" : "Enable",
                     () => toggleApiKeyEnabled(k.id, k.isEnabled),
@@ -158,7 +138,6 @@ function renderApiKeysTable(keys) {
         </tr>`;
     })}`,
   );
-  staggerRows(tbody);
 }
 
 function buildPermissionCheckboxes(containerId, selected) {
@@ -337,106 +316,72 @@ async function rotateApiKey(id, name) {
         method: "POST",
       });
       if (result.ok) {
-        _rotatedApiKey = result.data.apiKey;
-        document.getElementById("apiKeyRevealDesc").textContent =
-          `New key for "${name}". Copy it now — it won't be shown again.`;
-        const revealOut = document.getElementById("apiKeyRevealOutput");
-        revealOut.textContent = _rotatedApiKey;
-        revealOut.setAttribute("data-uncopied", "");
-        openModal("apiKeyRevealModal");
-        triggerClass(revealOut, "key-new", 1200);
+        revealApiKey(result.data.apiKey, `New key for "${name}".`);
         loadApiKeys();
       }
     },
   );
 }
 
-function closeApiKeyRevealModal(force) {
-  closeModal("apiKeyRevealModal", force);
+// Shared by API keys, user keys and the own account key.
+function revealApiKey(key, description) {
+  document.getElementById("apiKeyRevealDesc").textContent = description;
+  const out = document.getElementById("apiKeyRevealOutput");
+  out.textContent = key;
+  out.setAttribute("data-uncopied", "");
+  openModal("apiKeyRevealModal");
+  triggerClass(out, "key-new", 1200);
 }
 
-function copyRotatedApiKey() {
-  if (!_rotatedApiKey) return;
-  document
-    .getElementById("apiKeyRevealOutput")
-    .removeAttribute("data-uncopied");
-  clipboardWrite(_rotatedApiKey).then(() => {
-    triggerClass(
-      document.getElementById("apiKeyRevealOutput"),
-      "key-copied",
-      700,
-    );
+function closeApiKeyRevealModal(force) {
+  if (closeModal("apiKeyRevealModal", force))
+    document.getElementById("apiKeyRevealOutput").textContent = "";
+}
+
+function copyRevealedApiKey() {
+  const out = document.getElementById("apiKeyRevealOutput");
+  if (!out.textContent) return;
+  out.removeAttribute("data-uncopied");
+  clipboardWrite(out.textContent).then(() => {
+    triggerClass(out, "key-copied", 700);
     notify("success", "API key copied");
   });
 }
 
-function openEditApiKeyPermissionsModal(id, name, permissions) {
-  _editApiKeyId = id;
-  document.getElementById("editApiKeyPermissionsDesc").textContent =
-    `Editing permissions for "${name}".`;
-  buildPermissionCheckboxes("editApiKeyPermissionsList", permissions);
-  const btn = document.getElementById("editApiKeyPermissionsSaveBtn");
-  btn.classList.remove("is-loading");
-  btn.disabled = false;
-  openModal("editApiKeyPermissionsModal");
+function openEditApiKeyModal(key) {
+  _editApiKey = {
+    id: key.id,
+    dates: [key.activeFrom, key.activeUntil].map(
+      (d) => d?.slice(0, 10) || null,
+    ),
+  };
+  document.getElementById("editApiKeyDesc").textContent =
+    `Permissions and dates of "${key.name}".`;
+  buildPermissionCheckboxes("editApiKeyPermissionsList", key.permissions || []);
+  _editApiKey.permissions = getCheckedPermissions(
+    "editApiKeyPermissionsList",
+  ).join();
+  document.getElementById("editApiKeyActiveFrom").value =
+    _editApiKey.dates[0] ?? "";
+  document.getElementById("editApiKeyActiveUntil").value =
+    _editApiKey.dates[1] ?? "";
+  openModal("editApiKeyModal");
 }
 
-function closeEditApiKeyPermissionsModal(force) {
-  if (!closeModal("editApiKeyPermissionsModal", force)) return;
-  _editApiKeyId = null;
+function closeEditApiKeyModal(force) {
+  if (closeModal("editApiKeyModal", force)) _editApiKey = null;
 }
 
-async function saveApiKeyPermissions() {
+async function saveApiKey() {
   const permissions = getCheckedPermissions("editApiKeyPermissionsList");
-  if (!permissions.length) {
-    notify("error", "Permission required", "Select at least one permission.");
-    return;
-  }
-  const btn = document.getElementById("editApiKeyPermissionsSaveBtn");
-  btn.classList.add("is-loading");
-  btn.disabled = true;
-  const result = await apiRequest(
-    `/api/admin/api-keys/${_editApiKeyId}/permissions`,
-    {
-      method: "PATCH",
-      body: { permissions },
-    },
-  );
-  btn.classList.remove("is-loading");
-  btn.disabled = false;
-  if (result.ok) {
-    closeEditApiKeyPermissionsModal(true);
-    loadApiKeys();
-    notify("success", "Permissions saved");
-  }
-}
-
-function openEditApiKeyDatesModal(id, name, activeFrom, activeUntil) {
-  _editApiKeyId = id;
-  document.getElementById("editApiKeyDatesDesc").textContent =
-    `Set validity window for "${name}".`;
-  document.getElementById("editApiKeyActiveFrom").value = activeFrom
-    ? activeFrom.substring(0, 10)
-    : "";
-  document.getElementById("editApiKeyActiveUntil").value = activeUntil
-    ? activeUntil.substring(0, 10)
-    : "";
-  const btn = document.getElementById("editApiKeyDatesSaveBtn");
-  btn.classList.remove("is-loading");
-  btn.disabled = false;
-  openModal("editApiKeyDatesModal");
-}
-
-function closeEditApiKeyDatesModal() {
-  closeModal("editApiKeyDatesModal");
-  _editApiKeyId = null;
-}
-
-async function saveApiKeyDates() {
   const activeFrom =
     document.getElementById("editApiKeyActiveFrom").value || null;
   const activeUntil =
     document.getElementById("editApiKeyActiveUntil").value || null;
+  if (!permissions.length) {
+    notify("error", "Permission required", "Select at least one permission.");
+    return;
+  }
   if (
     activeFrom &&
     activeUntil &&
@@ -446,19 +391,34 @@ async function saveApiKeyDates() {
     return;
   }
 
-  const btn = document.getElementById("editApiKeyDatesSaveBtn");
+  const edit = _editApiKey;
+  const url = `/api/admin/api-keys/${edit.id}`;
+  const btn = document.getElementById("editApiKeySaveBtn");
   btn.classList.add("is-loading");
   btn.disabled = true;
-  const body = { activeFrom, activeUntil };
-  const result = await apiRequest(
-    `/api/admin/api-keys/${_editApiKeyId}/dates`,
-    { method: "PATCH", body },
-  );
+  let ok = true;
+  // Only changed parts are sent. A retry after a partial failure skips the saved part.
+  if (permissions.join() !== edit.permissions) {
+    ok = (
+      await apiRequest(`${url}/permissions`, {
+        method: "PATCH",
+        body: { permissions },
+      })
+    ).ok;
+    if (ok) edit.permissions = permissions.join();
+  }
+  if (ok && [activeFrom, activeUntil].join() !== edit.dates.join()) {
+    ok = (
+      await apiRequest(`${url}/dates`, {
+        method: "PATCH",
+        body: { activeFrom, activeUntil },
+      })
+    ).ok;
+  }
   btn.classList.remove("is-loading");
   btn.disabled = false;
-  if (result.ok) {
-    closeEditApiKeyDatesModal();
-    loadApiKeys();
-    notify("success", "Validity window saved");
-  }
+  loadApiKeys();
+  if (!ok) return;
+  if (_editApiKey === edit) closeEditApiKeyModal(true);
+  notify("success", "API key saved");
 }

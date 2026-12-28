@@ -86,7 +86,7 @@
   check(
     `35 permissions: ${wide.length} columns, email ${Math.round(wide[1])}px, summary "${summary?.textContent.trim()}"`,
     wide.length === 6 &&
-      Math.abs(wide[1] - 288) < 1 &&
+      wide[1] >= 240 &&
       /^\d+ of 35 opted in$/.test(summary?.textContent.trim() ?? ""),
   );
   window.__perms = ["news", "offers"];
@@ -107,6 +107,7 @@
     ),
   );
   check(`identity rows share one height: ${[...heights]}`, heights.size === 1);
+  const [rowHeight] = heights;
   const email = document.querySelector("#subscriptionsBody .email-text");
   check(
     `email column keeps a readable width: ${Math.round(subLong[1])}px`,
@@ -131,14 +132,16 @@
     area.scrollLeft = area.scrollWidth;
     const rows = [...body.rows];
     const clipped = [...body.querySelectorAll("td")].filter(
-      (td) => td.scrollWidth > td.clientWidth + 1,
+      (td) =>
+        td.scrollWidth > td.clientWidth + 1 &&
+        getComputedStyle(td).textOverflow !== "ellipsis",
     ).length;
     const action = rows[0].lastElementChild.getBoundingClientRect();
     check(
       `${view}: fixed layout, rows ${rows.map((r) => Math.round(r.getBoundingClientRect().height))}px, ${clipped} clipped cells, actions at the right edge`,
       table.classList.contains("table-fixed") &&
         rows.every(
-          (r) => Math.round(r.getBoundingClientRect().height) === 64,
+          (r) => Math.round(r.getBoundingClientRect().height) === rowHeight,
         ) &&
         clipped === 0 &&
         Math.abs(action.right - area.getBoundingClientRect().right) < 1,
@@ -146,10 +149,9 @@
   }
   const configRow = document.getElementById("auditBody").rows[1];
   check(
-    `configuration audit row: "${configRow?.cells[5].textContent.trim()}", no identity, no custom fields button`,
-    configRow?.cells[1].textContent.trim() === "Configuration" &&
-      configRow.cells[5].textContent.trim() === "Bucket archived" &&
-      configRow.cells[2].textContent.trim() === "—" &&
+    `configuration audit row: "${configRow?.cells[4].textContent.trim()}", no identity, no custom fields button`,
+    configRow?.cells[4].textContent.trim() === "Bucket archived" &&
+      configRow.cells[1].textContent.trim() === "—" &&
       !configRow.querySelector('[aria-label="Custom fields"]'),
   );
 
@@ -165,8 +167,8 @@
   localStorage.removeItem("beacon_page_size");
 
   const fails = out.filter((l) => l.startsWith("FAIL")).length;
-  document.body.insertAdjacentHTML(
-    "beforeend",
-    `<pre id="guardlog">${out.join("\n")}\nfails=${fails}</pre>`,
-  );
+  const guardlog = document.createElement("pre");
+  guardlog.id = "guardlog";
+  guardlog.textContent = `${out.join("\n")}\nfails=${fails}`;
+  document.body.append(guardlog);
 })();

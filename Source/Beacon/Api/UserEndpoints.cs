@@ -264,6 +264,11 @@ public static class UserEndpoints
             error = "Password must be at least 12 characters.";
             return false;
         }
+        if (password.Length > AuthEndpoints.MaxPasswordLength)
+        {
+            error = $"Password must be at most {AuthEndpoints.MaxPasswordLength} characters.";
+            return false;
+        }
         return true;
     }
 

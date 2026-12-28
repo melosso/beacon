@@ -1,19 +1,17 @@
 // TOKEN GENERATION
 function handleGenerateToken() {
-  const btn = document.getElementById("generateTokenBtn");
-  if (btn.textContent === "Create new token") {
+  if (!document.getElementById("tokenOutputWrapper").hidden) {
     clearTokenForm();
+    document.getElementById("tokenBucket").focus();
   } else {
     generateToken().catch((err) => {
       console.error("Token generation failed:", err);
       notify(
         "error",
-        "Token generation failed",
+        "Subscriber not added",
         "Check the server logs and retry.",
       );
       document.getElementById("generateTokenBtn").disabled = false;
-      document.getElementById("generateTokenBtn").textContent =
-        "Generate token";
     });
   }
 }
@@ -36,7 +34,7 @@ function prefillTokenFromIdentity() {
 function openNewTokenSheet(pushState = true) {
   if (!isModalOpen("newTokenSheet")) {
     document.getElementById("tokenLanguage").value =
-      appSettings.uiLanguage || "en";
+      appSettings.defaultLanguage || "en";
     prefillTokenFromIdentity();
     document.getElementById("newTokenTitle").textContent =
       currentView === "subscriptions" && subDetailHash
@@ -59,15 +57,13 @@ function clearTokenForm() {
   document.getElementById("tokenExpiry").value = DEFAULT_EXPIRY_DAYS;
   document.getElementById("tokenAllowReplay").checked = true;
   document.getElementById("tokenLanguage").value =
-    appSettings.uiLanguage || "en";
-  document.getElementById("tokenOutputWrapper").hidden = true;
-  document.getElementById("tokenOutput").textContent = "";
-  document.getElementById("generateTokenBtn").textContent = "Generate token";
-  document.getElementById("viewTokenBucketBtn").hidden = true;
+    appSettings.defaultLanguage || "en";
+  document.getElementById("tokenOutput").value = "";
+  document.getElementById("tokenLinkSettings").open = false;
+  showTokenResult(false);
   document.getElementById("tokenDoubleOptInNotice").hidden = true;
   document.getElementById("tokenSkipEmailGroup").hidden = true;
   document.getElementById("tokenSendConfirmation").checked = true;
-  document.getElementById("tokenFormFields").classList.remove("frozen");
 
   tokenPermissions.clear();
   removedPermissions.clear();
@@ -76,6 +72,16 @@ function clearTokenForm() {
 
   tokenCustomFields = {};
   renderTokenCustomFieldsDisplay();
+}
+
+function showTokenResult(done) {
+  document.getElementById("tokenFormFields").hidden = done;
+  document.getElementById("tokenCustomFieldsBtn").hidden = done;
+  document.getElementById("tokenOutputWrapper").hidden = !done;
+  document.getElementById("viewTokenBucketBtn").hidden = !done;
+  document.getElementById("generateTokenBtn").textContent = done
+    ? "Add another"
+    : "Add subscriber";
 }
 
 async function generateToken() {
@@ -160,14 +166,11 @@ async function generateToken() {
 
     if (result.ok) {
       const tokenUrl = `${PUBLIC_URL || API_BASE}/u/${result.data.tokens[0].token}`;
-      document.getElementById("tokenOutput").textContent = tokenUrl;
-      document.getElementById("tokenOutputWrapper").hidden = false;
-      document.getElementById("tokenOutput").hidden = false;
-      document.getElementById("viewTokenBucketBtn").hidden = false;
-      document
-        .getElementById("tokenOutputWrapper")
-        .scrollIntoView({ behavior: "smooth", block: "nearest" });
-      btn.textContent = "Create new token";
+      document.getElementById("tokenOutput").value = tokenUrl;
+      document.getElementById("tokenOutputHint").textContent =
+        `Expires in ${expiryDays} day${expiryDays === 1 ? "" : "s"}.${allowReplay ? "" : " Works once."}`;
+      showTokenResult(true);
+      document.getElementById("tokenCopyBtn").focus();
 
       // Use the server-confirmed doubleOptIn flag to determinee whether to show the confirmation email notice, not the client-side bucket setting which may be stalee
       const doubleOptInConfirmed =
@@ -181,12 +184,10 @@ async function generateToken() {
 
       const toastMsg =
         doubleOptInConfirmed && hasOptIn
-          ? "Token generated and confirmation email queued."
-          : "Token created.";
-      notify("success", "Token generated", toastMsg);
+          ? "Confirmation email queued."
+          : "Preference link ready to copy.";
+      notify("success", "Subscriber added", toastMsg);
 
-      // Freeze the form fields until the user starts a new token
-      document.getElementById("tokenFormFields").classList.add("frozen");
       guardReset("newTokenSheet");
 
       loadBuckets();
@@ -211,15 +212,8 @@ function openTokenBucketView() {
   const params = new URLSearchParams({ view: "bucket", bucket });
   if (email) {
     params.set("q", email);
-    params.set("qtype", "email");
   }
   window.location.href = `${window.location.pathname}?${params}`;
-}
-
-function copyTokenLink() {
-  const text = document.getElementById("tokenOutput").textContent;
-  clipboardWrite(text);
-  notify("success", "Token URL copied");
 }
 
 let copyClickTimer = null;
@@ -315,8 +309,7 @@ function formatDate(dateStr) {
 }
 
 // REMOVE BUCKET
-let generatedPassphrase = "";
-let bucketToRemove = "";
+let removal = null;
 
 // ARCHIVE
 let archiveTargetBucket = "";
@@ -400,63 +393,64 @@ function initiateRemoval() {
     );
     return;
   }
-  bucketToRemove = currentBucket;
+  const bucket = currentBucket;
   if (!closeOptionsModal()) return;
-  showRemoveModal();
+  initiateBucketRemoval(bucket);
 }
 
 function initiateBucketRemoval(bucket) {
-  bucketToRemove = bucket;
-  showRemoveModal();
   closeAllMenus();
+  openRemoveModal(
+    "Remove bucket",
+    html`Removing <strong>${bucket}</strong> permanently deletes all of its consent records.`,
+    async () => {
+      const result = await apiRequest(
+        `/api/admin/buckets/${encodeURIComponent(bucket)}`,
+        { method: "DELETE" },
+      );
+      if (!result.ok) return false;
+      notify("success", "Bucket removed", `${bucket} is deleted.`);
+      await loadBuckets();
+      showView("overview");
+      return true;
+    },
+  );
 }
 
-function showRemoveModal() {
-  generatedPassphrase = makePassphrase();
-
-  document.getElementById("passphraseDisplay").textContent =
-    generatedPassphrase;
+// The action returns true if the item is removed. The dialog stays open on failure.
+function openRemoveModal(title, message, action) {
+  removal = { passphrase: makePassphrase(), action };
+  document.getElementById("removeModalTitle").textContent = title;
+  document.getElementById("confirmRemoveBtn").textContent = title;
+  paint(document.getElementById("removeModalMessage"), message);
+  document.getElementById("passphraseDisplay").textContent = removal.passphrase;
   document.getElementById("passphraseInput").value = "";
-  document.getElementById("confirmRemoveBtn").classList.remove("active");
+  verifyPassphrase();
   openModal("removeModal");
 }
 
 function verifyPassphrase() {
-  const input = document
-    .getElementById("passphraseInput")
-    .value.toUpperCase()
-    .trim();
+  const input = document.getElementById("passphraseInput").value;
+  const matches = input.toUpperCase().trim() === removal?.passphrase;
   const btn = document.getElementById("confirmRemoveBtn");
-
-  if (input === generatedPassphrase) {
-    btn.classList.add("active");
-  } else {
-    btn.classList.remove("active");
-  }
+  btn.classList.toggle("active", matches);
+  btn.disabled = !matches;
+  return matches;
 }
 
 async function confirmRemoval() {
-  if (!bucketToRemove) return;
-
-  const result = await apiRequest(
-    `/api/admin/buckets/${encodeURIComponent(bucketToRemove)}`,
-    {
-      method: "DELETE",
-    },
-  );
-
-  if (result.ok) {
-    notify("success", "Bucket removed", `${bucketToRemove} is deleted.`);
-    closeRemoveModal();
-    await loadBuckets();
-    showView("overview");
-  }
+  if (!verifyPassphrase()) return;
+  const current = removal;
+  document.getElementById("confirmRemoveBtn").disabled = true;
+  const removed = await current.action();
+  if (removal !== current) return;
+  if (removed) closeRemoveModal();
+  else verifyPassphrase();
 }
 
 function closeRemoveModal() {
   closeModal("removeModal");
-  generatedPassphrase = "";
-  bucketToRemove = "";
+  removal = null;
 }
 
 const PASSPHRASE_WORDS = [
@@ -516,8 +510,6 @@ function makePassphrase() {
 
 // BUCKET PERMISSIONS MANAGEMENT
 let bucketPermsData = [];
-let permToRemove = "";
-let permRemovePassphrase = "";
 
 function renderBucketPermsGrid() {
   const container = document.getElementById("bucketPermsGrid");
@@ -602,58 +594,25 @@ async function addBucketPermission() {
 }
 
 function showPermRemoveModal(perm) {
-  permToRemove = perm;
-  document.getElementById("permRemoveName").textContent =
-    formatPermission(perm);
-
-  permRemovePassphrase = makePassphrase();
-
-  document.getElementById("permPassphraseDisplay").textContent =
-    permRemovePassphrase;
-  document.getElementById("permPassphraseInput").value = "";
-  document.getElementById("confirmPermRemoveBtn").classList.remove("active");
-  openModal("permissionRemoveModal");
-}
-
-function verifyPermPassphrase() {
-  const input = document
-    .getElementById("permPassphraseInput")
-    .value.toUpperCase()
-    .trim();
-  const btn = document.getElementById("confirmPermRemoveBtn");
-
-  if (input === permRemovePassphrase) {
-    btn.classList.add("active");
-  } else {
-    btn.classList.remove("active");
-  }
-}
-
-async function confirmPermRemoval() {
-  if (!permToRemove || !currentBucket) return;
-
-  const result = await apiRequest(
-    `/api/admin/buckets/${encodeURIComponent(currentBucket)}/permissions/${encodeURIComponent(permToRemove)}`,
-    {
-      method: "DELETE",
+  const bucket = currentBucket;
+  openRemoveModal(
+    "Remove permission",
+    html`Removing <strong>${formatPermission(perm)}</strong> permanently deletes its consent records in this bucket.`,
+    async () => {
+      const result = await apiRequest(
+        `/api/admin/buckets/${encodeURIComponent(bucket)}/permissions/${encodeURIComponent(perm)}`,
+        { method: "DELETE" },
+      );
+      if (!result.ok) return false;
+      notify(
+        "success",
+        "Permission removed",
+        `${formatPermission(perm)} and its records are deleted.`,
+      );
+      await loadBucketPerms();
+      // Refresh the main bucket view
+      await loadBucket(bucket);
+      return true;
     },
   );
-
-  if (result.ok) {
-    notify(
-      "success",
-      "Permission removed",
-      `${formatPermission(permToRemove)} and its records are deleted.`,
-    );
-    closePermRemoveModal();
-    await loadBucketPerms();
-    // Refresh the main bucket view
-    await loadBucket(currentBucket);
-  }
-}
-
-function closePermRemoveModal() {
-  closeModal("permissionRemoveModal");
-  permRemovePassphrase = "";
-  permToRemove = "";
 }

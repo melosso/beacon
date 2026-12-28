@@ -16,7 +16,7 @@ public sealed class BeaconCliTests : IDisposable
     public BeaconCliTests()
     {
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         DatabaseMigrator.Initialize(_db);
     }
 

@@ -26,8 +26,12 @@ public sealed class EmailDispatchTrigger
             if (shouldRelease) _lastSignalAt = now;
         }
 
-        if (!shouldRelease) return;
+        if (shouldRelease) SignalNow();
+    }
 
+    /// <summary>Signals the worker without the cooldown. No-op if a signal is already pending.</summary>
+    public void SignalNow()
+    {
         try { _signal.Release(); }
         catch (SemaphoreFullException) { return; }
     }

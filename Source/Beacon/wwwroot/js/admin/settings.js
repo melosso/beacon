@@ -9,8 +9,8 @@ const settingsDefaults = {
   enableCaching: false,
   theme: "system",
   font: "plex",
-  defaultLanguage: "en",
-  uiLanguage: "en",
+  defaultLanguage:
+    typeof DEFAULT_LANGUAGE !== "undefined" ? DEFAULT_LANGUAGE : "en",
   loginFooterEnabled: false,
   loginFooter: "",
   promoBarEnabled: false,
@@ -33,6 +33,7 @@ const settingsDefaults = {
   enableUtmTracking: false,
   enableUnsubscribeSurveys: false,
   emailQueueCron: "*/5 * * * *",
+  emailErrorLimit: 10,
   dataPoliciesEnabled: false,
   dataPolicyCron: "0 0 * * *",
   retentionPurgeEnabled: false,
@@ -81,9 +82,6 @@ function loadSettings() {
   // Default language select
   const langEl = document.getElementById("setting-defaultLanguage");
   if (langEl) langEl.value = appSettings.defaultLanguage || "en";
-  // UI language select
-  const uiLangEl = document.getElementById("setting-uiLanguage");
-  if (uiLangEl) uiLangEl.value = appSettings.uiLanguage || "en";
   // Theme radios
   const themeEl = document.querySelector(
     `input[name="setting-theme"][value="${appSettings.theme || "system"}"]`,
@@ -92,7 +90,7 @@ function loadSettings() {
   applyAppearance();
   const mode = typeof USER_AUTH_METHOD !== "undefined" ? USER_AUTH_METHOD : "";
   showSettingsSection(
-    mode && currentUserRole !== "admin" ? "appearance" : "general",
+    mode && currentUserRole !== "admin" ? "account" : "general",
     false,
   );
   // Load server-side settings
@@ -224,9 +222,18 @@ async function loadServerSettings() {
     const utmToggle = document.getElementById("setting-enableUtmTracking");
     if (utmToggle) utmToggle.checked = appSettings.enableUtmTracking;
     appSettings.perPermissionEmail = res.data.perPermissionEmail ?? false;
+    document.getElementById("setting-perPermissionEmail").value = String(
+      appSettings.perPermissionEmail,
+    );
     appSettings.emailQueueCron = res.data.emailQueueCron ?? "*/5 * * * *";
     const cronEl = document.getElementById("setting-emailQueueCron");
-    if (cronEl) cronEl.value = appSettings.emailQueueCron;
+    if (cronEl) {
+      cronEl.value = appSettings.emailQueueCron;
+      validateCronInput(cronEl);
+    }
+    appSettings.emailErrorLimit = res.data.emailErrorLimit ?? 10;
+    document.getElementById("setting-emailErrorLimit").value =
+      appSettings.emailErrorLimit;
     appSettings.emailQueueRetentionDays =
       res.data.emailQueueRetentionDays ?? 90;
     appSettings.requireUserSignIn = res.data.requireUserSignIn ?? false;
@@ -240,6 +247,8 @@ async function loadServerSettings() {
       res.data.erasureNoticeIncludeEmail ?? false;
     document.getElementById("setting-erasureNoticeEnabled").checked =
       appSettings.erasureNoticeEnabled;
+    document.getElementById("setting-erasureNoticeIncludeEmail").checked =
+      appSettings.erasureNoticeIncludeEmail;
     // Data Policies
     appSettings.dataPoliciesEnabled = res.data.dataPoliciesEnabled ?? true;
     appSettings.dataPolicyCron = res.data.dataPolicyCron ?? "0 0 * * *";
@@ -253,6 +262,7 @@ async function loadServerSettings() {
       res.data.retentionPurgeRequireApproval ?? true;
     appSettings.pendingConfirmationPurgeRequireApproval =
       res.data.pendingConfirmationPurgeRequireApproval ?? true;
+    syncDataPolicyFields();
     appSettings.loginFooterEnabled = res.data.loginFooterEnabled ?? false;
     appSettings.loginFooter = res.data.loginFooter ?? "";
     const footerToggle = document.getElementById("setting-loginFooterEnabled");
@@ -296,48 +306,69 @@ function applyAppearance() {
   }
   // Appearance changes persist immediately, no save button needed
   try {
-    localStorage.setItem("beacon_settings", JSON.stringify(appSettings));
+    const { theme: savedTheme, font } = appSettings;
+    localStorage.setItem(
+      "beacon_settings",
+      JSON.stringify({ theme: savedTheme, font }),
+    );
   } catch {}
   syncThemeToggle();
 }
 
-const _adminOnlySections = new Set([
-  "general",
-  "modules",
-  "data-policies",
-  "integration",
-  "system",
-  "users",
-  "api-keys",
-  "connectors",
-  "personalisation",
-]);
+const SETTINGS_GROUPS = {
+  account: ["account", "appearance"],
+  general: ["general", "modules"],
+  access: ["users", "api-keys"],
+  connections: ["integration", "connectors"],
+  branding: ["personalisation"],
+  maintenance: ["data-policies", "system"],
+};
 
+// Accepts a group name or the name of one section in a group.
 function showSettingsSection(section, pushState = true) {
   const mode = typeof USER_AUTH_METHOD !== "undefined" ? USER_AUTH_METHOD : "";
-  if (mode && currentUserRole !== "admin" && _adminOnlySections.has(section)) {
-    showSettingsSection(mode ? "appearance" : section, pushState);
+  const restricted = Boolean(mode) && currentUserRole !== "admin";
+  const group = Object.keys(SETTINGS_GROUPS).find(
+    (name) => name === section || SETTINGS_GROUPS[name].includes(section),
+  );
+  if (!group || (restricted && group !== "account")) {
+    showSettingsSection(restricted ? "account" : "general", pushState);
     return;
   }
+  const sections = SETTINGS_GROUPS[group];
+  document.querySelectorAll(".settings-section").forEach((el) => {
+    const name = el.id.replace("settings-section-", "");
+    el.classList.toggle("active", sections.includes(name));
+  });
   document
-    .querySelectorAll(".settings-section")
-    .forEach((s) => s.classList.remove("active"));
-  document
-    .querySelectorAll(".settings-subnav-item")
-    .forEach((i) => i.classList.remove("active"));
-  document
-    .getElementById(`settings-section-${section}`)
-    ?.classList.add("active");
-  if (pushState)
-    updateUrl({
-      view: "settings",
-      section,
+    .querySelectorAll("#view-settings .settings-subnav-item")
+    .forEach((el) => {
+      const current = el.dataset.section === group;
+      el.classList.toggle("active", current);
+      if (current) el.setAttribute("aria-current", "page");
+      else el.removeAttribute("aria-current");
     });
-  if (section === "users") loadUsers();
-  if (section === "api-keys") loadApiKeys();
-  if (section === "account") loadAccount();
-  if (section === "data-policies") loadDataPoliciesSection();
-  if (section === "personalisation") loadBrandIdentities();
+  if (pushState) updateUrl({ view: "settings", section });
+  if (group === "access") {
+    loadUsers();
+    loadApiKeys();
+  }
+  if (group === "account") loadAccount();
+  if (group === "connections") loadEmailPause();
+  if (group === "maintenance") loadDataPoliciesSection();
+  if (group === "branding") loadBrandIdentities();
+  // scrollIntoView also scrolls the page shell.
+  const content = document.querySelector("#view-settings .settings-content");
+  content.scrollTop = 0;
+  if (sections.indexOf(section) > 0)
+    content.scrollTop =
+      document
+        .getElementById(`settings-section-${section}`)
+        .getBoundingClientRect().top - content.getBoundingClientRect().top;
+  const nav = document.querySelector("#view-settings .settings-subnav");
+  nav.scrollLeft +=
+    nav.querySelector("[aria-current]").getBoundingClientRect().left -
+    nav.getBoundingClientRect().left;
 }
 
 function saveSetting(key, value) {
@@ -403,6 +434,58 @@ async function saveSettingImmediate(key, value) {
   await saveCurrentSettings();
 }
 
+async function saveEmailErrorLimit(input) {
+  await saveNumberSetting("emailErrorLimit", input);
+  await loadEmailPause();
+}
+
+async function loadEmailPause() {
+  if (currentUserRole !== "admin") return;
+  const res = await apiRequest("/api/admin/email-queue/status");
+  if (!res.ok) return;
+  const { paused, pausedAt, lastError, waiting } = res.data;
+  for (const el of document.querySelectorAll("[data-email-paused]")) {
+    el.hidden = !paused;
+    paint(
+      el,
+      paused
+        ? html`<span
+              ><strong>Email sending is paused.</strong> The mail server failed
+              too often (${lastError}, ${formatDate(pausedAt)}). Waiting emails:
+              ${formatNumber(waiting)}. Check the email settings, then resume.</span
+            >
+            <span class="flex gap-2">
+              ${
+                el.closest("#view-settings")
+                  ? nothing
+                  : html`<button
+                      class="btn btn-outline btn-sm"
+                      @click=${() => openSettingsSection("connections")}
+                    >
+                      Email settings
+                    </button>`
+              }
+              <button class="btn btn-primary btn-sm" @click=${resumeEmailSending}>
+                Resume sending
+              </button>
+            </span>`
+        : nothing,
+    );
+  }
+}
+
+async function resumeEmailSending(event) {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  const res = await apiRequest("/api/admin/email-queue/resume", {
+    method: "POST",
+  });
+  btn.disabled = false;
+  if (!res.ok) return;
+  notify("success", "Sending resumed", "Waiting emails go out now.");
+  await loadEmailPause();
+}
+
 async function onObjectStorageToggle(checkbox) {
   if (
     checkbox.checked &&
@@ -429,9 +512,6 @@ async function onObjectStorageToggle(checkbox) {
 }
 
 async function saveCurrentSettings() {
-  try {
-    localStorage.setItem("beacon_settings", JSON.stringify(appSettings));
-  } catch {}
   const res = await apiRequest("/api/admin/settings", {
     method: "PUT",
     body: {
@@ -475,6 +555,7 @@ async function saveCurrentSettings() {
       enableUnsubscribeSurveys: appSettings.enableUnsubscribeSurveys,
       perPermissionEmail: appSettings.perPermissionEmail,
       emailQueueCron: appSettings.emailQueueCron,
+      emailErrorLimit: appSettings.emailErrorLimit,
       emailQueueRetentionDays: appSettings.emailQueueRetentionDays,
       webhooksEnabled: appSettings.webhooksEnabled,
       requireUserSignIn: appSettings.requireUserSignIn,
@@ -512,6 +593,13 @@ const CRON_REGEX =
 function validateCronInput(input) {
   const valid = CRON_REGEX.test(input.value.trim());
   input.setAttribute("aria-invalid", String(!valid));
+  const label = document.querySelector(`[data-cron-label="${input.id}"]`);
+  if (label)
+    label.textContent = valid
+      ? (CRON_FIELDS[input.id].presets.find(
+          (p) => p.expr === input.value.trim(),
+        )?.label ?? "Custom schedule (UTC)")
+      : "Invalid schedule. Pick one from the list.";
   return valid;
 }
 
@@ -657,8 +745,8 @@ function showCronSuggestions(
     html`${matches.map(
       (p, idx) => html`
     <div class="autocomplete-item" data-index=${idx} @click=${() => selectCronPreset(inputId, p.expr)} @mouseenter=${() => highlightCron(dropdown, idx)}>
-      <div class="bucket-name">${p.expr}</div>
-      <div class="bucket-info">${p.label}</div>
+      <div class="bucket-name">${p.label}</div>
+      <div class="bucket-info">${p.expr}</div>
     </div>`,
     )}`,
   );

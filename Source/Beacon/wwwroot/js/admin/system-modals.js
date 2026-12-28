@@ -414,26 +414,6 @@ async function saveEmailSettings() {
   closeEmailSettingsModal(true);
 }
 
-function openDoubleOptInSettingsModal() {
-  const perPerm = appSettings.perPermissionEmail ?? false;
-  document.getElementById("setting-perPermissionEmail").value = String(perPerm);
-  openModal("doubleOptInSettingsModal");
-}
-
-function closeDoubleOptInSettingsModal() {
-  closeModal("doubleOptInSettingsModal");
-}
-
-function openErasureNoticeModal() {
-  document.getElementById("setting-erasureNoticeIncludeEmail").checked =
-    !!appSettings.erasureNoticeIncludeEmail;
-  openModal("erasureNoticeModal");
-}
-
-function closeErasureNoticeModal() {
-  closeModal("erasureNoticeModal");
-}
-
 function toggleReveal(inputId, btn) {
   const input = document.getElementById(inputId);
   const isHidden = input.type === "password";
@@ -597,7 +577,6 @@ function setupUserAuthNav(role) {
         : "Admins only";
     }
   }
-  document.getElementById("settingsNavAccount").hidden = false;
   const authNotice = document.getElementById("users-auth-disabled-notice");
   if (authNotice) authNotice.hidden = mode;
 }

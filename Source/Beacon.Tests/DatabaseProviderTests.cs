@@ -1,7 +1,9 @@
 using Beacon.Core.Models;
+using Beacon.Core.Services;
 using Beacon.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.MsSql;
 using Testcontainers.MySql;
 using Testcontainers.PostgreSql;
@@ -38,6 +40,53 @@ public abstract class DatabaseProviderTests
         using var db = CreateDbContext();
         // Non-SQLite providers return after EnsureCreated; SQLite runs the full migrator.
         DatabaseMigrator.Initialize(db);
+    }
+
+    [Fact]
+    public async Task ContactSearch_SupportsEveryListSizeOnEveryProvider()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        var repo = new ConsentRepository(db);
+        var bucket = $"scan-{Guid.NewGuid():N}"[..20];
+        string[] stored = [.. Enumerable.Range(0, 3).Select(_ => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)))];
+        foreach (var hash in stored)
+            await repo.UpsertAsync(MakeRecord(bucket, hash, "newsletter", ConsentStatus.OptedIn, "email", "name"));
+        await repo.AddConfigurationAuditAsync(bucket, "updated", null, "Anna", ct);
+
+        var streamed = await repo.StreamIdentitiesAsync(bucket, "id", "asc", ct).ToListAsync(ct);
+        Assert.Equal(stored.Order(StringComparer.Ordinal), streamed.Select(i => i.EmailHash));
+        Assert.All(streamed, i => Assert.Equal(("email", "name", 1), (i.EncryptedEmail, i.EncryptedName, i.BucketCount)));
+        Assert.Equal(3, (await repo.GetIdentitiesAsync(1, 10, search: stored[0], ct: ct)).Records.Count(i => i.EmailHash == stored[0]) + 2);
+        Assert.Equal(stored, (await repo.GetBucketRecordsByHashesAsync(bucket, stored, ct)).Select(r => r.EmailHash));
+
+        foreach (var size in new[] { ConsentRepository.MaxHashesPerQuery, ConsentRepository.MaxHashesPerQuery + 1 })
+        {
+            string[] hashes = [.. stored, .. Enumerable.Range(0, size - stored.Length).Select(i => i.ToString("x64"))];
+            Assert.Equal(3, (await repo.GetIdentitiesByHashesAsync(hashes, 1, 10, ct: ct)).Total);
+            Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes)).Total);
+            Assert.Equal(3, (await repo.GetAuditAsync(bucket, null, 1, 10, ct, hashes, actorSearch: "none")).Total);
+            var withActor = await repo.GetAuditAsync(bucket, null, 1, 2, ct, hashes, actorSearch: "ann");
+            Assert.Equal((4, 2), (withActor.Total, withActor.Records.Count));
+            Assert.Equal("updated", withActor.Records[0].Action);
+        }
+    }
+
+    [Fact]
+    public async Task SystemConfiguration_FirstSaveAndUpdate_Persist()
+    {
+        await using (var db = CreateDbContext())
+            DatabaseMigrator.Initialize(db);
+        await using var provider = new ServiceCollection().AddScoped(_ => CreateDbContext()).BuildServiceProvider();
+        var service = new SystemConfigurationService(provider.GetRequiredService<IServiceScopeFactory>(), new SystemConfig());
+
+        foreach (var footer in new[] { "first", "second" })
+        {
+            await service.SaveAsync(new SystemConfig { LoginFooter = footer });
+            await using var db = CreateDbContext();
+            Assert.Contains(footer, (await db.SystemConfigurations.SingleAsync(c => c.Id == 1, TestContext.Current.CancellationToken)).Configuration);
+        }
     }
 
     [Fact]
@@ -170,6 +219,72 @@ public abstract class DatabaseProviderTests
             Assert.False(await db.PendingWebhooks.AnyAsync(p => p.Bucket == bucket, ct));
             Assert.Equal("[]", await db.BucketOptions.Where(o => o.Bucket == bucket).Select(o => o.SurveyConfig).SingleAsync(ct));
         }
+    }
+
+    [Fact]
+    public async Task EmailQueueState_PausesAtTheLimitAndResumesOnce()
+    {
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        var queue = new EmailQueueRepository(db);
+
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var entry = new EmailQueueEntry { Bucket = "b", EncryptedEmail = "x", EmailHash = "h", Permission = "p", Language = "en", ConfirmationToken = Guid.NewGuid().ToString("N"), ConfirmationUrl = "https://example.com", ExpiresAt = DateTime.UtcNow.AddDays(-1) };
+            await queue.EnqueueAsync(entry);
+            ids.Add(entry.Id);
+        }
+
+        Assert.False(await queue.RecordServerErrorAsync(ids[0], "Timeout", 2));
+        Assert.False(await queue.RecordServerErrorAsync(ids[0], "Timeout", 2));
+        await queue.ResetServerErrorsAsync();
+        Assert.False(await queue.RecordServerErrorAsync(ids[0], "Timeout", 2));
+        Assert.True(await queue.RecordServerErrorAsync(ids[1], "HTTP 503", 2));
+        Assert.False(await queue.RecordServerErrorAsync(ids[2], "Timeout", 2));
+        await queue.PruneExpiredAsync();
+        await queue.ResetServerErrorsAsync();
+
+        var paused = await queue.GetStateAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((3, true, "Timeout"), (paused.ConsecutiveErrors, paused.PausedAt is not null, paused.LastError));
+        Assert.True(await queue.ResumeAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(3, (await queue.GetPendingBatchAsync()).Count);
+        Assert.False(await queue.ResumeAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, (await queue.GetStateAsync(TestContext.Current.CancellationToken)).ConsecutiveErrors);
+    }
+
+    // Upgrade path: the table is missing in databases created by an earlier version.
+    [Fact]
+    public async Task Initialize_CreatesTheEmailQueueStateTable()
+    {
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        await db.Database.ExecuteSqlRawAsync(db.Database.ProviderName!.Contains("Npgsql") ? "DROP TABLE \"EmailQueueState\"" : "DROP TABLE EmailQueueState", TestContext.Current.CancellationToken);
+
+        DatabaseMigrator.Initialize(db);
+
+        Assert.Equal(0, (await new EmailQueueRepository(db).GetStateAsync(TestContext.Current.CancellationToken)).ConsecutiveErrors);
+    }
+
+    [Fact]
+    public async Task GetRecentErrorsAsync_LimitsEachBucketToItsNewestErrors()
+    {
+        await using var db = CreateDbContext();
+        DatabaseMigrator.Initialize(db);
+        var repository = new WebhookRepository(db);
+        string[] buckets = [$"a{Guid.NewGuid():N}"[..20], $"b{Guid.NewGuid():N}"[..20]];
+        foreach (var bucket in buckets)
+        {
+            await repository.UpsertAsync(new WebhookConfig { Id = Guid.NewGuid(), Bucket = bucket, EncryptedUrl = "", EncryptedMethod = "" });
+            for (var i = 0; i < 4; i++)
+                await repository.AddErrorAsync(new WebhookDeliveryError { Id = Guid.NewGuid(), Bucket = bucket, ErrorMessage = $"error {i}", OccurredAt = DateTime.UtcNow.AddMinutes(-i) });
+        }
+
+        var errors = await repository.GetRecentErrorsAsync(buckets, countPerBucket: 2);
+
+        var byBucket = errors.ToLookup(e => e.Bucket, e => e.ErrorMessage);
+        Assert.All(buckets, b => Assert.Equal(["error 0", "error 1"], byBucket[b].Order()));
+        Assert.Empty(await repository.GetRecentErrorsAsync([]));
     }
 
     [Fact]
@@ -505,7 +620,11 @@ public abstract class DatabaseProviderTests
 
         await using (var db = CreateDbContext())
         {
-            DatabaseMigrator.Initialize(db);
+            using (var errors = new CommandErrors(db))
+            {
+                DatabaseMigrator.Initialize(db);
+                Assert.Empty(errors.Messages);
+            }
             var suppressed = await new ConsentRepository(db).GetSuppressedAsync([erased, kept], ct);
             Assert.Contains(erased, suppressed);
             Assert.DoesNotContain(kept, suppressed);
@@ -518,6 +637,36 @@ public abstract class DatabaseProviderTests
             DatabaseMigrator.Initialize(db);
             Assert.Empty(await new ConsentRepository(db).GetSuppressedAsync([erased], ct));
         }
+    }
+
+    // EF Core writes each failed command to the log, also if the caller handles the exception.
+    private sealed class CommandErrors : IObserver<System.Diagnostics.DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly BeaconDbContext _db;
+        private readonly List<IDisposable> _subscriptions = [];
+
+        public CommandErrors(BeaconDbContext db)
+        {
+            _db = db;
+            _subscriptions.Add(System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(this));
+        }
+
+        public List<string> Messages { get; } = [];
+
+        public void OnNext(System.Diagnostics.DiagnosticListener listener)
+        {
+            if (listener.Name == DbLoggerCategory.Name) _subscriptions.Add(listener.Subscribe(this));
+        }
+
+        public void OnNext(KeyValuePair<string, object?> item)
+        {
+            if (item.Value is Microsoft.EntityFrameworkCore.Diagnostics.CommandErrorEventData error && ReferenceEquals(error.Context, _db))
+                Messages.Add(error.Exception.Message);
+        }
+
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+        public void Dispose() => _subscriptions.ForEach(s => s.Dispose());
     }
 
     [Fact]
@@ -560,7 +709,7 @@ public sealed class SqliteDatabaseTests : DatabaseProviderTests, IDisposable
     }
 
     protected override BeaconDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        new(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
 
     public void Dispose() => _connection.Dispose();
 }

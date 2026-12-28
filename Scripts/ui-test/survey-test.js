@@ -70,15 +70,15 @@
   await wait(400);
   const body = document.getElementById("auditBody");
   const cells = [...body.querySelectorAll("tr")].map((tr) =>
-    tr.children[1]?.textContent.trim(),
+    tr.children[4]?.textContent.trim().replace(/\s+/g, " "),
   );
   const text = body.textContent;
   const reason =
     (text.match(/Reason:/g) ?? []).length === 1 &&
     text.includes("Reason: Too many emails") &&
-    (text.match(/Survey not answered/g) ?? []).length === 1;
-  const types = cells.join("|") === "Feedback|Consent change|Consent change";
-  const header = document.querySelectorAll("#auditTableHead th").length === 9;
+    body.querySelectorAll('[aria-label="Survey not answered"]').length === 1;
+  const types = cells[0] === "Reason: Too many emails";
+  const header = document.querySelectorAll("#auditTableHead th").length === 8;
 
   const select = document.getElementById("auditTypeFilter");
   select.value = "Feedback";

@@ -20,6 +20,7 @@ public class BeaconDbContext : DbContext
     public DbSet<BucketPermission> BucketPermissions => Set<BucketPermission>();
     public DbSet<SystemConfiguration> SystemConfigurations => Set<SystemConfiguration>();
     public DbSet<EmailQueueEntry> EmailQueueEntries => Set<EmailQueueEntry>();
+    public DbSet<EmailQueueState> EmailQueueStates => Set<EmailQueueState>();
     public DbSet<BucketOptions> BucketOptions => Set<BucketOptions>();
     public DbSet<User> Users => Set<User>();
     public DbSet<OidcProvider> OidcProviders => Set<OidcProvider>();
@@ -152,6 +153,14 @@ public class BeaconDbContext : DbContext
             entity.ToTable("SystemConfiguration");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Configuration).IsRequired();
+        });
+
+        modelBuilder.Entity<EmailQueueState>(entity =>
+        {
+            entity.ToTable("EmailQueueState");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.Property(e => e.LastError).HasMaxLength(100);
         });
 
         modelBuilder.Entity<EmailQueueEntry>(entity =>

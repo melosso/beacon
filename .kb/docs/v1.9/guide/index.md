@@ -24,11 +24,9 @@ Beacon is a self-hosted service for email consent and opt-out management. Beacon
 
 ## Next steps
 
-::: cards 3
+::: cards 2
 - [Install Beacon](/guide/install)
   Docker, Linux or Windows Server.
 - [Call the API](/guide/api)
   Generate tokens and check consent.
-- [Live demo](https://beacon-demo.melosso.com/)
-  Access token: `Beacon-Api-Key`.
 :::

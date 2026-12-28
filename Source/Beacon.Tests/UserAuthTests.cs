@@ -289,7 +289,7 @@ public class UserRepositoryTests : IDisposable
         _connection.Open();
 
         var options = new DbContextOptionsBuilder<BeaconDbContext>()
-            .UseSqlite(_connection)
+            .UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions)
             .Options;
 
         _db = new BeaconDbContext(options);
@@ -665,7 +665,7 @@ public sealed class DemoModeTests : IDisposable
     public DemoModeTests()
     {
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         _db.Database.EnsureCreated();
         _repo = new UserRepository(_db);
     }

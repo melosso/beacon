@@ -12,7 +12,7 @@ public interface IConsentRepository
     Task<bool> UpsertAsync(ConsentRecord record, string? actorId = null, bool insertOnly = false, string? issuedBy = null);
     /// <summary>Same write as <see cref="UpsertAsync"/>. Returns the audit entry if the status changed.</summary>
     Task<ConsentAuditEntry?> UpsertWithAuditAsync(ConsentRecord record, string? actorId = null, string? issuedBy = null);
-    Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default, IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null);
+    Task<PagedResult<ConsentAuditEntry>> GetAuditAsync(string? bucket, string? emailHash, int page, int pageSize, CancellationToken ct = default, IReadOnlyList<string>? emailHashes = null, string? actorId = null, AuditKind? kind = null, string? actorSearch = null);
 
     // Admin queries
     Task<IReadOnlyList<BucketInfo>> GetBucketsAsync();
@@ -31,7 +31,9 @@ public interface IConsentRepository
     Task<bool> EmailExistsInBucketAsync(string bucket, string emailHash);
     Task<IReadOnlyList<ConsentRecord>> GetByEmailAsync(string bucket, string emailHash);
     Task<PagedResult<IdentityInfo>> GetIdentitiesAsync(int page, int pageSize, string? sortBy = null, string? sortDir = null, string? search = null, CancellationToken ct = default);
-    Task<IReadOnlyList<(string EmailHash, string? EncryptedEmail, string? EncryptedName)>> GetEmailHashMappingsAsync();
+    /// <summary>Every identity with its encrypted contact, in sort order, without loading the list in memory.</summary>
+    IAsyncEnumerable<IdentityInfo> StreamIdentitiesAsync(string? bucket = null, string? sortBy = null, string? sortDir = null, CancellationToken ct = default);
+    Task<IReadOnlyList<EmailPermissions>> GetBucketRecordsByHashesAsync(string bucket, IReadOnlyList<string> hashes, CancellationToken ct = default);
     Task<PagedResult<IdentityInfo>> GetIdentitiesByHashesAsync(IReadOnlyList<string> hashes, int page, int pageSize, string? sortBy = null, string? sortDir = null, CancellationToken ct = default);
     Task<Dictionary<string, EncryptedContact>> GetEncryptedEmailsForHashesAsync(IReadOnlyList<string> hashes, CancellationToken ct = default);
     Task<IdentityDetails?> GetIdentityDetailsAsync(string emailHash);
@@ -76,6 +78,8 @@ public sealed record EncryptedContact(string? EncryptedEmail, string? EncryptedN
 public sealed class IdentityInfo
 {
     public required string EmailHash { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? EncryptedEmail { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? EncryptedName { get; init; }
     public string? Email { get; set; }
     public string? Name { get; set; }
     public int BucketCount { get; init; }

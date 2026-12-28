@@ -6,7 +6,7 @@ for d in css fonts lib js; do cp -r $W/$d $O/site/; done
 cp $W/favicon.* $O/site/ 2>/dev/null
 cat > $O/site/admin/config.js <<'C'
 const API_BASE = "";
-const PUBLIC_URL = "";
+const PUBLIC_URL = "https://consent.acme-corporation.com";
 const DEFAULT_EXPIRY_DAYS = 30;
 const DISABLE_EMAIL_NOTIFICATIONS = false;
 const USER_AUTH_METHOD = "";
@@ -23,10 +23,12 @@ for p in core sidebar views records tokens webhooks submissions settings data-po
 cat > $O/site/stub.js <<'J'
 // Stubbed API for headless UI tests.
 const FAKE = {
+  "/api/tokens/generate": { success: true, tokens: [{ token: "v2.abc.def", doubleOptIn: false }] },
   "/api/admin/buckets": [{ name: "newsletter", displayName: "Newsletter", recordCount: 3, isArchived: false }],
   "/api/admin/identities": { records: [], total: 0, page: 1, pageSize: 25 },
   "/api/admin/auth/me": { role: "__ROLE__", username: "admin" },
   "/api/admin/webhooks/buckets": [],
+  "/api/admin/webhooks/errors": [],
   "/api/admin/brand-identities": [],
   "/api/admin/submissions": [{ id: "f1", name: "Main", bucket: "newsletter", permission: "news", allowedOrigins: ["https://a.test"], submissionCount: 0, isEnabled: true }],
   "/api/admin/data-policies/tasks": [
@@ -38,6 +40,8 @@ const FAKE = {
     { emailHash: "b".repeat(64), email: null, bucket: "newsletter", permission: "offers", status: "OptedOut", changedAt: "2025-03-04T10:00:00Z" } ] },
 };
 window.fetch = async (url) => {
+  if (window.__offline === "proxy") return new Response("Bad Gateway", { status: 502, headers: { "content-type": "text/html" } });
+  if (window.__offline) throw new TypeError("Failed to fetch");
   window.__requests = [...(window.__requests || []), String(url)];
   const path = String(url).split("?")[0];
   const query = new URLSearchParams(String(url).split("?")[1] || "");

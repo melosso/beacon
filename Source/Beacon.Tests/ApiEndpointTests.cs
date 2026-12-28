@@ -1,10 +1,12 @@
 using Beacon.Core.Models;
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -360,6 +362,31 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
     }
 
     [Fact]
+    public async Task AdminSearch_FindsSubscriberByEmailOrId()
+    {
+        var bucket = Bucket();
+        var email = Email();
+        await PostAsync("/api/consent/override", new { bucket, email, permission = "newsletter", status = "opted_in" });
+        await PostAsync("/api/consent/override", new { bucket, email = Email(), permission = "newsletter", status = "opted_in" });
+
+        var byEmail = await SearchAsync(email);
+        var hash = byEmail.GetProperty("emailHash").GetString()!;
+        Assert.Equal(email, byEmail.GetProperty("email").GetString());
+        Assert.Equal(hash, (await SearchAsync(hash)).GetProperty("emailHash").GetString());
+
+        async Task<JsonElement> SearchAsync(string text)
+        {
+            JsonElement match = default;
+            foreach (var path in new[] { "identities?searchType=any&", $"buckets/{bucket}/records?searchType=any&", $"audit?bucket={bucket}&" })
+            {
+                var found = await _client.GetFromJsonAsync<JsonElement>($"/api/admin/{path}search={Uri.EscapeDataString(text)}", Ct);
+                match = Assert.Single(found.GetProperty("records").EnumerateArray().ToArray());
+            }
+            return match;
+        }
+    }
+
+    [Fact]
     public async Task BucketChanges_AreAudited_AndBucketDeletionKeepsConsentHistory()
     {
         var bucket = Bucket();
@@ -664,6 +691,53 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal("form:" + new string('f', 95), entry.ActorId);
     }
 
+    private async Task<HttpResponseMessage> SubscribeAsync(Guid form, HttpContent content)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/submission/{form}/subscribe") { Content = content };
+        request.Headers.Add("Origin", "https://example.com");
+        return await _client.SendAsync(request, Ct);
+    }
+
+    [Fact]
+    public async Task Subscribe_RateLimitAppliesBeforeTheBodyIsRead()
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", new { name = "Signup", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, rateLimitPerMinute = 1 });
+        var id = form.GetProperty("id").GetGuid();
+        static StringContent Invalid() => new("{", Encoding.UTF8, "application/json");
+
+        using var first = await SubscribeAsync(id, Invalid());
+        using var second = await SubscribeAsync(id, Invalid());
+
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.TooManyRequests), (first.StatusCode, second.StatusCode));
+        Assert.Equal("60", second.Headers.RetryAfter?.ToString());
+    }
+
+    [Fact]
+    public async Task Subscribe_LongWebsite_IsIgnoredWithoutHoneypot()
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", new { name = "Signup", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, honeypotEnabled = false });
+
+        using var response = await SubscribeAsync(form.GetProperty("id").GetGuid(), JsonContent.Create(new { email = Email(), consent = "true", website = new string('w', 300) }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/\r\nX: y", "https://example.com/form")]
+    [InlineData("https://example.com/\ny", "https://example.com/form")]
+    [InlineData("https://example.com/caf\u00e9", "https://example.com/form")]
+    [InlineData("https://example.com/a b", "https://example.com/a b")]
+    [InlineData("https://example.com/caf%C3%A9", "https://example.com/caf%C3%A9")]
+    public async Task Subscribe_RedirectWithUnsafeCharacters_UsesTheFormRedirect(string posted, string expected)
+    {
+        var (_, form) = await PostAsync("/api/admin/submissions", new { name = "Signup", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, redirectSuccess = "https://example.com/form", redirectFormPost = true, disableRedirects = false });
+
+        using var response = await SubscribeAsync(form.GetProperty("id").GetGuid(), new FormUrlEncodedContent(new Dictionary<string, string> { ["email"] = Email(), ["consent"] = "true", ["redirect_success"] = posted }));
+
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Equal(expected, Assert.Single(response.Headers.NonValidated["Location"]));
+    }
+
     [Theory]
     [InlineData("_all", HttpStatusCode.OK, HttpStatusCode.OK)]
     [InlineData("buckets:read", HttpStatusCode.Forbidden, HttpStatusCode.OK)]
@@ -680,6 +754,30 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         using var bucketsResponse = await client.GetAsync("/api/admin/buckets", Ct);
 
         Assert.Equal((settings, buckets), (settingsResponse.StatusCode, bucketsResponse.StatusCode));
+    }
+
+    [Fact]
+    public async Task EmailQueue_StatusShowsThePause_AndResumeEndsIt()
+    {
+        using (var scope = app.Services.CreateScope())
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<Beacon.Storage.EmailQueueRepository>();
+            var entry = new Beacon.Core.Models.EmailQueueEntry { Bucket = "b", EncryptedEmail = "x", EmailHash = "h", Permission = "p", Language = "en", ConfirmationToken = Guid.NewGuid().ToString("N"), ConfirmationUrl = "https://example.com", ExpiresAt = DateTime.UtcNow.AddDays(1) };
+            await queue.EnqueueAsync(entry);
+            await queue.RecordServerErrorAsync(entry.Id, "HTTP 401", 1);
+        }
+
+        using var paused = JsonDocument.Parse(await _client.GetStringAsync("/api/admin/email-queue/status", Ct));
+        Assert.True(paused.RootElement.GetProperty("paused").GetBoolean());
+        Assert.Equal("HTTP 401", paused.RootElement.GetProperty("lastError").GetString());
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var resumed = await _client.PostAsync("/api/admin/email-queue/resume", null, Ct);
+            Assert.Equal(HttpStatusCode.NoContent, resumed.StatusCode);
+        }
+        using var status = JsonDocument.Parse(await _client.GetStringAsync("/api/admin/email-queue/status", Ct));
+        Assert.False(status.RootElement.GetProperty("paused").GetBoolean());
     }
 
     [Fact]
@@ -703,8 +801,133 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
     }
 
+    [Theory]
+    [InlineData("/openapi")]
+    [InlineData("/openapi/")]
+    public async Task OpenApiPage_IsServedWithAndWithoutTrailingSlash(string path)
+    {
+        using var response = await _client.GetAsync(path, Ct);
+        Assert.Equal((HttpStatusCode.OK, "text/html"), (response.StatusCode, response.Content.Headers.ContentType?.MediaType));
+    }
+
     [Fact]
-    public async Task IdentityExport_OverTheLimit_Returns422()
+    public async Task LogoutPage_RevokesTheSession()
+    {
+        using var anonymous = app.Client(authenticated: false);
+        using var login = await anonymous.PostAsJsonAsync("/api/admin/auth", new { apiKey = BeaconApp.ApiKey }, Ct);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        async Task<HttpResponseMessage> Get(string path)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add("Cookie", cookie);
+            return await anonymous.SendAsync(request, Ct);
+        }
+
+        using var before = await Get("/api/admin/buckets");
+        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+        using var page = await Get("/admin/logout");
+        Assert.Equal((HttpStatusCode.OK, "text/html"), (page.StatusCode, page.Content.Headers.ContentType?.MediaType));
+        Assert.Contains(page.Headers.GetValues("Set-Cookie"), c => c.StartsWith(cookie.Split('=')[0] + "=;", StringComparison.Ordinal));
+        using var after = await Get("/api/admin/buckets");
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Fact]
+    public async Task SignInProviders_ExposeOnlySlugAndName()
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>();
+        var providers = new[] { true, false }.Select(enabled => new OidcProvider { Slug = $"p{Guid.NewGuid():N}"[..12], Name = "Provider", Authority = "https://idp.example.com", ClientId = "id", EncryptedClientSecret = "", IsEnabled = enabled }).ToArray();
+        db.OidcProviders.AddRange(providers);
+        await db.SaveChangesAsync(Ct);
+        try
+        {
+            using var anonymous = app.Client(authenticated: false);
+            var listed = await anonymous.GetFromJsonAsync<JsonElement>("/api/admin/auth/providers", Ct);
+            var provider = Assert.Single(listed.EnumerateArray());
+            Assert.Equal(["slug", "name"], provider.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(providers[0].Slug, provider.GetProperty("slug").GetString());
+        }
+        finally
+        {
+            db.OidcProviders.RemoveRange(providers);
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+    }
+
+    public static TheoryData<string, string, string> InvalidRequestBodies()
+    {
+        const string contact = """{"bucket":"b1","email":"a@example.com","permission":"p1"}""";
+        const string consent = """{"bucket":"b1","email":"a@example.com","permission":"p1","status":"opted_in"}""";
+        const string token = """{"bucket":"b1","email":"a@example.com","permissions":{"p1":true}}""";
+        const string suppression = """{"email":"a@example.com","suppressed":true}""";
+        var requests = new Dictionary<Type, (string Path, string Item, string Wrapper)>
+        {
+            [typeof(Beacon.Api.CheckConsentRequest)] = ("/api/consent/check", contact, "$"),
+            [typeof(Beacon.Api.CheckConsentBatchRequest)] = ("/api/consent/check/batch", $$"""{"items":[{{contact}}]}""", "$"),
+            [typeof(Beacon.Api.OverrideConsentRequest)] = ("/api/consent/override", consent, "$"),
+            [typeof(Beacon.Api.OverrideConsentBatchRequest)] = ("/api/consent/override/batch", $$"""{"items":[{{consent}}]}""", "$"),
+            [typeof(Beacon.Api.SetSuppressionsRequest)] = ("/api/suppressions", $$"""{"items":[{{suppression}}]}""", "$"),
+            [typeof(Beacon.Api.SuppressionItem)] = ("/api/suppressions", suppression, """{"items":[$]}"""),
+            [typeof(Beacon.Api.GenerateTokenRequest)] = ("/api/tokens/generate", token, "[$]"),
+            [typeof(Beacon.Api.SubmissionSubscribeRequest)] = ("subscribe", """{"email":"a@example.com"}""", "$"),
+        };
+
+        var annotated = typeof(Program).Assembly.GetTypes()
+            .Where(t => !t.Name.EndsWith("Response", StringComparison.Ordinal) && !t.Name.EndsWith("Result", StringComparison.Ordinal))
+            .Select(t => (Type: t, Rules: t.GetProperties().SelectMany(p => p.GetCustomAttributes(typeof(ValidationAttribute), true).Cast<ValidationAttribute>().Select(rule => (Property: p, Rule: rule))).ToList()))
+            .Where(t => t.Rules.Count > 0).ToList();
+        Assert.Equal(requests.Keys.Select(t => t.Name).Order(), annotated.Select(t => t.Type.Name).Order());
+
+        var data = new TheoryData<string, string, string>();
+        foreach (var (type, (path, item, wrapper)) in requests)
+            data.Add($"{type.Name} valid", path, wrapper.Replace("$", item));
+        foreach (var (type, rules) in annotated)
+            foreach (var (property, rule) in rules)
+            {
+                var (path, item, wrapper) = requests[type];
+                var name = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+                foreach (var value in Invalid(rule, property.PropertyType, JsonNode.Parse(item)![name]))
+                {
+                    var body = JsonNode.Parse(item)!.AsObject();
+                    body.Remove(name);
+                    if (value is not null) body[name] = value;
+                    data.Add($"{type.Name}.{property.Name} {rule.GetType().Name}", path, wrapper.Replace("$", body.ToJsonString()));
+                }
+            }
+        return data;
+
+        static IEnumerable<JsonNode?> Invalid(ValidationAttribute rule, Type type, JsonNode? valid) => rule switch
+        {
+            RequiredAttribute => [null],
+            MaxLengthAttribute max when type == typeof(string) => [new string('a', max.Length + 1)],
+            MaxLengthAttribute max => [new JsonObject(Enumerable.Range(0, max.Length + 1).Select(i => KeyValuePair.Create($"k{i}", type == typeof(Dictionary<string, bool>) ? (JsonNode?)true : "v")))],
+            LengthAttribute length => [new JsonArray(), new JsonArray([.. Enumerable.Range(0, length.MaximumLength + 1).Select(_ => valid![0]!.DeepClone())])],
+            RangeAttribute range => [(int)range.Minimum - 1, (int)range.Maximum + 1],
+            RegularExpressionAttribute or EmailAddressAttribute or AllowedValuesAttribute => ["not valid!"],
+            _ => throw new NotSupportedException(rule.GetType().Name)
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidRequestBodies))]
+    public async Task AnnotatedRequestLimit_IsEnforced(string rule, string path, string body)
+    {
+        if (path == "subscribe")
+        {
+            using var created = await _client.PostAsJsonAsync("/api/admin/submissions", new { name = "limits", bucket = Bucket(), permission = "newsletter", allowedOrigins = new[] { "https://example.com" }, disableRedirects = true, consentRequired = false }, Ct);
+            path = $"/api/submission/{(await created.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetString()}/subscribe";
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Add("Origin", "https://example.com");
+        using var response = await _client.SendAsync(request, Ct);
+        var accepted = rule.EndsWith(" valid", StringComparison.Ordinal) || rule == "SubmissionSubscribeRequest.Name MaxLengthAttribute";
+        Assert.Equal((rule, accepted ? HttpStatusCode.OK : HttpStatusCode.BadRequest), (rule, response.StatusCode));
+    }
+
+    [Fact]
+    public async Task ContactReads_AboveTheSortLimit_StillSearch()
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Beacon.Storage.BeaconDbContext>();
@@ -714,11 +937,48 @@ public sealed class ApiEndpointTests(BeaconApp app) : IClassFixture<BeaconApp>
                 SELECT printf('%08X-0000-0000-0000-000000000000', i), 'bulk', printf('%064x', i), 'newsletter', 1, 0, '2026-01-01 00:00:00' FROM n
                 """, Ct);
 
-        using var response = await _client.PostAsJsonAsync("/api/admin/identities/export", new { format = "csv" }, Ct);
-        await db.ConsentRecords.Where(r => r.Bucket == "bulk").ExecuteDeleteAsync(Ct);
+        try
+        {
+            using var export = await _client.PostAsJsonAsync("/api/admin/identities/export", new { format = "csv" }, Ct);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, export.StatusCode);
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-        Assert.Contains("too_many_rows", await response.Content.ReadAsStringAsync(Ct));
+            foreach (var path in new[] { "identities?sortBy=email", "buckets/bulk/records?sortBy=name" })
+            {
+                using var response = await _client.GetAsync($"/api/admin/{path}", Ct);
+                Assert.Equal((path, HttpStatusCode.UnprocessableEntity), (path, response.StatusCode));
+                var body = await response.Content.ReadAsStringAsync(Ct);
+                Assert.Contains("too_many_rows", body);
+                Assert.Contains("50000", body);
+            }
+
+            var needle = $"zoe.{Guid.NewGuid():N}@example.com";
+            var token = await PostAsync("/api/tokens/generate", new[] { new { bucket = "bulk", email = needle, name = "Zoe Needle", permissions = new Dictionary<string, bool> { ["newsletter"] = true } } });
+            Assert.Equal(HttpStatusCode.OK, token.Status);
+            foreach (var search in new[] { needle, needle.ToUpperInvariant(), needle[..20], "zoe need", "zoe.*" })
+                foreach (var path in new[] { "identities?sortBy=email&searchType=any&", "identities?searchType=any&", "buckets/bulk/records?searchType=any&", "audit?" })
+                {
+                    var found = await _client.GetFromJsonAsync<JsonElement>($"/api/admin/{path}search={Uri.EscapeDataString(search)}", Ct);
+                    Assert.Equal((path, search, 1), (path, search, found.GetProperty("total").GetInt32()));
+                    Assert.Equal((needle, "Zoe Needle"), (found.GetProperty("records")[0].GetProperty("email").GetString(), found.GetProperty("records")[0].GetProperty("name").GetString()));
+                }
+
+            foreach (var path in new[] { "identities", "identities?search=00000000&searchType=any", "buckets/bulk/records", "audit?actor=ann", "audit?emailSearch=zoe" })
+            {
+                using var response = await _client.GetAsync($"/api/admin/{path}", Ct);
+                Assert.Equal((path, HttpStatusCode.OK), (path, response.StatusCode));
+            }
+
+            await db.ConsentRecords.OrderBy(r => r.EmailHash).Take(5000).ExecuteDeleteAsync(Ct);
+            foreach (var path in new[] { "identities?sortBy=email", "identities?search=0*&searchType=id", "buckets/bulk/records?sortBy=name", "audit?search=ann" })
+            {
+                using var response = await _client.GetAsync($"/api/admin/{path}", Ct);
+                Assert.Equal((path, HttpStatusCode.OK), (path, response.StatusCode));
+            }
+        }
+        finally
+        {
+            await db.ConsentRecords.Where(r => r.Bucket == "bulk").ExecuteDeleteAsync(CancellationToken.None);
+        }
     }
 }
 

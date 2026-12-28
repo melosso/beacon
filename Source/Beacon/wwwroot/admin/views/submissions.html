@@ -2,30 +2,32 @@
 <div id="view-submissions" class="view">
   <section class="header-container">
     <div>
-      <h1 class="select-none">Submission forms</h1>
-      <span class="status-badge select-none">Configuration</span>
+      <h1 class="select-none">Forms</h1>
     </div>
     <div class="bucket-actions">
-      <button class="btn btn-outline" data-click="loadSubmissionForms">
-        Refresh
-      </button>
       <button class="btn btn-primary" data-click="showView submission-create">
-        New form
+        Add form
       </button>
     </div>
   </section>
+  <div class="table-toolbar">
+    <label class="search-field">
+      <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="search" id="formSearch" placeholder="Search forms" aria-label="Search forms" autocomplete="off" spellcheck="false" data-input="searchForms $value">
+    </label>
+  </div>
   <div class="table-wrapper">
     <div class="scroll-area">
       <table class="table-fixed table-forms">
         <thead>
           <tr>
-            <th>Name</th>
-            <th>Bucket</th>
-            <th>Permission</th>
+            <th class="col-email">Name</th>
+            <th class="col-code">Bucket</th>
+            <th>Permissions</th>
             <th class="col-count">Origins</th>
             <th class="col-count">Submissions</th>
             <th class="col-count">Enabled</th>
-            <th class="col-actions col-actions--wide"></th>
+            <th class="col-actions col-actions--pair"></th>
           </tr>
         </thead>
         <tbody id="submissionBody"></tbody>

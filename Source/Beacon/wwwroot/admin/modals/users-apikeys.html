@@ -337,52 +337,6 @@
 </dialog>
 
 <dialog
-  class="modal-backdrop"
-  id="userApiKeyRevealModal"
-  aria-labelledby="userApiKeyRevealModalTitle"
-  data-self
-  data-click="closeUserApiKeyRevealModal"
->
-  <div class="modal">
-    <div class="modal-header">
-      <h3 id="userApiKeyRevealModalTitle">New API key</h3>
-      <button
-        class="btn btn-icon"
-        data-click="closeUserApiKeyRevealModal"
-        aria-label="Close"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-    <p id="userApiKeyRevealDesc"></p>
-    <div
-      class="passphrase-box passphrase-box--key select-none"
-      id="userApiKeyRevealOutput"
-      data-click="copyUserApiKey"
-    ></div>
-    <p class="copy-hint">Click to copy. The key is shown once.</p>
-    <div class="modal-actions">
-      <button class="btn btn-primary" data-click="closeUserApiKeyRevealModal">
-        Done
-      </button>
-    </div>
-  </div>
-</dialog>
-
-<dialog
   class="modal-backdrop sheet"
   id="addUserModal"
   aria-labelledby="addUserModalTitle"
@@ -633,7 +587,7 @@
     <div
       class="passphrase-box passphrase-box--key select-none"
       id="apiKeyRevealOutput"
-      data-click="copyRotatedApiKey"
+      data-click="copyRevealedApiKey"
     ></div>
     <p class="copy-hint">Click to copy. The key is shown once.</p>
     <div class="modal-actions">
@@ -644,20 +598,20 @@
   </div>
 </dialog>
 
-<!-- Edit API Key permissions modal -->
+<!-- Edit API key modal -->
 <dialog
   class="modal-backdrop sheet"
-  id="editApiKeyPermissionsModal"
-  aria-labelledby="editApiKeyPermissionsModalTitle"
+  id="editApiKeyModal"
+  aria-labelledby="editApiKeyModalTitle"
   data-self
-  data-click="closeEditApiKeyPermissionsModal"
+  data-click="closeEditApiKeyModal"
 >
   <div class="modal modal--lg" data-guard>
     <div class="modal-header">
-      <h3 id="editApiKeyPermissionsModalTitle">Edit permissions</h3>
+      <h3 id="editApiKeyModalTitle">Edit API key</h3>
       <button
         class="btn btn-icon"
-        data-click="closeEditApiKeyPermissionsModal"
+        data-click="closeEditApiKeyModal"
         aria-label="Close"
       >
         <svg
@@ -676,59 +630,8 @@
         </svg>
       </button>
     </div>
-    <p id="editApiKeyPermissionsDesc"></p>
+    <p id="editApiKeyDesc"></p>
     <div class="field-box mb-5" id="editApiKeyPermissionsList"></div>
-    <div class="modal-actions">
-      <button
-        class="btn btn-outline"
-        data-click="closeEditApiKeyPermissionsModal"
-      >
-        Cancel
-      </button>
-      <button
-        class="btn btn-primary"
-        id="editApiKeyPermissionsSaveBtn"
-        data-click="saveApiKeyPermissions"
-      >
-        <span class="btn-label">Save</span><span class="spinner"></span>
-      </button>
-    </div>
-  </div>
-</dialog>
-
-<!-- Edit API Key dates modal -->
-<dialog
-  class="modal-backdrop"
-  id="editApiKeyDatesModal"
-  aria-labelledby="editApiKeyDatesModalTitle"
-  data-self
-  data-click="closeEditApiKeyDatesModal"
->
-  <div class="modal">
-    <div class="modal-header">
-      <h3 id="editApiKeyDatesModalTitle">Edit validity window</h3>
-      <button
-        class="btn btn-icon"
-        data-click="closeEditApiKeyDatesModal"
-        aria-label="Close"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-    <p id="editApiKeyDatesDesc"></p>
     <div class="form-row">
       <div class="form-group">
         <label for="editApiKeyActiveFrom">Active from</label>
@@ -741,135 +644,15 @@
     </div>
     <p class="field-hint mb-5">Leave both empty for no time restriction.</p>
     <div class="modal-actions">
-      <button class="btn btn-outline" data-click="closeEditApiKeyDatesModal">
+      <button class="btn btn-outline" data-click="closeEditApiKeyModal">
         Cancel
       </button>
       <button
         class="btn btn-primary"
-        id="editApiKeyDatesSaveBtn"
-        data-click="saveApiKeyDates"
+        id="editApiKeySaveBtn"
+        data-click="saveApiKey"
       >
-        <span class="btn-label">Save</span><span class="spinner"></span>
-      </button>
-    </div>
-  </div>
-</dialog>
-
-<dialog
-  class="modal-backdrop"
-  id="retentionPurgeModal"
-  aria-labelledby="retentionPurgeModalTitle"
-  data-self
-  data-click="closeRetentionPurgeModal"
->
-  <div class="modal modal--sm">
-    <div class="modal-header">
-      <h3 id="retentionPurgeModalTitle">Opted-out anonymisation</h3>
-      <button
-        class="btn btn-icon"
-        data-click="closeRetentionPurgeModal"
-        aria-label="Close"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-    <p>
-      Opted-out records past the time limit are wiped of personal info, keeping
-      only an irreversible email hash on the suppression list.
-    </p>
-    <div class="form-group">
-      <label for="setting-retentionPurgeDays">Anonymise after (days)</label>
-      <input
-        type="number"
-        id="setting-retentionPurgeDays"
-        min="1"
-        max="3650"
-        value="1095"
-      />
-    </div>
-    <div class="modal-actions">
-      <button class="btn btn-outline" data-click="closeRetentionPurgeModal">
-        Cancel
-      </button>
-      <button class="btn btn-primary" data-click="saveRetentionPurgeDays">
-        Save
-      </button>
-    </div>
-  </div>
-</dialog>
-
-<dialog
-  class="modal-backdrop"
-  id="pendingConfirmationModal"
-  aria-labelledby="pendingConfirmationModalTitle"
-  data-self
-  data-click="closePendingConfirmationModal"
->
-  <div class="modal modal--sm">
-    <div class="modal-header">
-      <h3 id="pendingConfirmationModalTitle">Pending confirmation cleanup</h3>
-      <button
-        class="btn btn-icon"
-        data-click="closePendingConfirmationModal"
-        aria-label="Close"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-    <p>
-      Expired opt-ins are opted out and wiped of personal info, keeping only an
-      irreversible email hash to block future messages.
-    </p>
-    <div class="form-group">
-      <label for="setting-pendingConfirmationPurgeDays"
-        >Delete after (days)</label
-      >
-      <input
-        type="number"
-        id="setting-pendingConfirmationPurgeDays"
-        min="1"
-        max="365"
-        value="30"
-      />
-    </div>
-    <div class="modal-actions">
-      <button
-        class="btn btn-outline"
-        data-click="closePendingConfirmationModal"
-      >
-        Cancel
-      </button>
-      <button
-        class="btn btn-primary"
-        data-click="savePendingConfirmationPurgeDays"
-      >
-        Save
+        <span class="btn-label">Save changes</span><span class="spinner"></span>
       </button>
     </div>
   </div>
@@ -907,10 +690,7 @@
         </svg>
       </button>
     </div>
-    <p>
-      Lets users sign in through an OpenID Connect provider, such as Authelia,
-      Authentik, Pocket ID or Keycloak.
-    </p>
+    <p>Any OpenID Connect provider, such as Authentik or Keycloak.</p>
     <div class="form-group">
       <label for="oidcName">Name</label>
       <input
@@ -932,9 +712,7 @@
         required
         data-input="updateOidcRedirectUri"
       />
-      <div class="field-hint">
-        Lowercase letters, numbers and hyphens. Part of the redirect URI.
-      </div>
+      <div class="field-hint">Lowercase letters, numbers and hyphens.</div>
     </div>
     <div class="form-group">
       <label for="oidcRedirectUri">Redirect URI</label>
@@ -942,7 +720,7 @@
         <input
           type="text"
           id="oidcRedirectUri"
-          class="input mono"
+          class="input"
           readonly
           data-instant
         />

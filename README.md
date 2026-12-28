@@ -11,7 +11,6 @@ Beacon is a lightweight service for email consent and opt-out management.
 
 - Documentation: [Github Pages](https://melosso.github.io/beacon)
 - Deploy: [Install Beacon](#getting-started)
-- Demo: [Visit Instance](https://beacon-demo.melosso.com/)
 
 Store your consent and communication preferences independently of any CRM, ERP, and marketing automation tools. Beacon generates signed, expiring opt-out links, validates them, and exposes consent status through a REST API.
 
@@ -35,15 +34,15 @@ Beacon serves as a **single source of truth** for consent and communication pref
 
 ## Getting Started
 
-Beacon supports two deployment methods: Docker Compose and Windows Server.
+Beacon runs as a container, a Linux package or a Windows service. Releases support x64 and arm64.
 
 ### Docker Compose (Recommended)
 
-Generate the secrets file. Docker Compose reads `.env` at startup:
+Generate the keys. Docker Compose reads `.env` at startup:
 
 ```bash
 # Create the .env file
-if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); ENC_KEY=$(openssl rand -base64 32); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\nPUBLIC_URL=http://localhost:5000\n" "$(openssl rand -base64 32)" "$ENC_KEY" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && echo "Your API key is: $ADMIN_KEY"; fi
+if [ -f .env ]; then echo ".env already exists. Aborting."; else ADMIN_KEY=$(openssl rand -base64 48 | tr -d '\n'); printf "SIGNING_KEY=%s\nENCRYPTION_KEY=%s\nPEPPER=%s\nADMIN_API_KEY=%s\nCONNECTION_STRING=Data Source=/app/data/Beacon.db\nPUBLIC_URL=http://localhost:5000\n" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$(openssl rand -base64 32)" "$ADMIN_KEY" > .env && chmod 600 .env && echo "Your API key is: $ADMIN_KEY"; fi
 ```
 
 Create `docker-compose.yml`:
@@ -59,40 +58,45 @@ services:
       - beacon_data:/app/data    # Database storage
       - beacon_core:/app/.core   # Encryption keys
     env_file: .env
-    environment:
-      - API_PORT=5000
-      - ADMIN_PORT=5001
-
-      # Host-based routing, e.g. only used when running reverse proxy
-      # - API_HOSTS=beacon-api.example.com
-      # - ADMIN_HOSTS=beacon-admin.example.com
-      # - ALLOWED_ORIGINS=https://app.example.com
-      # - TRUST_FORWARDED_HEADERS=true
-      # - KNOWN_PROXIES=10.0.0.0/8
+    restart: unless-stopped
 
 volumes:
   beacon_data:
   beacon_core:
 ```
 
+Start the container:
+
 ```bash
-# Start the container
 docker compose up -d
 ```
 
-The admin panel is available at **http://localhost:5001**. The API is available at **http://localhost:5000**.
+Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
 
-### Windows (Server)
+### Linux
 
-Download the latest release from [Releases](https://github.com/melosso/beacon/releases).
+Download the `.deb` or `.rpm` package from [Releases](https://github.com/melosso/beacon/releases). The package includes the .NET runtime and generates the keys.
 
-1. **Install .NET 11 Runtime:**
+```bash
+sudo apt install ./beacon_<version>_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./beacon-<version>-1.x86_64.rpm     # RHEL, Fedora
 
-```powershell
-winget install --id Microsoft.DotNet.RunTime.11 -e
+sudo grep ADMIN_API_KEY /opt/beacon/.env
+sudo systemctl enable --now beacon
 ```
 
-2. **Create `.env` with the required keys** (run in the Beacon folder):
+Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
+
+### Windows Server
+
+1. Download `Beacon-<tag>-win-x64.zip` from [Releases](https://github.com/melosso/beacon/releases) and extract it.
+2. Install the ASP.NET Core 11 runtime:
+
+```powershell
+winget install --id Microsoft.DotNet.AspNetCore.11 -e
+```
+
+3. Generate the keys in the Beacon folder:
 
 ```powershell
 if (Test-Path .env) { throw ".env already exists" }
@@ -102,27 +106,45 @@ $adminKey = New-Key
 Write-Host "Your API key is: $adminKey"
 ```
 
-3. **Install and start the service:**
+4. Install and start the service as Administrator:
 
 ```powershell
 .\Beacon.bat install
 .\Beacon.bat start
 ```
 
-4. Open **http://localhost:5000** (API) or **http://localhost:5001** (admin panel).
+Sign-in from another machine requires HTTPS. Set up [HTTPS](#https) before you open the admin panel.
 
-Store the API key in a secure location. The API key grants access to the admin panel.
+### HTTPS
 
----
+The admin session cookie is `Secure`. Browsers accept the cookie on `http://localhost` and refuse it on a plain-HTTP LAN address. Plain HTTP also exposes passwords and API keys to the network.
 
-Please continue to the [Configuration guide](https://melosso.github.io/beacon/guide/configuration) for more information, as it describes host-based routing and other optimizations for production deployments.
+Serve both ports through a reverse proxy that terminates TLS, then add to `.env`:
+
+```bash
+PUBLIC_URL=https://beacon-api.example.com
+API_HOSTS=beacon-api.example.com
+ADMIN_HOSTS=beacon-admin.example.com
+TRUST_FORWARDED_HEADERS=true
+KNOWN_PROXIES=<address of your proxy>
+```
+
+Block direct access to ports `5000` and `5001` while `TRUST_FORWARDED_HEADERS` is on: a trusted address sets the client IP that the rate limits use.
+
+### Sign in
+
+Open the admin panel at **http://localhost:5001** and sign in with your `ADMIN_API_KEY`. The public API and preference pages use **http://localhost:5000**.
+
+Store the API key in a secret store: it grants full access to the API and the admin panel. Keep port `5001` on a private network.
+
+See the [Configuration guide](https://melosso.github.io/beacon/guide/configuration) for host names, HTTPS and other production settings.
 
 ## How to Use
 
-The REST API stores permissions for an email address in a bucket. The API is not customizable. A token request creates the permission state and returns a signed JWT. The JWT contains the consent data. Opt-out link validation checks the signature without a database lookup:
+The REST API stores permissions for an email address in a bucket. The API is not customizable. A token request creates the permission state and returns a signed token. The token contains the encrypted consent data. Opt-out link validation checks the signature without a database lookup:
 
 ```bash
-https://beacon.acme-corporation.com/u/v1.eyJiIjoicTEtY2FtcGFpZ24iLCJlIjoia...
+https://beacon.acme-corporation.com/u/v2.kT9fQ2xWb0ZrN1pHc3...
 ```
 
 Opt-out links are for use in newsletters, system notifications, and other messages. Recipients manage permissions in Beacon. Consent data is stored outside the sending system's data source.
@@ -137,7 +159,7 @@ Requests authenticate with an API key as a Bearer token (`Authorization: Bearer 
 Creates consent records and returns signed opt-out tokens.
 
 ```bash
-curl -X POST http://localhost:5000/api/tokens/generate \
+curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -166,7 +188,7 @@ GET /u/{token}
 Returns the consent status of a permission. Call before sending email.
 
 ```bash
-curl -X POST http://localhost:5000/api/consent/check \
+curl -X POST https://beacon.acme-corporation.com/api/consent/check \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter"}'
@@ -176,7 +198,7 @@ curl -X POST http://localhost:5000/api/consent/check \
 Sets the consent status of a permission.
 
 ```bash
-curl -X POST http://localhost:5000/api/consent/override \
+curl -X POST https://beacon.acme-corporation.com/api/consent/override \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '{"bucket": "q1-campaign", "email": "user@example.com", "permission": "newsletter", "status": "opted_in"}'
@@ -186,14 +208,14 @@ curl -X POST http://localhost:5000/api/consent/override \
 Deletes a bucket.
 
 ```bash
-curl -X DELETE http://localhost:5000/api/admin/buckets/q1-campaign \
+curl -X DELETE https://beacon.acme-corporation.com/api/admin/buckets/q1-campaign \
   -H "Authorization: Bearer your-api-key"
 ```
 
 #### Generate Token with Optional Features
 ```bash
 # Supported languages: en (default), de, fr, nl, pl, es, it, pt, ja
-curl -X POST http://localhost:5000/api/tokens/generate \
+curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
   -H "Authorization: Bearer your-api-key" \
   -H "Content-Type: application/json" \
   -d '[{
@@ -206,7 +228,7 @@ curl -X POST http://localhost:5000/api/tokens/generate \
     },
     "customFields": {
       "externalId": "external-reference"
-    }
+    },
     "allowReplay": false,
     "expiryDays": 30,
     "language": "nl",
@@ -214,13 +236,17 @@ curl -X POST http://localhost:5000/api/tokens/generate \
   }]'
 ```
 
-## Configuration
+## Documentation
 
-Settings are read from `.env`, `docker-compose.yml`, or `appsettings.json`. Check out the [Configuration](https://melosso.github.io/beacon/guide/configuration) page which contains all settings.
+The [documentation](https://melosso.github.io/beacon/) covers installation, configuration, buckets, webhooks and submission forms.
+
+Every instance also includes an API reference on the API port. It requires no API key.
+
+![A brief preview of Beacon](.github/images/beacon.gif)
 
 ## License
 
-Beacon is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted. Distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
+Beacon is licensed under the **EUPL 1.2**. Commercial use, modification and distribution are permitted, as long as distributed modifications are released under EUPL-compatible terms. See [LICENSE](LICENSE).
 
 ## Contributing
 

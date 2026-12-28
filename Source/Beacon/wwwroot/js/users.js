@@ -192,13 +192,6 @@ function rowMenu(menuId, items) {
     </div>`;
 }
 
-// Staggers the row entrance animation.
-function staggerRows(tbody) {
-  tbody.querySelectorAll("tr").forEach((row, i) => {
-    row.style.animationDelay = `${Math.min(i * 30, 150)}ms`;
-  });
-}
-
 function renderUsersTable(users) {
   const tbody = document.getElementById("usersBody");
   if (!users.length) {
@@ -218,8 +211,8 @@ function renderUsersTable(users) {
       (u) => html`
         <tr>
           <td><strong>${u.username}</strong></td>
-          <td><span class="status-badge ${u.role === "admin" ? "" : "status-badge-muted"}">${u.role}</span></td>
-          <td>${u.isEnabled ? html`<span class="text-success">Enabled</span>` : html`<span class="text-muted">Disabled</span>`}</td>
+          <td>${u.role === "admin" ? "Admin" : "User"}</td>
+          <td>${u.isEnabled ? html`<span class="status-chip opted-in">Enabled</span>` : html`<span class="status-chip unset">Disabled</span>`}</td>
           <td>${u.createdAt ? parseServerDate(u.createdAt).toLocaleDateString(UI_LOCALE) : "-"}</td>
           <td>${u.lastLoginAt ? formatRelativeTime(u.lastLoginAt) : html`<span class="text-muted">Never</span>`}</td>
           <td class="col-actions">${rowMenu(`userDropdown-${u.id}`, [
@@ -235,7 +228,6 @@ function renderUsersTable(users) {
         </tr>`,
     )}`,
   );
-  staggerRows(tbody);
 }
 
 let userActionTargetId = null;
@@ -374,30 +366,10 @@ async function regenerateUserApiKey(id, username) {
         method: "POST",
       });
       if (result.ok) {
-        document.getElementById("userApiKeyRevealDesc").textContent =
-          `New API key for ${username} — copy it now, it will not be shown again.`;
-        document.getElementById("userApiKeyRevealOutput").textContent =
-          result.data.apiKey;
-        document
-          .getElementById("userApiKeyRevealOutput")
-          .setAttribute("data-uncopied", "");
-        openModal("userApiKeyRevealModal");
+        revealApiKey(result.data.apiKey, `New API key for "${username}".`);
       }
     },
   );
-}
-
-function closeUserApiKeyRevealModal(force) {
-  closeModal("userApiKeyRevealModal", force);
-}
-
-function copyUserApiKey() {
-  const key = document.getElementById("userApiKeyRevealOutput").textContent;
-  if (!key) return;
-  document
-    .getElementById("userApiKeyRevealOutput")
-    .removeAttribute("data-uncopied");
-  clipboardWrite(key).then(() => notify("success", "API key copied"));
 }
 
 // CONFIRM MODAL

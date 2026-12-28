@@ -29,10 +29,6 @@
         </svg>
       </button>
     </div>
-    <p>
-      Creates a consent record in the chosen bucket and a signed link to its
-      preference page.
-    </p>
 
     <div id="tokenFormFields">
       <div class="form-group">
@@ -123,34 +119,9 @@
         </div>
       </div>
 
-      <div class="form-group">
-        <label for="tokenExpiry">Expiry (days)</label>
-        <input type="number" id="tokenExpiry" min="1" max="365" />
-      </div>
-
-      <div class="form-group">
-        <label for="tokenLanguage">Language</label>
-        <select id="tokenLanguage" data-languages></select>
-      </div>
-
       <div class="form-group" id="tokenCustomFieldsGroup" hidden>
         <label>Custom fields</label>
         <div id="tokenCustomFieldsList" class="custom-fields-list"></div>
-      </div>
-
-      <div class="form-group">
-        <label class="checkbox-toggle">
-          <div>
-            <div class="checkbox-toggle-label select-none">
-              Allow multiple uses
-            </div>
-            <div class="checkbox-toggle-desc">
-              The preference page accepts the token until it expires.
-            </div>
-          </div>
-          <input type="checkbox" id="tokenAllowReplay" checked />
-          <span class="toggle-track"></span>
-        </label>
       </div>
 
       <div class="form-group" id="tokenSkipEmailGroup" hidden>
@@ -167,14 +138,63 @@
           <span class="toggle-track"></span>
         </label>
       </div>
+
+      <details class="options-section" id="tokenLinkSettings">
+        <summary class="options-section-header">
+          <span class="options-section-label">Preference link</span
+          ><svg
+            class="options-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </summary>
+        <div class="options-section-body">
+          <div class="form-group">
+            <label for="tokenExpiry">Link expires after (days)</label>
+            <input type="number" id="tokenExpiry" min="1" max="365" />
+          </div>
+          <div class="form-group">
+            <label for="tokenLanguage">Page language</label>
+            <select id="tokenLanguage" data-languages></select>
+          </div>
+          <div class="form-group">
+            <label class="checkbox-toggle">
+              <div>
+                <div class="checkbox-toggle-label select-none">
+                  Allow multiple uses
+                </div>
+              </div>
+              <input type="checkbox" id="tokenAllowReplay" checked />
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+        </div>
+      </details>
     </div>
 
-    <div id="tokenOutputWrapper" hidden data-tooltip="Click to copy">
-      <div
-        class="token-output"
-        id="tokenOutput"
-        data-click="copyTokenLink"
-      ></div>
+    <div class="form-group" id="tokenOutputWrapper" hidden>
+      <label for="tokenOutput">Preference link</label>
+      <div class="input-row">
+        <input type="text" id="tokenOutput" readonly />
+        <button
+          type="button"
+          class="btn btn-outline"
+          id="tokenCopyBtn"
+          data-click="copyInput tokenOutput"
+        >
+          Copy
+        </button>
+      </div>
+      <p class="field-hint" id="tokenOutputHint"></p>
     </div>
 
     <div class="modal-actions">
@@ -183,33 +203,19 @@
         id="generateTokenBtn"
         data-click="handleGenerateToken"
       >
-        Generate token
+        Add subscriber
       </button>
       <button
-        class="btn-square"
+        class="btn btn-outline"
         id="viewTokenBucketBtn"
         data-click="openTokenBucketView"
-        data-tooltip="View in bucket"
-        aria-label="View in bucket"
         hidden
       >
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"></path>
-          <circle cx="12" cy="12" r="3"></circle>
-        </svg>
+        View in bucket
       </button>
       <button
         class="btn-square"
+        id="tokenCustomFieldsBtn"
         data-click="openCustomFieldsDialog"
         data-tooltip="Custom fields"
         aria-label="Custom fields"

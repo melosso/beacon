@@ -50,16 +50,16 @@
           <svg class="brand-collapse" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
         </button>
 
-        <div class="nav-group select-none">
+        <nav class="nav-group select-none" aria-label="Main">
           <a
-            href="#"
-            class="nav-item"
-            data-view="overview"
-            data-click="showView overview" data-tooltip="Buckets"
-          >
-            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
-            <span>Buckets</span>
-          </a>
+              href="#"
+              class="nav-item"
+              data-view="overview"
+              data-click="showView overview" data-tooltip="Buckets"
+            >
+              <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+              <span>Buckets</span>
+            </a>
           <a
             href="#"
             class="nav-item"
@@ -72,6 +72,16 @@
           <a
             href="#"
             class="nav-item"
+            data-view="submissions"
+            data-click="showView submissions" data-tooltip="Forms"
+          >
+            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+            <span>Forms</span>
+          </a>
+          <hr class="nav-sep">
+          <a
+            href="#"
+            class="nav-item"
             id="navWorkflow"
             data-admin-only
             data-view="workflow"
@@ -80,66 +90,6 @@
             <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg>
             <span>Workflow</span>
             <span class="nav-count" id="navWorkflowCount" hidden></span>
-          </a>
-        </div>
-
-        <div class="nav-group nav-group--fill">
-          <div class="nav-label-container">
-            <div class="nav-label select-none">Buckets</div>
-            <div class="nav-label-actions">
-              <button
-                  class="btn-sidebar"
-                  id="btnSort"
-                  data-click="cycleSidebarSort"
-                  aria-label="Sort buckets" data-tooltip="Sort buckets">
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    id="btnSortIcon" aria-hidden="true">
-                    <path d="M4 6h16" />
-                    <path d="M4 12h10" />
-                    <path d="M4 18h4" />
-                  </svg>
-                </button>
-              <button
-                  class="btn-sidebar"
-                  id="btnDisplayMode"
-                  data-click="toggleSidebarDisplay"
-                  aria-label="Show code names" data-tooltip="Show code names">
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2" aria-hidden="true">
-                    <polyline points="16 18 22 12 16 6" />
-                    <polyline points="8 6 2 12 8 18" />
-                  </svg>
-                </button>
-            </div>
-          </div>
-
-          <div id="bucketsList" class="select-none"></div>
-        </div>
-
-        <div class="nav-group select-none">
-          <div class="nav-label-container">
-            <div class="nav-label">Modules</div>
-          </div>
-
-          <a
-            href="#"
-            class="nav-item"
-            data-view="submissions"
-            data-click="showView submissions" data-tooltip="Forms"
-          >
-            <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
-            <span>Forms</span>
           </a>
           <a
             href="#"
@@ -159,7 +109,7 @@
             <svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
             <span>Settings</span>
           </a>
-        </div>
+        </nav>
 
         <div class="sidebar-footer select-none">
           <button

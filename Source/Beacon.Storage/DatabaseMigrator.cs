@@ -38,18 +38,11 @@ public static class DatabaseMigrator
         if (backfillSuppressions) BackfillSuppressions(db);
     }
 
-    private static bool SuppressionsTableExists(BeaconDbContext db)
-    {
-        try
-        {
-            _ = db.Suppressions.AsNoTracking().Any();
-            return true;
-        }
-        catch (System.Data.Common.DbException)
-        {
-            return false;
-        }
-    }
+    // Reads the catalog: a query on a missing table writes an error to the log.
+    private static bool SuppressionsTableExists(BeaconDbContext db) =>
+        db.Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true
+            ? TableExists(db, "Suppressions")
+            : SchemaReconciler.ReadColumns(db).ContainsKey("Suppressions");
 
     // Erased hashes with no records get a suppression row.
     private static void BackfillSuppressions(BeaconDbContext db)
@@ -250,6 +243,18 @@ public static class DatabaseMigrator
                 """);
             db.Database.ExecuteSqlRaw("CREATE INDEX IX_EmailQueue_Status ON EmailQueue (Status)");
             db.Database.ExecuteSqlRaw("CREATE INDEX IX_EmailQueue_Lookup ON EmailQueue (Bucket, EmailHash, Permission, Status)");
+        }
+
+        if (!TableExists(db, "EmailQueueState"))
+        {
+            db.Database.ExecuteSqlRaw("""
+                CREATE TABLE EmailQueueState (
+                    Id INTEGER NOT NULL PRIMARY KEY,
+                    ConsecutiveErrors INTEGER NOT NULL DEFAULT 0,
+                    PausedAt TEXT NULL,
+                    LastError TEXT NULL
+                )
+                """);
         }
     }
 

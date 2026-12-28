@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Beacon.Core.Models;
 using Beacon.Core.Services;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Beacon.Storage;
@@ -45,7 +46,12 @@ public sealed class SystemConfigurationService : ISystemConfigurationService
                 entity.UpdatedAt = DateTime.UtcNow;
             }
 
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var identityInsert = entity is null && db.Database.IsSqlServer();
+            if (identityInsert) await db.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT [SystemConfiguration] ON");
             await db.SaveChangesAsync();
+            if (identityInsert) await db.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT [SystemConfiguration] OFF");
+            await transaction.CommitAsync();
             _cache = config;
         }
         finally

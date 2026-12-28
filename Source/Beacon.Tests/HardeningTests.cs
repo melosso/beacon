@@ -1,4 +1,5 @@
 using System.Net;
+using Beacon.Core.Models;
 using Beacon.Core.Validation;
 using Beacon.Security;
 using Xunit;
@@ -50,6 +51,30 @@ public class LoginLockoutTests
         Assert.True(lockout.IsLocked("user:alice", out _));
         Assert.False(lockout.IsLocked("user:bob", out _));
     }
+
+    [Fact]
+    public void Ceiling_DropsTheOldestUnlockedKey()
+    {
+        var time = new SteppingTime();
+        var lockout = new LoginLockout(time);
+        void Fail(string key, int times) { for (var i = 0; i < times; i++) lockout.RecordFailure(key); }
+
+        Fail("user:locked", 10);
+        Fail("user:oldest", 9);
+        Fail("user:newer", 9);
+        for (var i = 0; i < LoginLockout.MaxEntries - 2; i++) lockout.RecordFailure($"user:{i}");
+        Fail("user:oldest", 1);
+        Fail("user:newer", 1);
+
+        Assert.True(lockout.IsLocked("user:locked", out _));
+        Assert.False(lockout.IsLocked("user:oldest", out _));
+    }
+
+    private sealed class SteppingTime : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UnixEpoch.AddYears(50);
+        public override DateTimeOffset GetUtcNow() => _now += TimeSpan.FromTicks(1);
+    }
 }
 
 public class SsrfGuardTests
@@ -98,7 +123,7 @@ public class SsrfGuardTests
     [InlineData("http://127.0.0.1:8080/")]
     public async Task RejectsUnsafeUrls(string url)
     {
-        Assert.Null(await SsrfGuard.ResolveAndValidateAsync(url, TestContext.Current.CancellationToken));
+        Assert.Null(await SsrfGuard.ResolveAndValidateAsync(url, ct: TestContext.Current.CancellationToken));
     }
 }
 
@@ -304,6 +329,34 @@ public class StatusLocalizationTests
         Assert.DoesNotContain("✗", html);
         Assert.DoesNotContain("⚠", html);
         Assert.DoesNotContain("ℹ", html);
+    }
+
+    [Fact]
+    public void StatusPage_AnimatesTheChoiceIfMotionIsAllowed()
+    {
+        var approved = Beacon.Api.ConsentEndpoints.GetStatusPage("updated", keptIn: ["news"]);
+        var rejected = Beacon.Api.ConsentEndpoints.GetStatusPage("unsubscribed", optedOut: ["news"]);
+
+        Assert.Contains("class=\"icon success\"", approved);
+        Assert.Contains("class=\"icon declined\"", rejected);
+        Assert.True(approved.IndexOf("prefers-reduced-motion: no-preference", StringComparison.Ordinal) < approved.IndexOf("animation: draw", StringComparison.Ordinal));
+        Assert.DoesNotContain("<script", approved);
+    }
+
+    [Theory]
+    [InlineData("#112233", null, "--accent: #112233;", "--switch: var(--accent);")]
+    [InlineData(null, "#fafafa", "--accent: var(--fg);", "--bg: #fafafa;")]
+    public void StatusPage_BrandColoursReplaceTheDefaults(string? accent, string? surface, string first, string second)
+    {
+        var brand = new BrandIdentitySettings { PrimaryAccent = accent, SurfaceColour = surface };
+        var html = Beacon.Api.ConsentEndpoints.GetStatusPage("updated", brand: brand);
+        var plain = Beacon.Api.ConsentEndpoints.GetStatusPage("updated");
+
+        foreach (var rule in new[] { first, second })
+        {
+            Assert.Contains(rule, html);
+            Assert.DoesNotContain(rule, plain);
+        }
     }
 
     [Fact]

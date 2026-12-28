@@ -14,9 +14,9 @@ public static class SsrfGuard
 {
     /// <summary>
     /// Returns the address to connect to, or null when the URL is malformed, uses a non-HTTP scheme,
-    /// or resolves to any private, loopback or otherwise reserved address.
+    /// or resolves to a private, loopback or otherwise reserved address without <paramref name="allowPrivateNetwork"/>.
     /// </summary>
-    public static async Task<IPAddress?> ResolveAndValidateAsync(string? url, CancellationToken ct = default)
+    public static async Task<IPAddress?> ResolveAndValidateAsync(string? url, bool allowPrivateNetwork = false, CancellationToken ct = default)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
             return null;
@@ -27,7 +27,7 @@ public static class SsrfGuard
         try
         {
             var addresses = await Dns.GetHostAddressesAsync(uri.Host, ct);
-            if (addresses.Length == 0 || addresses.Any(IsPrivateOrReserved))
+            if (addresses.Length == 0 || (!allowPrivateNetwork && addresses.Any(IsPrivateOrReserved)))
                 return null;
 
             return addresses[0];

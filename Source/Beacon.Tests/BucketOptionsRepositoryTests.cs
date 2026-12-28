@@ -18,7 +18,7 @@ public class BucketOptionsRepositoryTests : IDisposable
         _connection.Open();
 
         var options = new DbContextOptionsBuilder<BeaconDbContext>()
-            .UseSqlite(_connection)
+            .UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions)
             .Options;
 
         _db = new BeaconDbContext(options);

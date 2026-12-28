@@ -2,7 +2,6 @@
 
 document.getElementById("openapi-link").href =
   (typeof API_BASE !== "undefined" && API_BASE ? API_BASE : "") + "/openapi";
-const MAX_SIDEBAR_BUCKETS = 10;
 // Preference page and form languages (FormLocalization.SupportedLanguages): English first, then by native name.
 const LANGUAGES = [
   ["en", "English"],
@@ -27,7 +26,6 @@ let auditCurrentPage = 1,
   auditTotalRecords = 0;
 let auditFilterBucket = null,
   auditFilterIdentity = null,
-  auditFilterActor = null,
   auditFilterKind = null;
 let _auditClickTimer = null;
 let currentBucketArchived = false;
@@ -40,7 +38,6 @@ const _sortPrefs = JSON.parse(
 let sortBy = _sortPrefs.sortBy || "lastchanged";
 let sortDir = _sortPrefs.sortDir || "desc";
 let searchQuery = "";
-let searchType = "email";
 let buckets = [];
 
 // SESSION STATE (token lives in HttpOnly cookie)
@@ -54,6 +51,43 @@ let refreshInterval = null;
 let _redirectingToLogout = false;
 
 // CENTRALIZED API REQUESTS
+// Last answers in memory, never in browser storage: they contain personal data.
+const pageCache = new Map();
+const PAGE_CACHE_SIZE = 30;
+
+const CONTACT_SORT_MAX = 50000;
+const isContactSort = (column) => column === "email" || column === "name";
+
+function setBusy(busy) {
+  document.querySelector("main").setAttribute("aria-busy", busy);
+}
+
+// Renders the last known answers at once, then again if the server returns different data.
+async function loadPage(urls, isCurrent, render, resetSort) {
+  const key = urls.join("\n");
+  const cached = pageCache.get(key);
+  if (cached) render(...JSON.parse(cached));
+  setBusy(true);
+  const results = await Promise.all(
+    urls.map((url) => apiRequest(url, { signal: isCurrent.signal })),
+  );
+  if (!isCurrent()) return false;
+  setBusy(false);
+  if (results.some((r) => !r.ok)) {
+    pageCache.delete(key);
+    if (resetSort && results.some((r) => r.status === 422)) resetSort();
+    return false;
+  }
+  const data = results.map((r) => r.data);
+  const text = JSON.stringify(data);
+  if (text !== cached) render(...data);
+  pageCache.delete(key);
+  pageCache.set(key, text);
+  if (pageCache.size > PAGE_CACHE_SIZE)
+    pageCache.delete(pageCache.keys().next().value);
+  return true;
+}
+
 async function apiRequest(endpoint, options = {}) {
   const config = {
     ...options,
@@ -82,11 +116,16 @@ async function apiRequest(endpoint, options = {}) {
       return { ok: false, status: 401, data: null };
     }
 
+    if (config.method && config.method !== "GET") pageCache.clear();
+
     let data = null;
     const contentType = res.headers.get("content-type");
     if (contentType && contentType.includes("application/json")) {
       data = await res.json();
     }
+
+    if (isGatewayError(res) && !(await checkConnection()))
+      return { ok: false, status: 0, data: null };
 
     if (!res.ok) {
       const errorMsg =
@@ -104,6 +143,9 @@ async function apiRequest(endpoint, options = {}) {
 
     return { ok: true, status: res.status, data };
   } catch (e) {
+    if (e.name === "AbortError") return { ok: false, status: 0, data: null };
+    if (e instanceof TypeError && !(await checkConnection()))
+      return { ok: false, status: 0, data: null };
     const msg =
       e instanceof TypeError
         ? "Server unreachable. Check the connection and the server logs."
@@ -189,7 +231,7 @@ async function init() {
     const cached = sessionStorage.getItem("beacon_buckets");
     if (cached) {
       buckets = JSON.parse(cached);
-      renderBucketsSidebar();
+      renderBucketSwitch();
     }
   } catch {}
 
@@ -200,7 +242,7 @@ async function init() {
     return;
   }
 
-  renderBucketsSidebar();
+  renderBucketSwitch();
   setupUserAuthNav(currentUserRole);
   updateSidebarUser();
   restoreViewFromUrl();
@@ -228,7 +270,6 @@ function restoreViewFromUrl() {
     currentPage = parseInt(params.get("page")) || 1;
     pageSize = parseInt(params.get("size")) || savedPageSize();
     searchQuery = params.get("q") || "";
-    searchType = params.get("qtype") || "email";
     showBucket(bucket, false);
     if (modal === "options") showOptionsModal(false);
     if (modal === "error-detail") {
@@ -251,7 +292,6 @@ function restoreViewFromUrl() {
     showView("submission-create", false);
   } else if (view === "subscriptions") {
     subSearchQuery = params.get("q") || "";
-    subSearchType = params.get("qtype") || "email";
     subSortBy = params.get("sort") || subSortBy;
     subSortDir = params.get("dir") || subSortDir;
     subCurrentPage = parseInt(params.get("page")) || 1;
@@ -295,8 +335,8 @@ function restoreViewFromUrl() {
   } else if (view === "audit") {
     auditFilterBucket = params.get("bucket") || null;
     auditFilterIdentity = params.get("identity") || null;
-    auditFilterActor = params.get("actor") || null;
     auditFilterKind = params.get("type") || null;
+    auditFilterText = params.get("q") || params.get("actor") || null;
     auditCurrentPage = parseInt(params.get("page") || "1");
     showView("audit", false);
   } else {

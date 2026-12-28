@@ -548,7 +548,8 @@ public static class ConsentEndpoints
         "<svg width=\"1em\" height=\"1em\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">"
         + kind switch
         {
-            "success" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>",
+            "success" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path pathLength=\"1\" d=\"m9 12 2 2 4-4\"/>",
+            "declined" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path pathLength=\"1\" d=\"m9 9 6 6\"/><path pathLength=\"1\" d=\"m15 9-6 6\"/>",
             "error" => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m15 9-6 6M9 9l6 6\"/>",
             "warning" => "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4M12 17h.01\"/>",
             _ => "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4M12 8h.01\"/>"
@@ -574,17 +575,18 @@ public static class ConsentEndpoints
     private static string GetBaseStyles() => SharedStyleTokens + """
         :root {
           --bg: #ffffff;
-          --fg: #111111;
-          --accent: var(--fg);
-          --accent-fg: var(--bg);
-          --radius: 14px;
+          --fg: #09090b;
+          --accent: hsl(333 71% 47%);
+          --accent-fg: #ffffff;
+          --switch: color-mix(in srgb, var(--fg) 65%, transparent);
+          --radius: 0.5rem;
           --max-width: 520px;
         }
 
         @media (prefers-color-scheme: dark) {
           :root {
-            --bg: #0f0f0f;
-            --fg: #e7e7e7;
+            --bg: #09090b;
+            --fg: #fafafa;
           }
         }
 
@@ -595,7 +597,7 @@ public static class ConsentEndpoints
           padding: 0;
           background: var(--bg);
           color: var(--fg);
-          font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
           line-height: 1.5;
         }
 
@@ -640,6 +642,22 @@ public static class ConsentEndpoints
         .icon.warning { color: var(--warning); }
         .icon.error { color: var(--error); }
         .icon.info { color: var(--info); }
+        .icon.declined { color: color-mix(in srgb, var(--fg) 65%, transparent); }
+
+        @media (prefers-reduced-motion: no-preference) {
+          .card:has(.status-body) { animation: rise 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+          .icon:is(.success, .declined) path { animation: draw 320ms cubic-bezier(0.22, 1, 0.36, 1) 100ms backwards; }
+          .icon.declined path + path { animation-delay: 200ms; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::after { transition: none !important; }
+        }
+        @keyframes rise { from { opacity: 0; translate: 0 1rem; } }
+        @keyframes draw {
+          from { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+          20% { opacity: 1; }
+          to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+        }
 
         .status-brand { margin: 0; padding: 0; }
         .status-brand:not(:empty) { margin-bottom: var(--space-6); padding-bottom: var(--space-5); border-bottom: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); }
@@ -649,7 +667,7 @@ public static class ConsentEndpoints
           border: none;
           width: 100%;
           padding: var(--space-3-5) var(--space-4);
-          border-radius: 10px;
+          border-radius: var(--radius);
           background: var(--accent);
           color: var(--accent-fg);
           font-size: var(--text-md);
@@ -714,14 +732,14 @@ public static class ConsentEndpoints
           transition: transform 0.2s ease;
         }
 
-        .toggle input:checked { background: var(--accent); }
+        .toggle input:checked { background: var(--switch); }
         .toggle input:checked::after { transform: translateX(18px); }
-        .toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .toggle input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
         .toggle input:not(:checked):hover { background: color-mix(in srgb, var(--fg) 30%, transparent); }
         .toggle input:checked:hover { filter: brightness(0.88); }
 
         @media (pointer: coarse) {
-          .survey-form .toggle, .survey-form .consent-button { min-block-size: 3rem; }
+          .toggle, .consent-button { min-block-size: 3rem; }
         }
 
         .brand-logo {
@@ -801,24 +819,22 @@ public static class ConsentEndpoints
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{WebUtility.HtmlEncode(browserTitle)}}</title>
               <meta name="color-scheme" content="{{colorScheme}}" />
+              <link rel="stylesheet" href="/css/fonts.css" />
               <style>
                 {{GetBaseStyles()}}
                 {{brandCss}}
 
                 .preferences { margin-bottom: var(--space-6); }
 
-
-
                 button.secondary {
                   margin-top: var(--space-3);
-                  background: transparent;
+                  background: color-mix(in srgb, var(--fg) 6%, transparent);
                   color: var(--fg);
-                  border: 1px solid color-mix(in srgb, var(--fg) 25%, transparent);
                   transition: background var(--duration-fast);
                 }
 
                 button.secondary:hover {
-                  background: color-mix(in srgb, var(--fg) 8%, transparent);
+                  background: color-mix(in srgb, var(--fg) 10%, transparent);
                 }
 
                 button.secondary:active {
@@ -842,7 +858,7 @@ public static class ConsentEndpoints
                 .assist {
                   margin-bottom: var(--space-4);
                   padding: var(--space-2-5) var(--space-3);
-                  border-radius: 8px;
+                  border-radius: var(--radius);
                   background: color-mix(in srgb, var(--accent) 12%, transparent);
                   font-size: var(--text-sm);
                 }
@@ -901,6 +917,12 @@ public static class ConsentEndpoints
             {
                 sb.AppendLine($"  --accent: {accent};");
                 sb.AppendLine($"  --accent-fg: {ContrastForeground(accent)};");
+                sb.AppendLine("  --switch: var(--accent);");
+            }
+            else
+            {
+                sb.AppendLine("  --accent: var(--fg);");
+                sb.AppendLine("  --accent-fg: var(--bg);");
             }
             if (hasSurface)
             {
@@ -919,8 +941,8 @@ public static class ConsentEndpoints
         {
             sb.AppendLine("@media (prefers-color-scheme: light) {");
             sb.AppendLine("  :root {");
-            sb.AppendLine($"    --bg: {(hasSurface ? surface : "#0f0f0f")};");
-            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#e7e7e7")};");
+            sb.AppendLine($"    --bg: {(hasSurface ? surface : "#09090b")};");
+            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#fafafa")};");
             if (hasAccent)
             {
                 sb.AppendLine($"    --accent: {accent};");
@@ -934,7 +956,7 @@ public static class ConsentEndpoints
             sb.AppendLine("@media (prefers-color-scheme: dark) {");
             sb.AppendLine("  :root {");
             sb.AppendLine($"    --bg: {(hasSurface ? surface : "#ffffff")} !important;");
-            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#111111")} !important;");
+            sb.AppendLine($"    --fg: {(hasSurface ? ContrastForeground(surface) : "#09090b")} !important;");
             if (hasAccent)
             {
                 sb.AppendLine($"    --accent: {accent} !important;");
@@ -1051,9 +1073,9 @@ public static class ConsentEndpoints
             "invalid" => ("error", t.InvalidTitle, t.InvalidMsg),
             "already_processed" => ("info", t.ProcessedTitle, t.ProcessedMsg),
             "archived" => ("info", t.ArchivedTitle, t.ArchivedMsg),
-            "unsubscribed" when optedOut is null => ("success", t.UnsubTitle, ""),
+            "unsubscribed" when optedOut is null => ("declined", t.UnsubTitle, ""),
             "unsubscribed" when optedOut.Length == 0 => ("success", t.UpdatedTitle, ""),
-            "unsubscribed" => ("success", t.UnsubTitle, $"{t.UnsubMsgPrefix} {FormatList(optedOut)}"),
+            "unsubscribed" => ("declined", t.UnsubTitle, $"{t.UnsubMsgPrefix} {FormatList(optedOut)}"),
             "updated" => ("success", t.UpdatedTitle, BuildUpdateMessage(t, optedOut, keptIn)),
             // ConfirmMsg is operator-supplied free text, not markup — encode it.
             "confirmed" => ("success",
@@ -1075,6 +1097,7 @@ public static class ConsentEndpoints
               <meta name="viewport" content="width=device-width, initial-scale=1" />
               <title>{{WebUtility.HtmlEncode(title)}}</title>
               <meta name="color-scheme" content="{{colorSchemeMeta}}" />
+              <link rel="stylesheet" href="/css/fonts.css" />
               <style>{{GetBaseStyles()}}{{brandCss}}</style>
             </head>
             <body>

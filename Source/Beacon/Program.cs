@@ -99,51 +99,38 @@ try
     };
     builder.Services.AddSingleton(instanceOptions);
 
-    var hasPlaceholderKeys = new[] { signingKey, encryptionKey, pepper, adminApiKey }.Any(IsInsecureDefault);
-
     // Configure Kestrel to listen on both API and Admin ports
     builder.WebHost.ConfigureKestrel(options =>
     {
         // The Server header discloses the web server.
         options.AddServerHeader = false;
-        foreach (var port in new[] { hostOptions.ApiPort, hostOptions.AdminPort })
-        {
-            if (hasPlaceholderKeys) options.ListenLocalhost(port);
-            else options.ListenAnyIP(port);
-        }
+        options.ListenAnyIP(hostOptions.ApiPort);
+        options.ListenAnyIP(hostOptions.AdminPort);
     });
 
-    // Security validation
-    if (!builder.Environment.IsDevelopment())
+    // Configuration mistake, not a crash: report every bad key
+    var keyProblems = new[]
     {
-        // Configuration mistake, not a crash: report every bad key
-        var keyProblems = new[]
-        {
-            DescribeKeyProblem(signingKey, "SIGNING_KEY"),
-            DescribeKeyProblem(encryptionKey, "ENCRYPTION_KEY"),
-            DescribeKeyProblem(pepper, "PEPPER"),
-            DescribeKeyProblem(adminApiKey, "ADMIN_API_KEY"),
-        }.OfType<string>().ToArray();
+        DescribeKeyProblem(signingKey, "SIGNING_KEY"),
+        DescribeKeyProblem(encryptionKey, "ENCRYPTION_KEY"),
+        DescribeKeyProblem(pepper, "PEPPER"),
+        DescribeKeyProblem(adminApiKey, "ADMIN_API_KEY"),
+    }.OfType<string>().ToArray();
 
-        if (keyProblems.Length > 0)
-        {
-            Log.Fatal("Startup aborted. Invalid keys:");
-            foreach (var problem in keyProblems)
-                Log.Fatal("  - {Problem}", problem);
-            Log.Fatal("Generate each key with: openssl rand -base64 32");
-            return 1;
-        }
-
-        // A request-derived link base is set by the client's Host header.
-        if (resolvedPublicUrl is null)
-        {
-            Log.Fatal("Startup aborted. Set PUBLIC_URL or API_HOSTS: email links require a fixed base URL.");
-            return 1;
-        }
+    if (keyProblems.Length > 0)
+    {
+        Log.Fatal("Startup aborted. Invalid keys:");
+        foreach (var problem in keyProblems)
+            Log.Fatal("  - {Problem}", problem);
+        Log.Fatal("Generate each key with: openssl rand -base64 32");
+        return 1;
     }
-    else if (hasPlaceholderKeys)
+
+    // A request-derived link base is set by the client's Host header.
+    if (!builder.Environment.IsDevelopment() && resolvedPublicUrl is null)
     {
-        Log.Warning("Keys contain placeholder values. Beacon accepts connections from this machine only. Set the keys in .env to allow other machines.");
+        Log.Fatal("Startup aborted. Set PUBLIC_URL or API_HOSTS: email links require a fixed base URL.");
+        return 1;
     }
 
     string[] publicUrlHost = Uri.TryCreate(resolvedPublicUrl, UriKind.Absolute, out var publicUri) ? [publicUri.Host] : [];
@@ -310,6 +297,7 @@ try
         return new NullBeaconCacheService();
     });
 
+    builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
     builder.Services.AddMemoryCache(options => options.SizeLimit = 10_000);
 
     // Object storage: factory selects provider based on SystemConfiguration
@@ -446,6 +434,9 @@ try
     // Forwarded Headers configuration (for reverse proxy)
     if (trustForwardedHeaders)
     {
+        if (string.IsNullOrWhiteSpace(config["KnownProxies"]))
+            Log.Warning("TRUST_FORWARDED_HEADERS is on and KNOWN_PROXIES is not set. Every private and loopback address can set the client IP. Set KNOWN_PROXIES to the address of your proxy.");
+
         builder.Services.Configure<ForwardedHeadersOptions>(options =>
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor |
@@ -478,7 +469,6 @@ try
                 {
                     options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
                 }
-                Log.Information("Beacon:KnownProxies is unset; trusting forwarded headers from private and loopback peers only");
             }
         });
     }
@@ -586,6 +576,10 @@ try
     }
 
     app.UseHostRouting();
+    // Files and the /admin shell only: compressing a response with a secret leaks it over HTTPS (BREACH).
+    app.UseWhen(
+        context => context.Request.Path is var path && (path == "/admin" || path.StartsWithSegments("/js") || path.StartsWithSegments("/css") || path.StartsWithSegments("/lib")),
+        branch => branch.UseResponseCompression());
     app.UseStaticFiles(new StaticFileOptions
     {
         ContentTypeProvider = Beacon.Middleware.StaticAssets.ContentTypes,
@@ -593,11 +587,7 @@ try
         {
             var ext = Path.GetExtension(ctx.File.Name).ToLowerInvariant();
             if (ext is ".js" or ".css" or ".html")
-            {
-                ctx.Context.Response.Headers.Append("Cache-Control", "no-cache, no-store, must-revalidate");
-                ctx.Context.Response.Headers.Append("Pragma", "no-cache");
-                ctx.Context.Response.Headers.Append("Expires", "0");
-            }
+                ctx.Context.Response.Headers.CacheControl = "no-cache";
         }
     });
     app.UseAuthentication();
@@ -717,18 +707,23 @@ try
         await ServeLoginPage(context, configService);
     }).ExcludeFromDescription();
 
-    app.MapGet("/admin/logout", ServeLoginPage).ExcludeFromDescription();
+    app.MapGet("/admin/logout", async (HttpContext context, ISystemConfigurationService configService) =>
+    {
+        await AuthEndpoints.EndSessionAsync(context);
+        await ServeLoginPage(context, configService);
+    }).ExcludeFromDescription();
 
     app.MapGet("/admin/config.js", (HttpContext context) =>
     {
         var (apiBase, publicUrl) = ResolveApiOrigins(context);
-        var requireUserSignIn = context.RequestServices.GetRequiredService<ISystemConfigurationService>().Get().RequireUserSignIn;
+        var config = context.RequestServices.GetRequiredService<ISystemConfigurationService>().Get();
         var js = string.Join("\n", [
             $"const API_BASE = {JsonSerializer.Serialize(apiBase)};",
             $"const PUBLIC_URL = {JsonSerializer.Serialize(publicUrl)};",
             $"const DEFAULT_EXPIRY_DAYS = {tokenExpiryDays};",
+            $"const DEFAULT_LANGUAGE = {JsonSerializer.Serialize(config.DefaultLanguage)};",
             $"const DISABLE_EMAIL_NOTIFICATIONS = {(disableEmailNotifications ? "true" : "false")};",
-            $"const USER_AUTH_METHOD = {JsonSerializer.Serialize(requireUserSignIn && userAuthentication == "both" ? "user" : userAuthentication)};"
+            $"const USER_AUTH_METHOD = {JsonSerializer.Serialize(config.RequireUserSignIn && userAuthentication == "both" ? "user" : userAuthentication)};"
         ]);
 
         context.Response.Headers.Append("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -968,7 +963,9 @@ static (string ApiBase, string PublicUrl) ResolveApiOrigins(HttpContext context)
     var apiBase = isConfiguredHost && !string.IsNullOrEmpty(primaryApiHost)
         ? $"https://{primaryApiHost}"
         : $"{context.Request.Scheme}://{host}:{routingOptions.ApiPort}";
-    var publicUrl = string.IsNullOrEmpty(primaryApiHost) ? "" : $"https://{primaryApiHost}";
+    var configured = context.RequestServices.GetRequiredService<IConfiguration>()["Beacon:PublicUrl"]?.TrimEnd('/');
+    var publicUrl = !string.IsNullOrWhiteSpace(configured) ? configured
+        : string.IsNullOrEmpty(primaryApiHost) ? "" : $"https://{primaryApiHost}";
     return (apiBase, publicUrl);
 }
 
@@ -976,7 +973,8 @@ static (string ApiBase, string PublicUrl) ResolveApiOrigins(HttpContext context)
 static string AdminCsp(HttpContext context, bool allowInlineStyles = false, bool trustedTypes = true)
 {
     var (apiBase, publicUrl) = ResolveApiOrigins(context);
-    var api = $"{apiBase} {publicUrl}".TrimEnd();
+    var publicOrigin = Uri.TryCreate(publicUrl, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : "";
+    var api = $"{apiBase} {publicOrigin}".TrimEnd();
     return string.Join("; ",
         "default-src 'self'",
         $"script-src 'self' {api}",

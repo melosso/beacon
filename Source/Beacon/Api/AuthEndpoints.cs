@@ -11,6 +11,9 @@ namespace Beacon.Api;
 
 public static class AuthEndpoints
 {
+    private const int MaxUsernameLength = 256;
+    internal const int MaxPasswordLength = 1024;
+
     public static void MapAuthEndpoints(this IEndpointRouteBuilder routes)
     {
         routes.MapPost("/api/admin/auth", Login)
@@ -43,6 +46,10 @@ public static class AuthEndpoints
         var userAuthentication = opts.UserAuthentication ?? "";
         var signingKey = jwtOptions.Get(JwtAuthExtensions.SchemeName).SigningKey;
         var expiresAt = DateTimeOffset.UtcNow + JwtAuthHandler.SessionSlide(request.Remember);
+
+        request = request with { Username = request.Username?.Trim() };
+        if (request.Username is { Length: > MaxUsernameLength } || request.Password is { Length: > MaxPasswordLength })
+            return Results.Json(new { error = "Invalid credentials." }, statusCode: 401);
 
         // Key on the account when one is named, otherwise on the caller: an API-key login has no subject.
         var ipKey = $"ip:{SubmissionRateLimiter.GetClientIp(httpContext)}";
@@ -204,8 +211,16 @@ public static class AuthEndpoints
         return OkWithCookie(httpContext, env, signingKey, sub, expiresAt, role, adminKey, authTime, keyLogin, remember);
     }
 
-    private static async Task<IResult> Logout(HttpContext httpContext, IOptionsMonitor<JwtAuthOptions> jwtOptions, TokenUsageRepository tokenUsage)
+    private static async Task<IResult> Logout(HttpContext httpContext)
     {
+        await EndSessionAsync(httpContext);
+        return Results.NoContent();
+    }
+
+    internal static async Task EndSessionAsync(HttpContext httpContext)
+    {
+        var tokenUsage = httpContext.RequestServices.GetRequiredService<TokenUsageRepository>();
+        var jwtOptions = httpContext.RequestServices.GetRequiredService<IOptionsMonitor<JwtAuthOptions>>();
         await JwtAuthHandler.RevokeAsync(tokenUsage, jwtOptions.Get(JwtAuthExtensions.SchemeName).SigningKey, JwtAuthHandler.ReadToken(httpContext.Request));
 
         // Expire the auth cookie
@@ -217,7 +232,6 @@ public static class AuthEndpoints
             Path = "/",
             Expires = DateTimeOffset.UnixEpoch
         });
-        return Results.NoContent();
     }
 
     private static IResult Me(HttpContext httpContext, IOptionsMonitor<JwtAuthOptions> jwtOptions)

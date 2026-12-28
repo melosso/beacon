@@ -23,7 +23,7 @@ public sealed class OidcTests : IDisposable
     public OidcTests()
     {
         _connection.Open();
-        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection).Options);
+        _db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>().UseSqlite(_connection, Beacon.Storage.StorageConfiguration.SqliteOptions).Options);
         _db.Database.EnsureCreated();
     }
 
@@ -61,9 +61,20 @@ public sealed class OidcTests : IDisposable
     public void Callback_RequiresStateCookieFromStartingBrowser(string? cookie, string? state, bool expected)
     {
         var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        if (cookie is not null) context.Request.Headers.Cookie = $"{OidcEndpoints.StateCookie}={cookie}";
+        if (cookie is not null) context.Request.Headers.Cookie = $"{OidcEndpoints.StateCookie(cookie)}={cookie}";
 
         Assert.Equal(expected, OidcEndpoints.StateMatches(context.Request, state));
+    }
+
+    [Fact]
+    public void Callback_AcceptsEveryFlowStartedInTheSameBrowser()
+    {
+        var states = Enumerable.Range(0, 2).Select(_ => OidcFlow.Begin(Document, _provider, Redirect, DateTime.UtcNow).Start.State).ToArray();
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.Request.Headers.Cookie = string.Join("; ", states.Select(s => $"{OidcEndpoints.StateCookie(s)}={s}"));
+
+        Assert.All(states, s => Assert.True(OidcEndpoints.StateMatches(context.Request, s)));
+        Assert.False(OidcEndpoints.StateMatches(context.Request, states[0][..8] + states[1][8..]));
     }
 
     [Theory]
@@ -74,6 +85,15 @@ public sealed class OidcTests : IDisposable
     public void Begin_RefusesNonHttpsAuthorizationEndpoint(string authorizationEndpoint) =>
         Assert.Throws<InvalidOperationException>(() =>
             OidcFlow.Begin(new OpenIdConnectConfiguration { AuthorizationEndpoint = authorizationEndpoint }, _provider, Redirect, DateTime.UtcNow));
+
+    [Theory]
+    [InlineData("https://idp.example.test", "https://idp.example.test/token", true)]
+    [InlineData("https://idp.example.test", "http://idp.example.test/token", false)]
+    [InlineData("https://idp.example.test", "http://127.0.0.1/token", false)]
+    [InlineData("http://localhost:9000", "http://localhost:9000/token", true)]
+    [InlineData("https://idp.example.test", "", false)]
+    public void TokenEndpoint_RequiresHttpsUnlessTheIssuerIsLoopback(string authority, string endpoint, bool accepted) =>
+        Assert.Equal(accepted, OidcFlow.TokenEndpoint(new OpenIdConnectConfiguration { TokenEndpoint = endpoint }, authority) is not null);
 
     [Fact]
     public async Task Claim_ExpiredFlow_ReturnsNullAndPruneRemovesIt()
