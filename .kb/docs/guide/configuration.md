@@ -80,7 +80,6 @@ No `API_HOSTS` or `ADMIN_HOSTS` set? Beacon routes by port.
 | `USER_AUTHENTICATION` | `user`, `api` or `both`. Empty: `ADMIN_API_KEY` is the sole credential | `both` |
 | `ENFORCE_HTTPS` | Redirect HTTP to HTTPS and send HSTS headers. Set if Beacon terminates TLS | `false` |
 | `DISABLE_EMAIL_NOTIFICATIONS` | Disable all outgoing email. Not editable in the admin panel | `false` |
-| `DEMO_MODE` | Block non-admin users from changing their own password or API key. Not editable in the admin panel | `false` |
 | `ALLOW_PRIVATE_NETWORK` | Allow sign-in providers and object storage on private, loopback or link-local addresses. Off: Beacon refuses to contact a provider or storage endpoint that resolves to such an address | `false` |
 
 Beacon pauses email after 10 failed emails in a row and keeps the queue. Fix the email settings, then select **Resume sending** in the admin panel. Change the limit under Settings > Connections > **Error limit**; `0` never pauses.

@@ -28,13 +28,11 @@ Beacon includes:
 
 Install Beacon, then create your first preference link with the API.
 
-::: cards 3
+::: cards 2
 - [Install Beacon](/guide/install)
   Docker, Linux or Windows Server.
 - [Call the API](/guide/api)
   Generate tokens and check consent.
-- [Live demo](https://beacon-demo.melosso.com/)
-  Access token: `Beacon-Api-Key`.
 :::
 
 If you run into any issues in the mean time, please submit an issue on our [GitHub](https://github.com/melosso/beacon) repository.
