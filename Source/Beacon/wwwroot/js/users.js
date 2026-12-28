@@ -374,30 +374,10 @@ async function regenerateUserApiKey(id, username) {
         method: "POST",
       });
       if (result.ok) {
-        document.getElementById("userApiKeyRevealDesc").textContent =
-          `New API key for ${username} — copy it now, it will not be shown again.`;
-        document.getElementById("userApiKeyRevealOutput").textContent =
-          result.data.apiKey;
-        document
-          .getElementById("userApiKeyRevealOutput")
-          .setAttribute("data-uncopied", "");
-        openModal("userApiKeyRevealModal");
+        revealApiKey(result.data.apiKey, `New API key for "${username}".`);
       }
     },
   );
-}
-
-function closeUserApiKeyRevealModal(force) {
-  closeModal("userApiKeyRevealModal", force);
-}
-
-function copyUserApiKey() {
-  const key = document.getElementById("userApiKeyRevealOutput").textContent;
-  if (!key) return;
-  document
-    .getElementById("userApiKeyRevealOutput")
-    .removeAttribute("data-uncopied");
-  clipboardWrite(key).then(() => notify("success", "API key copied"));
 }
 
 // CONFIRM MODAL

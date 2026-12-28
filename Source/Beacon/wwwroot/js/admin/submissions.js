@@ -302,7 +302,8 @@ function initSubmissionWizard(editData) {
   document.getElementById("nlRedirectJsEmbed").checked = false;
   document.getElementById("nlDisableRedirects").checked = false;
   toggleRedirectFields();
-  document.getElementById("nlLanguage").value = appSettings.defaultLanguage || "en";
+  document.getElementById("nlLanguage").value =
+    appSettings.defaultLanguage || "en";
   document.getElementById("nlIsEnabled").checked = true;
   document.getElementById("nlConsentRequired").checked = true;
   document.getElementById("nlConsentText").value = "";
@@ -674,57 +675,21 @@ const EMBED_SCRIPT_POLICY = window.trustedTypes?.createPolicy("beacon-embed", {
   },
 });
 
-let submissionToRemove = null;
-let submissionPassphrase = "";
-
 function deleteSubmissionForm(id, name) {
-  submissionToRemove = { id, name };
-  submissionPassphrase = makePassphrase();
-  document.getElementById("submissionPassphraseDisplay").textContent =
-    submissionPassphrase;
-  document.getElementById("submissionPassphraseInput").value = "";
-  document
-    .getElementById("confirmSubmissionRemoveBtn")
-    .classList.remove("active");
-  openModal("submissionRemoveModal");
   closeAllMenus();
-}
-
-function verifySubmissionPassphrase() {
-  const input = document
-    .getElementById("submissionPassphraseInput")
-    .value.toUpperCase()
-    .trim();
-  const btn = document.getElementById("confirmSubmissionRemoveBtn");
-  if (input === submissionPassphrase) {
-    btn.classList.add("active");
-  } else {
-    btn.classList.remove("active");
-  }
-}
-
-async function confirmSubmissionRemoval() {
-  if (!submissionToRemove) return;
-  const input = document
-    .getElementById("submissionPassphraseInput")
-    .value.toUpperCase()
-    .trim();
-  if (input !== submissionPassphrase) return;
-  const result = await apiRequest(
-    `/api/admin/submissions/${submissionToRemove.id}`,
-    { method: "DELETE" },
+  openRemoveModal(
+    "Remove form",
+    html`Removing <strong>${name}</strong> deletes the form permanently. Consent records in the bucket are kept.`,
+    async () => {
+      const result = await apiRequest(`/api/admin/submissions/${id}`, {
+        method: "DELETE",
+      });
+      if (!result.ok) return false;
+      notify("success", "Form removed", `${name} is deleted.`);
+      loadSubmissionForms();
+      return true;
+    },
   );
-  if (result.ok) {
-    notify("success", "Form removed", `${submissionToRemove.name} is deleted.`);
-    closeSubmissionRemoveModal();
-    loadSubmissionForms();
-  }
-}
-
-function closeSubmissionRemoveModal() {
-  closeModal("submissionRemoveModal");
-  submissionPassphrase = "";
-  submissionToRemove = null;
 }
 
 async function toggleSubmissionEnabled(id, enabled) {

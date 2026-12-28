@@ -184,14 +184,10 @@ async function regenerateOwnApiKey() {
         method: "POST",
       });
       if (result.ok) {
-        document.getElementById("userApiKeyRevealDesc").textContent =
-          "Copy your new API key now, it won't be shown again. Your old key is now revoked.";
-        document.getElementById("userApiKeyRevealOutput").textContent =
-          result.data.apiKey;
-        document
-          .getElementById("userApiKeyRevealOutput")
-          .setAttribute("data-uncopied", "");
-        openModal("userApiKeyRevealModal");
+        revealApiKey(
+          result.data.apiKey,
+          "Your new API key. The old key no longer works.",
+        );
       }
     },
   );

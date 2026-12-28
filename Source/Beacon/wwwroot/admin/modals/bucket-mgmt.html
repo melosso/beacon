@@ -70,7 +70,7 @@
   </div>
 </dialog>
 
-<!-- Remove Bucket Security Modal -->
+<!-- Typed confirmation for permanent removal -->
 <dialog
   class="modal-backdrop"
   id="removeModal"
@@ -80,7 +80,7 @@
 >
   <div class="modal">
     <div class="modal-header">
-      <h3 id="removeModalTitle" class="select-none">Remove bucket</h3>
+      <h3 id="removeModalTitle" class="select-none"></h3>
       <button
         class="btn btn-icon"
         data-click="closeRemoveModal"
@@ -102,7 +102,7 @@
         </svg>
       </button>
     </div>
-    <p>Removing the bucket permanently deletes all of its consent records.</p>
+    <p id="removeModalMessage"></p>
     <p class="confirm-label">Type the passphrase to confirm.</p>
     <div class="passphrase-box select-none" id="passphraseDisplay">-</div>
     <input
@@ -121,72 +121,7 @@
         class="btn btn-confirm"
         id="confirmRemoveBtn"
         data-click="confirmRemoval"
-      >
-        Remove bucket
-      </button>
-    </div>
-  </div>
-</dialog>
-
-<!-- Submission Form Remove Modal -->
-<dialog
-  class="modal-backdrop"
-  id="submissionRemoveModal"
-  aria-labelledby="submissionRemoveModalTitle"
-  data-self
-  data-click="closeSubmissionRemoveModal"
->
-  <div class="modal">
-    <div class="modal-header">
-      <h3 id="submissionRemoveModalTitle" class="select-none">Remove form</h3>
-      <button
-        class="btn btn-icon"
-        data-click="closeSubmissionRemoveModal"
-        aria-label="Close"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-    <p>
-      Removing the form deletes it permanently. Consent records in the bucket
-      are kept.
-    </p>
-    <p class="confirm-label">Type the passphrase to confirm.</p>
-    <div class="passphrase-box select-none" id="submissionPassphraseDisplay">
-      -
-    </div>
-    <input
-      type="text"
-      class="input-auth"
-      id="submissionPassphraseInput"
-      placeholder="Passphrase"
-      aria-label="Passphrase"
-      data-input="verifySubmissionPassphrase"
-    />
-    <div class="modal-actions">
-      <button class="btn btn-outline" data-click="closeSubmissionRemoveModal">
-        Cancel
-      </button>
-      <button
-        class="btn btn-confirm"
-        id="confirmSubmissionRemoveBtn"
-        data-click="confirmSubmissionRemoval"
-      >
-        Remove form
-      </button>
+      ></button>
     </div>
   </div>
 </dialog>
@@ -290,69 +225,6 @@
         data-click="confirmUnarchive"
       >
         Unarchive bucket
-      </button>
-    </div>
-  </div>
-</dialog>
-
-<!-- Permission Remove Modal -->
-<dialog
-  class="modal-backdrop"
-  id="permissionRemoveModal"
-  aria-labelledby="permissionRemoveModalTitle"
-  data-self
-  data-click="closePermRemoveModal"
->
-  <div class="modal">
-    <div class="modal-header">
-      <h3 id="permissionRemoveModalTitle" class="select-none">
-        Remove permission
-      </h3>
-      <button
-        class="btn btn-icon"
-        data-click="closePermRemoveModal"
-        aria-label="Close"
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
-    <p>
-      Removing permission <strong id="permRemoveName">-</strong> permanently
-      deletes its consent records in this bucket.
-    </p>
-    <p class="confirm-label">Type the passphrase to confirm.</p>
-    <div class="passphrase-box select-none" id="permPassphraseDisplay">-</div>
-    <input
-      type="text"
-      class="input-auth"
-      id="permPassphraseInput"
-      placeholder="Passphrase"
-      aria-label="Passphrase"
-      data-input="verifyPermPassphrase"
-    />
-    <div class="modal-actions">
-      <button class="btn btn-outline" data-click="closePermRemoveModal">
-        Cancel
-      </button>
-      <button
-        class="btn btn-confirm"
-        id="confirmPermRemoveBtn"
-        data-click="confirmPermRemoval"
-      >
-        Remove permission
       </button>
     </div>
   </div>
