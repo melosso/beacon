@@ -1272,9 +1272,6 @@ a.btn {
   opacity: 0.45;
   cursor: default;
 }
-.btn-icon.is-active {
-  color: hsl(var(--foreground));
-}
 .btn-icon--sm {
   width: 1.75rem;
   height: 1.75rem;
@@ -3007,10 +3004,6 @@ details.advanced > summary:hover {
   animation: viewIn var(--duration) var(--ease-out);
 }
 
-.view--scroll {
-  overflow-y: auto;
-}
-
 /* Single tooltip element from /js/tooltip.js. A manual popover: resets the UA popover box. */
 .tooltip {
   position: fixed;
@@ -3201,8 +3194,7 @@ details.advanced > summary:hover {
   color: hsl(var(--muted-foreground));
 }
 
-label.settings-item-card,
-.settings-item-card--static {
+label.settings-item-card {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -3213,10 +3205,6 @@ label.settings-item-card,
   gap: var(--space-6);
   cursor: pointer;
   transition: background var(--duration-fast);
-}
-
-.settings-item-card--static {
-  cursor: default;
 }
 
 label.settings-item-card:hover {
@@ -3244,12 +3232,6 @@ label.settings-item-card:hover {
 
 .settings-item-card-label:hover {
   background: hsl(var(--muted) / 0.5);
-}
-.settings-item-card-label--static {
-  cursor: default;
-}
-.settings-item-card-label--static:hover {
-  background: none;
 }
 
 /* Modal rows share the .settings-item-block surface. */
@@ -4309,9 +4291,6 @@ input.appearance-select {
 .m-0 {
   margin: 0;
 }
-.mt-0-5 {
-  margin-top: var(--space-0-5);
-}
 .mt-2 {
   margin-top: var(--space-2);
 }
@@ -4598,8 +4577,7 @@ input.appearance-select {
   }
   .btn-icon,
   .btn-sidebar,
-  .btn-reveal,
-  .github-link {
+  .btn-reveal {
     min-width: 44px;
     min-height: 44px;
     justify-content: center;

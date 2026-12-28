@@ -430,15 +430,6 @@ function showAuditForBucketAndIdentity(bucket, hash) {
   showView("audit");
 }
 
-function clearAuditFilter() {
-  auditFilterBucket = null;
-  auditFilterActor = null;
-  auditFilterKind = null;
-  auditFilterIdentity = null;
-  auditCurrentPage = 1;
-  loadAudit();
-}
-
 function updateAuditPagination() {
   renderPager(document.getElementById("auditPager"), {
     page: auditCurrentPage,

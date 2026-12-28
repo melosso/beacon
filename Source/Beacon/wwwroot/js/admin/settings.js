@@ -349,9 +349,18 @@ function showSettingsSection(section, pushState = true) {
   if (group === "account") loadAccount();
   if (group === "maintenance") loadDataPoliciesSection();
   if (group === "branding") loadBrandIdentities();
+  // scrollIntoView also scrolls the page shell.
+  const content = document.querySelector("#view-settings .settings-content");
+  content.scrollTop = 0;
   if (sections.indexOf(section) > 0)
-    document.getElementById(`settings-section-${section}`).scrollIntoView();
-  else document.querySelector("#view-settings .settings-content").scrollTop = 0;
+    content.scrollTop =
+      document
+        .getElementById(`settings-section-${section}`)
+        .getBoundingClientRect().top - content.getBoundingClientRect().top;
+  const nav = document.querySelector("#view-settings .settings-subnav");
+  nav.scrollLeft +=
+    nav.querySelector("[aria-current]").getBoundingClientRect().left -
+    nav.getBoundingClientRect().left;
 }
 
 function saveSetting(key, value) {
