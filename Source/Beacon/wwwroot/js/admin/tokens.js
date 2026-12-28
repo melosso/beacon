@@ -1,19 +1,17 @@
 // TOKEN GENERATION
 function handleGenerateToken() {
-  const btn = document.getElementById("generateTokenBtn");
-  if (btn.textContent === "Create new token") {
+  if (!document.getElementById("tokenOutputWrapper").hidden) {
     clearTokenForm();
+    document.getElementById("tokenBucket").focus();
   } else {
     generateToken().catch((err) => {
       console.error("Token generation failed:", err);
       notify(
         "error",
-        "Token generation failed",
+        "Subscriber not added",
         "Check the server logs and retry.",
       );
       document.getElementById("generateTokenBtn").disabled = false;
-      document.getElementById("generateTokenBtn").textContent =
-        "Generate token";
     });
   }
 }
@@ -60,14 +58,12 @@ function clearTokenForm() {
   document.getElementById("tokenAllowReplay").checked = true;
   document.getElementById("tokenLanguage").value =
     appSettings.defaultLanguage || "en";
-  document.getElementById("tokenOutputWrapper").hidden = true;
-  document.getElementById("tokenOutput").textContent = "";
-  document.getElementById("generateTokenBtn").textContent = "Generate token";
-  document.getElementById("viewTokenBucketBtn").hidden = true;
+  document.getElementById("tokenOutput").value = "";
+  document.getElementById("tokenLinkSettings").open = false;
+  showTokenResult(false);
   document.getElementById("tokenDoubleOptInNotice").hidden = true;
   document.getElementById("tokenSkipEmailGroup").hidden = true;
   document.getElementById("tokenSendConfirmation").checked = true;
-  document.getElementById("tokenFormFields").classList.remove("frozen");
 
   tokenPermissions.clear();
   removedPermissions.clear();
@@ -76,6 +72,16 @@ function clearTokenForm() {
 
   tokenCustomFields = {};
   renderTokenCustomFieldsDisplay();
+}
+
+function showTokenResult(done) {
+  document.getElementById("tokenFormFields").hidden = done;
+  document.getElementById("tokenCustomFieldsBtn").hidden = done;
+  document.getElementById("tokenOutputWrapper").hidden = !done;
+  document.getElementById("viewTokenBucketBtn").hidden = !done;
+  document.getElementById("generateTokenBtn").textContent = done
+    ? "Add another"
+    : "Add subscriber";
 }
 
 async function generateToken() {
@@ -160,14 +166,11 @@ async function generateToken() {
 
     if (result.ok) {
       const tokenUrl = `${PUBLIC_URL || API_BASE}/u/${result.data.tokens[0].token}`;
-      document.getElementById("tokenOutput").textContent = tokenUrl;
-      document.getElementById("tokenOutputWrapper").hidden = false;
-      document.getElementById("tokenOutput").hidden = false;
-      document.getElementById("viewTokenBucketBtn").hidden = false;
-      document
-        .getElementById("tokenOutputWrapper")
-        .scrollIntoView({ behavior: "smooth", block: "nearest" });
-      btn.textContent = "Create new token";
+      document.getElementById("tokenOutput").value = tokenUrl;
+      document.getElementById("tokenOutputHint").textContent =
+        `Expires in ${expiryDays} day${expiryDays === 1 ? "" : "s"}.${allowReplay ? "" : " Works once."}`;
+      showTokenResult(true);
+      document.getElementById("tokenCopyBtn").focus();
 
       // Use the server-confirmed doubleOptIn flag to determinee whether to show the confirmation email notice, not the client-side bucket setting which may be stalee
       const doubleOptInConfirmed =
@@ -181,12 +184,10 @@ async function generateToken() {
 
       const toastMsg =
         doubleOptInConfirmed && hasOptIn
-          ? "Token generated and confirmation email queued."
-          : "Token created.";
-      notify("success", "Token generated", toastMsg);
+          ? "Confirmation email queued."
+          : "Preference link ready to copy.";
+      notify("success", "Subscriber added", toastMsg);
 
-      // Freeze the form fields until the user starts a new token
-      document.getElementById("tokenFormFields").classList.add("frozen");
       guardReset("newTokenSheet");
 
       loadBuckets();
@@ -213,12 +214,6 @@ function openTokenBucketView() {
     params.set("q", email);
   }
   window.location.href = `${window.location.pathname}?${params}`;
-}
-
-function copyTokenLink() {
-  const text = document.getElementById("tokenOutput").textContent;
-  clipboardWrite(text);
-  notify("success", "Token URL copied");
 }
 
 let copyClickTimer = null;

@@ -2472,12 +2472,6 @@ textarea.input,
   border-top: 1px solid hsl(var(--border));
 }
 
-#tokenFormFields.frozen {
-  opacity: 0.45;
-  pointer-events: none;
-  user-select: none;
-}
-
 dialog.modal-backdrop.sheet > .modal--xl {
   width: min(880px, 100%);
 }
@@ -4048,12 +4042,6 @@ input.appearance-select {
 .is-disabled {
   opacity: 0.5;
   pointer-events: none;
-}
-
-#tokenFormFields.frozen {
-  opacity: 0.45;
-  pointer-events: none;
-  user-select: none;
 }
 
 .flex {

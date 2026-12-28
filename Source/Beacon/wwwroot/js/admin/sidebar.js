@@ -297,13 +297,7 @@ function getPermissionStates() {
 
 // CUSTOM FIELDS
 function openCustomFieldsDialog() {
-  const frozen = document
-    .getElementById("tokenFormFields")
-    .classList.contains("frozen");
-  renderCustomFieldsGrid(frozen);
-  const modal = document.getElementById("customFieldsModal");
-  const addRow = modal.querySelector(".custom-fields-add-row");
-  if (addRow) addRow.hidden = frozen;
+  renderCustomFieldsGrid();
   openModal("customFieldsModal");
 }
 
@@ -369,7 +363,7 @@ function removeCustomField(key, context) {
   }
 }
 
-function customFieldRows(fields, context, readonly = false) {
+function customFieldRows(fields, context) {
   return html`${Object.entries(fields).map(
     ([k, v]) =>
       html` <div class="custom-field-row">
@@ -381,27 +375,23 @@ function customFieldRows(fields, context, readonly = false) {
               : v
           }</span
         >
-        ${
-          readonly
-            ? nothing
-            : html`<button
-              type="button"
-              class="btn-remove"
-              @click=${() => removeCustomField(k, context)}
-              data-tooltip="Remove"
-              aria-label="Remove"
-            >
-              &times;
-            </button>`
-        }
+        <button
+          type="button"
+          class="btn-remove"
+          @click=${() => removeCustomField(k, context)}
+          data-tooltip="Remove"
+          aria-label="Remove"
+        >
+          &times;
+        </button>
       </div>`,
   )}`;
 }
 
-function renderCustomFieldsGrid(readonly = false) {
+function renderCustomFieldsGrid() {
   paint(
     document.getElementById("customFieldsGrid"),
-    customFieldRows(tokenCustomFields, "token", readonly),
+    customFieldRows(tokenCustomFields, "token"),
   );
 }
 
