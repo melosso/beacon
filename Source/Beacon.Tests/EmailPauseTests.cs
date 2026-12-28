@@ -391,8 +391,8 @@ public sealed class EmailPauseTests : IDisposable
         public async ValueTask DisposeAsync()
         {
             await _stop.CancelAsync();
-            _listener.Stop();
             await _loop;
+            _listener.Stop();
             _stop.Dispose();
         }
     }
