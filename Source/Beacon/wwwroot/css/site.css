@@ -179,6 +179,22 @@ td {
   overflow: hidden;
 }
 
+.connection-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: hsl(var(--destructive));
+  color: hsl(var(--background));
+  font-size: var(--text-sm);
+  text-align: center;
+}
+body:has(.connection-bar:popover-open) {
+  padding-top: calc(var(--text-sm) * 1.5 + 2 * var(--space-2));
+}
+
 .toast-container {
   position: fixed;
   inset: var(--space-4) var(--space-4) auto auto;

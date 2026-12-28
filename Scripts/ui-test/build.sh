@@ -27,6 +27,7 @@ const FAKE = {
   "/api/admin/identities": { records: [], total: 0, page: 1, pageSize: 25 },
   "/api/admin/auth/me": { role: "__ROLE__", username: "admin" },
   "/api/admin/webhooks/buckets": [],
+  "/api/admin/webhooks/errors": [],
   "/api/admin/brand-identities": [],
   "/api/admin/submissions": [{ id: "f1", name: "Main", bucket: "newsletter", permission: "news", allowedOrigins: ["https://a.test"], submissionCount: 0, isEnabled: true }],
   "/api/admin/data-policies/tasks": [
@@ -38,6 +39,8 @@ const FAKE = {
     { emailHash: "b".repeat(64), email: null, bucket: "newsletter", permission: "offers", status: "OptedOut", changedAt: "2025-03-04T10:00:00Z" } ] },
 };
 window.fetch = async (url) => {
+  if (window.__offline === "proxy") return new Response("Bad Gateway", { status: 502, headers: { "content-type": "text/html" } });
+  if (window.__offline) throw new TypeError("Failed to fetch");
   window.__requests = [...(window.__requests || []), String(url)];
   const path = String(url).split("?")[0];
   const query = new URLSearchParams(String(url).split("?")[1] || "");

@@ -1079,7 +1079,17 @@ function connectSSE() {
     streamOpened = true;
   });
   eventSource.addEventListener("workflow-update", refreshWorkflow);
+  eventSource.addEventListener("error", checkConnection);
 }
+
+window.addEventListener("connectionrestored", () => {
+  if (eventSource?.readyState === EventSource.CLOSED) connectSSE();
+  // A reload of the view discards unsaved edits.
+  const scopes = document.querySelectorAll(".view.active");
+  if (document.querySelector("dialog[open]") || [...scopes].some(isDirty))
+    return;
+  restoreViewFromUrl();
+});
 
 function refreshWorkflow() {
   if (

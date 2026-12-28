@@ -88,6 +88,9 @@ async function apiRequest(endpoint, options = {}) {
       data = await res.json();
     }
 
+    if (isGatewayError(res) && !(await checkConnection()))
+      return { ok: false, status: 0, data: null };
+
     if (!res.ok) {
       const errorMsg =
         data?.errors?.[0]?.message ||
@@ -104,6 +107,8 @@ async function apiRequest(endpoint, options = {}) {
 
     return { ok: true, status: res.status, data };
   } catch (e) {
+    if (e instanceof TypeError && !(await checkConnection()))
+      return { ok: false, status: 0, data: null };
     const msg =
       e instanceof TypeError
         ? "Server unreachable. Check the connection and the server logs."
