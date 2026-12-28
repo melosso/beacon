@@ -80,7 +80,7 @@
   toggleSubmissionPanel();
   check(
     !$("nlFormPanel").hidden &&
-      $("submissionWizardTitle").textContent === "Edit submission form",
+      $("submissionWizardTitle").textContent === "Edit form",
     "share returns to the form",
   );
 

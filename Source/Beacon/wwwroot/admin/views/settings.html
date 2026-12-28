@@ -11,41 +11,21 @@
         <aside class="settings-subnav select-none">
           <nav class="settings-subnav-nav" aria-label="Settings sections">
             <a href="#" class="settings-subnav-item" data-section="account" data-click="showSettingsSection account">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-              </svg>
               Account
             </a>
             <a href="#" class="settings-subnav-item" data-section="general" data-click="showSettingsSection general" data-admin-only>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>
-              </svg>
               General
             </a>
             <a href="#" class="settings-subnav-item" data-section="access" data-click="showSettingsSection access" data-admin-only>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
               Access
             </a>
             <a href="#" class="settings-subnav-item" data-section="connections" data-click="showSettingsSection connections" data-admin-only>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
-              </svg>
               Connections
             </a>
             <a href="#" class="settings-subnav-item" data-section="branding" data-click="showSettingsSection branding" data-admin-only>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-              </svg>
               Branding
             </a>
             <a href="#" class="settings-subnav-item" data-section="maintenance" data-click="showSettingsSection maintenance" data-admin-only>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
-                <line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>
-              </svg>
               Maintenance
             </a>
           </nav>
@@ -58,7 +38,6 @@
           <div id="settings-section-account" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">Profile</h3>
-              <p>Your account identity and role.</p>
             </div>
             <hr class="settings-sep">
             <div class="settings-items">
@@ -78,21 +57,19 @@
             <div class="mt-6">
               <div class="settings-content-hd">
                 <h3 class="select-none">Security</h3>
-                <p>Your password, API key and single sign-on.</p>
               </div>
               <hr class="settings-sep">
               <div id="accountSecurityItems" class="settings-items">
                 <div class="settings-item-block items-center">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Password</span>
-                    <p class="settings-item-desc">Changes the password you use to sign in.</p>
                   </div>
                   <button class="btn btn-outline" data-click="openAccountPasswordModal">Change password</button>
                 </div>
                 <div class="settings-item-block items-center">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">API Key</span>
-                    <p class="settings-item-desc">Creates a new key and stops the current key immediately.</p>
+                    <p class="settings-item-desc">The current key stops working at once.</p>
                   </div>
                   <button class="btn btn-outline" data-click="regenerateOwnApiKey">Regenerate key</button>
                 </div>
@@ -114,7 +91,6 @@
           <div id="settings-section-appearance" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">Appearance</h3>
-              <p>Font and theme of the admin panel, stored in this browser.</p>
             </div>
             <hr class="settings-sep">
             <div class="settings-items">
@@ -122,7 +98,6 @@
               <div class="settings-item-block">
                 <div class="settings-item-info">
                   <span class="settings-item-title">Font</span>
-                  <p class="settings-item-desc">Font used in the admin panel.</p>
                 </div>
                 <select id="setting-font" class="appearance-select" data-change="saveAppearance font $value">
                   <option value="plex">IBM Plex Sans</option>
@@ -135,7 +110,6 @@
               <div class="settings-item-block">
                 <div class="settings-item-info">
                   <span class="settings-item-title select-none">Theme</span>
-                  <p class="settings-item-desc">Colours used in the admin panel.</p>
                 </div>
                 <div class="theme-radio-group">
                   <label class="theme-option" for="setting-theme-light">
@@ -192,14 +166,14 @@
               <div class="settings-item-block items-center">
                 <div class="settings-item-info">
                   <span class="settings-item-title select-none">Default language</span>
-                  <p class="settings-item-desc">Used for new forms and links. Preference pages also use it when a link does not set a language.</p>
+                  <p class="settings-item-desc">For new forms, and links that set no language.</p>
                 </div>
                 <select id="setting-defaultLanguage" data-languages class="appearance-select" data-change="saveSettingImmediate defaultLanguage $value"></select>
               </div>
               <label class="settings-item-card" for="setting-allowDbLookup">
                 <div class="settings-item-info">
                   <span class="settings-item-title select-none">Show saved choices on preference pages</span>
-                  <p class="settings-item-desc">Preference pages show the latest saved choices. Turn this off to show the choices stored in the link.</p>
+                  <p class="settings-item-desc">When off, pages show the choices stored in the link.</p>
                 </div>
                 <div class="settings-item-control">
                   <input type="checkbox" id="setting-allowDbLookup" data-confirm-off="saved choices" data-change="saveSettingImmediate allowDbLookup $checked">
@@ -213,7 +187,6 @@
           <div id="settings-section-modules" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">Modules</h3>
-              <p>Optional features. Turning one off keeps its saved data.</p>
             </div>
             <hr class="settings-sep">
             <div class="notice mb-4" id="modules-disabled-notice" hidden>
@@ -224,7 +197,7 @@
                 <label class="settings-item-card-label" for="setting-enableSubmissionForms">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Submission forms</span>
-                    <p class="settings-item-desc">Lets people subscribe through a form on your website. When this is off, every form rejects new sign-ups.</p>
+                    <p class="settings-item-desc">When off, every form rejects sign-ups.</p>
                   </div>
                   <div class="settings-item-control">
                       <input type="checkbox" id="setting-enableSubmissionForms" data-confirm-off="submission forms" data-change="saveSettingImmediate enableSubmissionForms $checked">
@@ -263,7 +236,7 @@
                 <label class="settings-item-card-label" for="setting-enableUnsubscribeSurveys">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Unsubscribe surveys</span>
-                    <p class="settings-item-desc">Asks subscribers for an optional reason after they opt out. Reasons are set per bucket and shown in the audit log.</p>
+                    <p class="settings-item-desc">Optional reason after an opt-out, set per bucket.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-enableUnsubscribeSurveys" data-confirm-off="unsubscribe surveys" data-change="saveSettingImmediate enableUnsubscribeSurveys $checked">
@@ -275,7 +248,7 @@
                 <label class="settings-item-card-label" for="setting-enableUtmTracking">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">UTM tracking</span>
-                    <p class="settings-item-desc">Saves campaign tags from preference links with each consent change. Mention this in your privacy policy first.</p>
+                    <p class="settings-item-desc">Mention this in your privacy policy first.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-enableUtmTracking" data-confirm-off="UTM tracking" data-change="saveSettingImmediate enableUtmTracking $checked">
@@ -291,11 +264,9 @@
             <div class="settings-content-hd settings-content-hd--actions">
               <div>
                 <h3 class="select-none">Users</h3>
-                <p>People who can sign in to the admin panel, and their roles.</p>
               </div>
               <div class="settings-content-actions">
-                <button class="btn btn-outline" data-click="loadUsers">Refresh</button>
-                <button class="btn btn-primary" data-click="openAddUserModal">Add user</button>
+                <button class="btn btn-outline" data-click="openAddUserModal">Add user</button>
               </div>
             </div>
             <hr class="settings-sep">
@@ -331,7 +302,7 @@
               <label class="settings-item-card" for="setting-requireUserSignIn">
                 <div class="settings-item-info">
                   <span class="settings-item-title select-none">Require user sign-in</span>
-                  <p class="settings-item-desc">Only people with a user account can sign in to the admin panel. API keys keep working for the API.</p>
+                  <p class="settings-item-desc">API keys keep working for the API.</p>
                 </div>
                 <div class="settings-item-control">
                   <input type="checkbox" id="setting-requireUserSignIn" data-confirm-on="user sign-in" data-confirm-message="Anyone signed in to the admin panel with an API key is signed out. API keys keep working for the API." data-change="saveSettingImmediate requireUserSignIn $checked">
@@ -346,11 +317,9 @@
             <div class="settings-content-hd settings-content-hd--actions">
               <div>
                 <h3 class="select-none">API keys</h3>
-                <p>Let other systems read and update consent. Each key has its own permissions and dates.</p>
               </div>
               <div class="settings-content-actions">
-                <button class="btn btn-outline" data-click="loadApiKeys">Refresh</button>
-                <button class="btn btn-primary" data-click="openAddApiKeyModal">Add API key</button>
+                <button class="btn btn-outline" data-click="openAddApiKeyModal">Add API key</button>
               </div>
             </div>
             <hr class="settings-sep">
@@ -379,7 +348,6 @@
           <div id="settings-section-integration" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">Email &amp; storage</h3>
-              <p>Services that send your emails and store your files.</p>
             </div>
             <hr class="settings-sep">
             <div class="notice mb-4" id="email-disabled-notice" hidden>
@@ -391,7 +359,7 @@
                 <label class="settings-item-card-label" for="setting-emailNotifications">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Email notifications</span>
-                    <p class="settings-item-desc">Sends confirmation emails through your provider. When this is off, no emails go out and double opt-in is unavailable.</p>
+                    <p class="settings-item-desc">When off, no emails go out and double opt-in is unavailable.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-emailNotifications" data-confirm-off="email notifications" data-change="onEmailNotificationsToggle $el">
@@ -408,11 +376,11 @@
               <div class="settings-item-block items-center">
                 <div class="settings-item-info">
                   <span class="settings-item-title select-none">Email schedule</span>
-                  <p class="settings-item-desc">How often waiting confirmation emails go out. Pick a preset or enter a cron expression.</p>
+                  <p class="settings-item-desc" data-cron-label="setting-emailQueueCron"></p>
                 </div>
                 <div class="autocomplete-wrapper cron-field">
                   <input type="text" id="setting-emailQueueCron" value="*/5 * * * *"
-                    class="appearance-select mono w-full" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other"
+                    class="appearance-select w-full" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other"
                     data-input="onCronInput $el"
                       data-change="saveCronField $el"
                     data-focus="showCronSuggestions true"
@@ -423,7 +391,7 @@
               <div class="settings-item-block items-center">
                 <div class="settings-item-info">
                   <label class="settings-item-title select-none" for="setting-emailErrorLimit">Error limit</label>
-                  <p class="settings-item-desc">Pauses sending when the mail server fails for this many emails in a row, so no email is lost. Enter 0 to never pause.</p>
+                  <p class="settings-item-desc">Failed emails in a row before sending pauses. 0 never pauses.</p>
                 </div>
                 <input type="number" id="setting-emailErrorLimit" class="input input--number" min="0" max="1000" value="10" data-change="saveEmailErrorLimit $el">
               </div>
@@ -431,7 +399,7 @@
                 <label class="settings-item-card-label" for="setting-objectStorage">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Object storage</span>
-                    <p class="settings-item-desc">Stores exports and attachments with an S3-compatible provider, such as Hetzner or OVHcloud, so they stay off this server.</p>
+                    <p class="settings-item-desc">Exports and attachments on an S3-compatible provider.</p>
                   </div>
                   <div class="settings-item-control">
                       <input type="checkbox" id="setting-objectStorage" data-confirm-off="object storage" data-change="onObjectStorageToggle $el">
@@ -451,7 +419,6 @@
           <div id="settings-section-connectors" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">Webhooks</h3>
-              <p>Tell other systems about consent changes.</p>
             </div>
             <hr class="settings-sep">
             <div class="settings-items">
@@ -459,7 +426,7 @@
                 <label class="settings-item-card-label" for="setting-webhooksEnabled">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Webhooks</span>
-                    <p class="settings-item-desc">Send consent changes to connected systems. Set the endpoint URL under each bucket's Options.</p>
+                    <p class="settings-item-desc">Set the endpoint in each bucket's Options.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-webhooksEnabled" data-confirm-off="webhooks" data-change="saveSettingImmediate webhooksEnabled $checked">
@@ -478,7 +445,7 @@
                   <label for="setting-erasureNoticeEnabled">
                     <div class="settings-item-info">
                       <span class="settings-item-title select-none">Erasure notices</span>
-                      <p class="settings-item-desc">Send opt-out webhooks when subscribers are deleted so connected systems can remove them.</p>
+                      <p class="settings-item-desc">Tells connected systems when a subscriber is deleted.</p>
                     </div>
                     <div class="settings-item-control">
                       <input type="checkbox" id="setting-erasureNoticeEnabled" data-confirm-off="erasure notices" data-change="saveSettingImmediate erasureNoticeEnabled $checked">
@@ -502,7 +469,6 @@
             <div class="settings-content-hd settings-content-hd--actions">
               <div>
                 <h3 class="select-none">Branding</h3>
-                <p>Your logo, colours and text on emails and preference pages.</p>
               </div>
               <div class="settings-content-actions">
                 <button class="btn btn-primary" data-click="createBrandIdentity">Add identity</button>
@@ -520,7 +486,7 @@
                 <label class="settings-item-card-label" for="setting-promoBarEnabled">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Announcement bar</span>
-                    <p class="settings-item-desc">Shows a message at the top of the admin panel after sign-in.</p>
+                    <p class="settings-item-desc">At the top of the admin panel.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-promoBarEnabled" data-change="onPromoBarToggle $el">
@@ -538,7 +504,7 @@
                 <label class="settings-item-card-label" for="setting-loginFooterEnabled">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Page footer</span>
-                    <p class="settings-item-desc">Shows a custom message below the sign-in box.</p>
+                    <p class="settings-item-desc">Below the sign-in box.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-loginFooterEnabled" data-change="onLoginFooterToggle $el">
@@ -559,7 +525,6 @@
           <div id="settings-section-data-policies" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">Data policies</h3>
-              <p>Clean up personal info on a schedule, so you keep it no longer than needed.</p>
             </div>
             <hr class="settings-sep">
             <div class="settings-items">
@@ -567,7 +532,7 @@
                 <label class="settings-item-card-label" for="setting-dataPoliciesEnabled">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Run policies automatically</span>
-                    <p class="settings-item-desc">Runs the policies below on the schedule you set. Turning this off pauses every policy and keeps its settings.</p>
+                    <p class="settings-item-desc">When off, every policy below is paused.</p>
                   </div>
                   <div class="settings-item-control">
                     <input type="checkbox" id="setting-dataPoliciesEnabled" data-confirm-off="data policies" data-change="toggleDataPoliciesEnabled $checked">
@@ -580,11 +545,11 @@
                 <div class="settings-item-block">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Schedule</span>
-                    <p class="settings-item-desc">How often cleanup runs. Pick a preset or enter a cron expression.</p>
+                    <p class="settings-item-desc" data-cron-label="setting-dataPolicyCron"></p>
                   </div>
                   <div class="autocomplete-wrapper cron-field">
                     <input type="text" id="setting-dataPolicyCron" value="0 0 * * *"
-                      class="appearance-select mono w-full" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other"
+                      class="appearance-select w-full" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other"
                       data-input="onCronInput $el"
                       data-change="saveCronField $el"
                       data-focus="showCronSuggestions true setting-dataPolicyCron"
@@ -598,7 +563,7 @@
                     <label for="setting-retentionPurgeEnabled">
                       <div class="settings-item-info">
                         <span class="settings-item-title select-none">Opted-out anonymisation</span>
-                        <p class="settings-item-desc">Opted-out records past the time limit are wiped of personal info, leaving only an encrypted email hash on the suppression list.</p>
+                        <p class="settings-item-desc">Wipes personal info after the time limit. An encrypted email hash stays on the suppression list.</p>
                       </div>
                       <div class="settings-item-control">
                         <input type="checkbox" id="setting-retentionPurgeEnabled" data-confirm-off="opted-out anonymisation" data-change="saveSettingImmediate retentionPurgeEnabled $checked">
@@ -624,7 +589,7 @@
                     <label for="setting-pendingConfirmationPurgeEnabled">
                       <div class="settings-item-info">
                         <span class="settings-item-title select-none">Pending confirmation cleanup</span>
-                        <p class="settings-item-desc">Expired opt-ins are opted out and wiped of personal info, leaving only an encrypted email hash to prevent future messages.</p>
+                        <p class="settings-item-desc">Opts out and wipes sign-ups that are not confirmed in time.</p>
                       </div>
                       <div class="settings-item-control">
                         <input type="checkbox" id="setting-pendingConfirmationPurgeEnabled" data-confirm-off="pending confirmation cleanup" data-change="saveSettingImmediate pendingConfirmationPurgeEnabled $checked">
@@ -683,7 +648,6 @@
           <div id="settings-section-system" class="settings-section">
             <div class="settings-content-hd">
               <h3 class="select-none">System</h3>
-              <p>Keeps Beacon fast as the database grows.</p>
             </div>
             <hr class="settings-sep">
             <div class="settings-items">
@@ -691,7 +655,6 @@
                 <label class="settings-item-card-label" for="setting-enableCaching">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Caching</span>
-                    <p class="settings-item-desc">Keeps often-used data in memory, so pages and API calls respond faster.</p>
                   </div>
                   <div class="settings-item-control">
                       <input type="checkbox" id="setting-enableCaching" data-confirm-off="caching" data-change="saveSettingImmediate enableCaching $checked">
@@ -709,7 +672,7 @@
                 <label class="settings-item-card-label" for="setting-enableOptimization">
                   <div class="settings-item-info">
                     <span class="settings-item-title select-none">Optimization</span>
-                    <p class="settings-item-desc" id="optimizationCardDesc">Frees unused storage and updates search statistics on a schedule. Keeps searches and record loading fast as the database grows.</p>
+                    <p class="settings-item-desc" id="optimizationCardDesc">Frees storage and keeps searches fast.</p>
                   </div>
                   <div class="settings-item-control">
                       <input type="checkbox" id="setting-enableOptimization" data-change="saveSettingImmediate enableOptimization $checked">

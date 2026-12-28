@@ -186,7 +186,6 @@ function closeOptionsModal(force) {
   webhookHeaders = {};
   bucketPermsData = [];
   document.getElementById("newBucketPermInput").value = "";
-  if (currentBucket) loadBucketFeatureBadges(currentBucket);
 
   // Remove modal param from URL
   const url = new URL(window.location);
@@ -1175,7 +1174,7 @@ function _flushConsentUpdates() {
 
     // Only re-render sidebar DOM when the bucket list itself changed
     if (sidebarChanged) {
-      renderBucketsSidebar();
+      renderBucketSwitch();
     }
 
     if (currentView === "overview") {

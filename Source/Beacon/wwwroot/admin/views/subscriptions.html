@@ -2,6 +2,7 @@
 <div id="view-subscriptions" class="view">
   <section class="header-container">
     <div>
+      <a href="#" class="crumb" id="subCrumb" data-click="loadIdentities" hidden>Subscribers</a>
       <h1 class="select-none" id="subTitle">Subscribers</h1>
       <span class="status-badge select-none" id="subBadge" hidden></span>
       <span
@@ -13,14 +14,6 @@
       >
     </div>
     <div class="bucket-actions">
-      <button
-        class="btn btn-outline"
-        id="subBackBtn"
-        data-click="loadIdentities"
-        hidden
-      >
-        Back
-      </button>
       <span class="relative" id="subIdentityActions" hidden>
         <button
           class="btn btn-outline"
@@ -97,14 +90,9 @@
   </section>
 
   <div class="table-toolbar" id="subToolbar">
-    <select id="subSearchType" class="appearance-select" aria-label="Search by" data-change="setSubSearchType $value">
-      <option value="email">Email</option>
-      <option value="name">Name</option>
-      <option value="id">ID</option>
-    </select>
     <label class="search-field">
       <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      <input type="search" id="subSearch" placeholder="Search, * matches anything" aria-label="Search subscribers" autocomplete="off" spellcheck="false" data-input="searchIdentities">
+      <input type="search" id="subSearch" placeholder="Search subscribers" aria-label="Search subscribers" autocomplete="off" spellcheck="false" data-input="searchIdentities">
     </label>
     <!-- Bulk action bar (visible when rows are selected) -->
     <div class="bulk-bar" id="subBulkBar" hidden>

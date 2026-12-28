@@ -30,7 +30,6 @@
         </svg>
       </button>
     </div>
-    <p>Configure how we send your outgoing messages.</p>
     <div class="form-group">
       <label for="emailProvider">Provider</label>
       <select id="emailProvider" data-change="showEmailProviderFields $value">
@@ -152,9 +151,6 @@
           <span class="settings-item-title select-none"
             >Use TLS / STARTTLS</span
           >
-          <p class="settings-item-desc">
-            Encrypt the connection to the mail server.
-          </p>
         </div>
         <div class="settings-item-control">
           <input type="checkbox" id="emailSmtpUseTls" />
@@ -198,10 +194,7 @@
           <span class="settings-item-title select-none"
             >Built-in email queue</span
           >
-          <p class="settings-item-desc">
-            Queue outgoing emails within Beacon and retry on delivery failure.
-            Recommended without a managed email platform.
-          </p>
+          <p class="settings-item-desc">Retries failed emails. Turn off if your provider does this.</p>
         </div>
         <div class="settings-item-control">
           <input type="checkbox" id="emailQueueEnabled" />

@@ -2,8 +2,9 @@
 <div id="view-submission-create" class="view">
   <section class="header-container">
     <div>
+      <a href="#" class="crumb" data-click="showView submissions">Forms</a>
       <h1 id="submissionWizardTitle" class="select-none">
-        New submission form
+        New form
       </h1>
       <span class="status-badge select-none" id="nlHeaderBadge" hidden></span>
     </div>
@@ -86,7 +87,7 @@
               id="nlPermissionAutocomplete"
             ></div>
           </div>
-          <p class="field-hint">Separate multiple permissions with commas.</p>
+          <p class="field-hint">Separate with commas.</p>
         </div>
         <div class="form-group">
           <label for="nlNewOrigin"
@@ -115,9 +116,6 @@
           <label class="settings-item-card">
             <div class="settings-item-info">
               <span class="settings-item-title">Form enabled</span>
-              <p class="settings-item-desc">
-                When disabled, the form rejects all submissions.
-              </p>
             </div>
             <div class="settings-item-control">
               <input type="checkbox" id="nlIsEnabled" checked />
@@ -214,9 +212,6 @@
                 <span class="settings-item-title"
                   >Require consent checkbox</span
                 >
-                <p class="settings-item-desc">
-                  Subscribers check a consent box before submitting.
-                </p>
               </div>
               <div class="settings-item-control">
                 <input type="checkbox" id="nlConsentRequired" checked />
@@ -231,9 +226,6 @@
                 placeholder="I agree to receive emails and understand I can unsubscribe at any time."
                 maxlength="500"
               />
-              <p class="field-hint">
-                Custom consent checkbox label. Leave empty for default text.
-              </p>
             </div>
             <div class="form-group">
               <label for="nlPrivacyPolicyUrl">Privacy policy URL</label>
@@ -242,16 +234,11 @@
                 id="nlPrivacyPolicyUrl"
                 placeholder="https://yoursite.com/privacy"
               />
-              <p class="field-hint">
-                Link displayed below the form. Must use HTTPS.
-              </p>
+              <p class="field-hint">Must use HTTPS.</p>
             </div>
             <label class="settings-item-card">
               <div class="settings-item-info">
                 <span class="settings-item-title">Collect full name</span>
-                <p class="settings-item-desc">
-                  Adds an optional name field above the email input.
-                </p>
               </div>
               <div class="settings-item-control">
                 <input
@@ -270,9 +257,6 @@
                 placeholder="Your full name"
                 maxlength="100"
               />
-              <p class="field-hint">
-                Custom label for the name input. Leave empty to use the default.
-              </p>
             </div>
           </div>
         </details>
@@ -314,9 +298,6 @@
                   id="nlRedirectSuccess"
                   placeholder="https://yoursite.com/thank-you"
                 />
-                <p class="field-hint">
-                  Page opened after a successful sign-up.
-                </p>
               </div>
               <div class="form-group">
                 <label for="nlRedirectError">Redirect on error</label>
@@ -325,10 +306,7 @@
                   id="nlRedirectError"
                   placeholder="https://yoursite.com/error"
                 />
-                <p class="field-hint">
-                  Page opened after a failed sign-up, with the reason in the
-                  <code>?error=</code> parameter.
-                </p>
+                <p class="field-hint">The reason is in the <code>?error=</code> parameter.</p>
               </div>
             </div>
           </div>
@@ -368,18 +346,12 @@
               </div>
             </div>
             <div class="form-section">
-              <p class="text-sm text-muted mb-3">
-                Forms inherit the host site's colours and support dark mode.
-                Override for the iframe embed or a fixed palette.
-              </p>
+              <p class="text-sm text-muted mb-3">The form uses the colours of your website unless you set them here.</p>
               <label class="settings-item-card">
                 <div class="settings-item-info">
                   <span class="settings-item-title"
                     >Custom background colour</span
                   >
-                  <p class="settings-item-desc">
-                    Overrides the host site background.
-                  </p>
                 </div>
                 <div class="settings-item-control">
                   <input
@@ -401,9 +373,6 @@
               <label class="settings-item-card mt-3">
                 <div class="settings-item-info">
                   <span class="settings-item-title">Custom text colour</span>
-                  <p class="settings-item-desc">
-                    Overrides the host site text colour.
-                  </p>
                 </div>
                 <div class="settings-item-control">
                   <input
@@ -444,10 +413,7 @@
             </svg>
           </summary>
           <div class="options-section-body">
-            <p class="options-section-desc">
-              Saved with every consent record this form creates. Use fixed text,
-              or a variable that is filled in for each sign-up.
-            </p>
+            <p class="options-section-desc">Saved with every sign-up from this form.</p>
             <div class="form-group">
               <label for="nlFieldKey">Custom fields</label>
               <div id="nlCustomFieldsList" class="custom-fields-list"></div>
@@ -557,7 +523,6 @@
       <!-- Embed code, available after save -->
       <div id="nlSharePanel" hidden>
         <div class="settings-content-hd">
-          <p>Embed snippets and the direct link for this form.</p>
         </div>
         <hr class="settings-sep" />
         <div class="mb-6" id="nlApiTokenDisplay" hidden>

@@ -2,37 +2,14 @@
 <div id="view-bucket" class="view">
   <section class="header-container">
     <div>
-      <h1
-        class="block cursor-pointer"
-        id="bucketHeading"
-        data-click="copyBucketName"
-        data-tooltip-placement="bottom-start"
-      >
+      <a href="#" class="crumb" data-click="showView overview">Buckets</a>
+      <h1 class="title-switch">
         <span id="bucketTitle">-</span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
       </h1>
+      <select id="bucketSwitch" class="title-select" aria-label="Switch bucket" data-change="showBucket $value"></select>
       <span class="status-badge archived select-none" id="archivedBadge" hidden
         >Archived</span
-      >
-      <span
-        class="status-badge select-none"
-        id="bucketBrandBadge"
-        data-tooltip="Applies your brand styling and personalization"
-        hidden
-        ></span
-      >
-      <span
-        class="status-badge select-none"
-        id="bucketWebhookBadge"
-        data-tooltip="Syncs consent updates to your external tools"
-        hidden
-        >Webhook</span
-      >
-      <span
-        class="status-badge select-none"
-        id="bucketSurveyBadge"
-        data-tooltip="Collects feedback when users opt out"
-        hidden
-        >Survey</span
       >
     </div>
     <div class="bucket-actions">
@@ -60,27 +37,6 @@
           </svg>
         </button>
       </span>
-      <button
-        class="btn-square"
-        data-click="newTokenForBucket"
-        aria-label="Add record"
-        data-tooltip="Add record"
-      >
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-      </button>
       <div class="webhook-errors-dropdown" id="webhookErrorsDropdown"></div>
       <button
         class="btn-square"
@@ -108,21 +64,18 @@
       <button
         class="btn btn-outline"
         data-click="showOptionsModal"
-        data-tooltip="Bucket settings"
       >
         Options
+      </button>
+      <button class="btn btn-primary" data-click="newTokenForBucket">
+        Add subscriber
       </button>
     </div>
   </section>
   <div class="table-toolbar">
-    <select id="recordSearchType" class="appearance-select" aria-label="Search by" data-change="setSearchType $value">
-      <option value="email">Email</option>
-      <option value="name">Name</option>
-      <option value="id">ID</option>
-    </select>
     <label class="search-field">
       <svg class="search-icon" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      <input type="search" id="recordSearch" placeholder="Search, * matches anything" aria-label="Search records" autocomplete="off" spellcheck="false" data-input="searchRecords">
+      <input type="search" id="recordSearch" placeholder="Search records" aria-label="Search records" autocomplete="off" spellcheck="false" data-input="searchRecords">
     </label>
     <!-- Bucket bulk action bar -->
     <div class="bulk-bar" id="bucketBulkBar" hidden>

@@ -20,7 +20,6 @@ function syncBucketUrl(replace = false) {
   if (currentPage > 1) params.page = String(currentPage);
   if (pageSize !== 10) params.size = String(pageSize);
   if (searchQuery) params.q = searchQuery;
-  if (searchType !== "email") params.qtype = searchType;
   updateUrl(params, replace);
 }
 
@@ -29,14 +28,12 @@ function syncSubUrl(identity = null, replace = false) {
   if (identity) {
     params.identity = identity;
     if (subSearchQuery) params.q = subSearchQuery;
-    if (subSearchType !== "email") params.qtype = subSearchType;
   } else {
     if (subSortBy !== "lastchanged") params.sort = subSortBy;
     if (subSortDir !== "desc") params.dir = subSortDir;
     if (subCurrentPage > 1) params.page = String(subCurrentPage);
     if (subPageSize !== 10) params.size = String(subPageSize);
     if (subSearchQuery) params.q = subSearchQuery;
-    if (subSearchType !== "email") params.qtype = subSearchType;
   }
   updateUrl(params, replace);
 }
@@ -158,7 +155,6 @@ function showBucket(bucket, pushState = true) {
   if (pushState) {
     currentPage = 1;
     searchQuery = "";
-    searchType = "email";
   }
 
   document
@@ -170,9 +166,8 @@ function showBucket(bucket, pushState = true) {
 
   document.getElementById("view-bucket").classList.add("active");
   document.getElementById("bucketTitle").textContent = formatPermission(bucket);
-  document.getElementById("bucketHeading").dataset.tooltip = bucket;
-
-  markCurrentBucket();
+  document.getElementById("bucketSwitch").value = bucket;
+  document.querySelector('.nav-item[data-view="overview"]').classList.add("active");
 
   if (pushState) syncBucketUrl();
   loadBucket(bucket);
@@ -181,7 +176,6 @@ function showBucket(bucket, pushState = true) {
 function showBucketFiltered(bucket, email) {
   currentPage = 1;
   searchQuery = email || "";
-  searchType = "email";
   showBucket(bucket, false);
   syncBucketUrl(true);
 }
@@ -196,7 +190,6 @@ const _subSortPrefs = JSON.parse(
 let subSortBy = _subSortPrefs.sortBy || "lastchanged";
 let subSortDir = _subSortPrefs.sortDir || "desc";
 let subSearchQuery = "";
-let subSearchType = "email";
 let subSelectedHashes = new Set();
 
 // Detail view sort state (client-side, data is already loaded)
@@ -253,10 +246,9 @@ function debounceTableSearch(run) {
 }
 
 // Leaves the field alone while its text already equals the query: a rewrite moves the caret.
-function syncTableSearch(prefix, query, type) {
+function syncTableSearch(prefix, query) {
   const input = document.getElementById(`${prefix}Search`);
   if (input.value.trim() !== (query ?? "")) input.value = query ?? "";
-  if (type) document.getElementById(`${prefix}SearchType`).value = type;
 }
 
 function renderDetailSubscriptions() {
@@ -431,12 +423,6 @@ function searchIdentities() {
     subCurrentPage = 1;
     loadIdentities();
   });
-}
-
-function setSubSearchType(type) {
-  subSearchType = type;
-  document.getElementById("subSearch").focus();
-  if (subSearchQuery) searchIdentities();
 }
 
 function updateSubBulkBar() {
@@ -690,12 +676,12 @@ async function loadIdentities(pushState = true) {
   badge.ondblclick = null;
   subDetailHash = "";
   setSuppressedState(false, true);
-  document.getElementById("subBackBtn").hidden = true;
+  document.getElementById("subCrumb").hidden = true;
   document.getElementById("subIdentityActions").hidden = true;
   document.getElementById("subAddBtn").textContent = "Add subscriber";
   document.getElementById("subImportBtn").hidden = false;
   document.getElementById("subToolbar").hidden = false;
-  syncTableSearch("sub", subSearchQuery, subSearchType);
+  syncTableSearch("sub", subSearchQuery);
   document.querySelector("#view-subscriptions .pagination-container").hidden =
     false;
 
@@ -735,7 +721,7 @@ async function loadIdentities(pushState = true) {
   );
   let url = `/api/admin/identities?page=${subCurrentPage}&pageSize=${subPageSize}&sortBy=${subSortBy}&sortDir=${subSortDir}`;
   if (subSearchQuery)
-    url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=${subSearchType}`;
+    url += `&search=${encodeURIComponent(subSearchQuery)}&searchType=any`;
 
   const result = await apiRequest(url);
   if (!result.ok || !isCurrent()) return;
@@ -869,7 +855,7 @@ async function showIdentityDetails(emailHash, pushState = true) {
         >${emailHash.substring(0, 16)}…</span
       >`,
   );
-  document.getElementById("subBackBtn").hidden = false;
+  document.getElementById("subCrumb").hidden = false;
   document.getElementById("subIdentityActions").hidden = false;
   document.getElementById("subAddBtn").textContent = "Add subscription";
   document.getElementById("subImportBtn").hidden = true;

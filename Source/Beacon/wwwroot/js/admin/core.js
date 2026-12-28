@@ -39,7 +39,6 @@ const _sortPrefs = JSON.parse(
 let sortBy = _sortPrefs.sortBy || "lastchanged";
 let sortDir = _sortPrefs.sortDir || "desc";
 let searchQuery = "";
-let searchType = "email";
 let buckets = [];
 
 // SESSION STATE (token lives in HttpOnly cookie)
@@ -193,7 +192,7 @@ async function init() {
     const cached = sessionStorage.getItem("beacon_buckets");
     if (cached) {
       buckets = JSON.parse(cached);
-      renderBucketsSidebar();
+      renderBucketSwitch();
     }
   } catch {}
 
@@ -204,7 +203,7 @@ async function init() {
     return;
   }
 
-  renderBucketsSidebar();
+  renderBucketSwitch();
   setupUserAuthNav(currentUserRole);
   updateSidebarUser();
   restoreViewFromUrl();
@@ -232,7 +231,6 @@ function restoreViewFromUrl() {
     currentPage = parseInt(params.get("page")) || 1;
     pageSize = parseInt(params.get("size")) || savedPageSize();
     searchQuery = params.get("q") || "";
-    searchType = params.get("qtype") || "email";
     showBucket(bucket, false);
     if (modal === "options") showOptionsModal(false);
     if (modal === "error-detail") {
@@ -255,7 +253,6 @@ function restoreViewFromUrl() {
     showView("submission-create", false);
   } else if (view === "subscriptions") {
     subSearchQuery = params.get("q") || "";
-    subSearchType = params.get("qtype") || "email";
     subSortBy = params.get("sort") || subSortBy;
     subSortDir = params.get("dir") || subSortDir;
     subCurrentPage = parseInt(params.get("page")) || 1;
@@ -301,7 +298,7 @@ function restoreViewFromUrl() {
     auditFilterIdentity = params.get("identity") || null;
     auditFilterActor = params.get("actor") || null;
     auditFilterKind = params.get("type") || null;
-    auditFilterEmail = null;
+    auditFilterText = params.get("q") || null;
     auditCurrentPage = parseInt(params.get("page") || "1");
     showView("audit", false);
   } else {

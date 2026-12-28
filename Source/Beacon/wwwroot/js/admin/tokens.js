@@ -211,7 +211,6 @@ function openTokenBucketView() {
   const params = new URLSearchParams({ view: "bucket", bucket });
   if (email) {
     params.set("q", email);
-    params.set("qtype", "email");
   }
   window.location.href = `${window.location.pathname}?${params}`;
 }

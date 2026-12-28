@@ -187,7 +187,6 @@ async function downloadExport(endpoint, body, fallbackName) {
 }
 
 // OVERVIEW
-let webhookBuckets = new Set();
 
 let overviewErrorBuckets = new Set();
 let overviewQuery = "";
@@ -239,20 +238,18 @@ async function loadOverview(refresh = false) {
     const result = await apiRequest("/api/admin/buckets");
     if (!result.ok) return;
     buckets = result.data || [];
-    renderBucketsSidebar();
+    renderBucketSwitch();
   }
 
   loadEmailPause();
 
-  // Fetch which buckets have webhooks configured; also refresh brand identities if needed
-  const [whResult, errorResult, biResult] = await Promise.all([
-    apiRequest("/api/admin/webhooks/buckets"),
+  // Refresh brand identities if needed
+  const [errorResult, biResult] = await Promise.all([
     apiRequest("/api/admin/webhooks/errors"),
     _brandIdentities.length === 0 && currentUserRole === "admin"
       ? apiRequest("/api/admin/brand-identities")
       : Promise.resolve({ ok: true, data: _brandIdentities }),
   ]);
-  if (whResult.ok) webhookBuckets = new Set(whResult.data || []);
   if (biResult.ok && biResult.data) _brandIdentities = biResult.data;
 
   overviewErrorsCache = (errorResult.ok && errorResult.data) || [];
@@ -294,6 +291,10 @@ function permissionSummary(record) {
   </td>`;
 }
 
+function permissionNames(permissions) {
+  return (permissions ?? []).map(formatPermission).join(", ");
+}
+
 function optInRate(b) {
   return b.totalConsents ? b.optedInConsents / b.totalConsents : -1;
 }
@@ -302,7 +303,6 @@ function renderOverview() {
   paintHead(
     document.getElementById("overviewHead"),
     html`${sortHeader("Bucket", overviewSortBy === "name", overviewSortDir, () => toggleOverviewSort("name"), "col-email")}
-      <th class="col-code">Code name</th>
       ${sortHeader("Records", overviewSortBy === "records", overviewSortDir, () => toggleOverviewSort("records"), "col-count")}
       ${sortHeader("Opted in", overviewSortBy === "optin", overviewSortDir, () => toggleOverviewSort("optin"), "col-count")}
       <th>Permissions</th>
@@ -324,7 +324,7 @@ function renderOverview() {
   if (buckets.length > 0 && shown.length === 0) {
     paint(
       body,
-      html`<tr><td class="table-empty" colspan="6">No buckets match "${overviewQuery}".</td></tr>`,
+      html`<tr><td class="table-empty" colspan="5">No buckets match "${overviewQuery}".</td></tr>`,
     );
     return;
   }
@@ -333,7 +333,7 @@ function renderOverview() {
     paint(
       body,
       html`<tr>
-        <td class="table-empty" colspan="6"
+        <td class="table-empty" colspan="5"
         >
           No buckets. A bucket is created with its first token.
         </td>
@@ -345,18 +345,14 @@ function renderOverview() {
   paint(
     body,
     html`${shown.map((b, idx) => {
-      const brandId = getBrandIdentityForBucket(b.name);
-      const brandStroke =
-        brandId?.settings?.primaryAccent || "hsl(var(--muted-foreground))";
       return html` <tr class=${b.isArchived ? "row--archived" : ""}>
         <td>
-          <strong><button type="button" class="link-btn" data-tooltip=${formatPermission(b.name)} @click=${() => showBucket(b.name)}>${formatPermission(b.name)}</button></strong>${
+          <strong><button type="button" class="link-btn" data-tooltip=${b.name} @click=${() => showBucket(b.name)}>${formatPermission(b.name)}</button></strong>${
             b.isArchived
               ? html` <span class="status-badge status-badge--sm">Archived</span>`
               : nothing
           }
         </td>
-        <td class="mono muted" data-tooltip=${b.name}>${b.name}</td>
         <td>
           ${b.totalRecords != null ? formatNumber(b.totalRecords) : "N/A"}
         </td>
@@ -369,19 +365,8 @@ function renderOverview() {
         >
           ${b.totalConsents ? `${Math.round(optInRate(b) * 100)}%` : "—"}
         </td>
-        <td data-tooltip=${(b.permissions ?? []).map(formatPermission).join(", ")}>
-          ${
-            b.permissions?.length
-              ? b.permissions.map(
-                  (p) =>
-                    html`<span
-                    class="select-none cursor-pointer"
-                    @click=${() => copyTextNow(p)} data-tooltip=${p}><span class="status-badge">${formatPermission(p)}</span
-                    ></span
-                  > `,
-                )
-              : "None"
-          }
+        <td class="muted" data-tooltip=${permissionNames(b.permissions)}>
+          ${permissionNames(b.permissions) || "None"}
         </td>
         <td class="col-actions">
           <div class="row-actions">
@@ -404,57 +389,6 @@ function renderOverview() {
                         d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"
                       ></path>
                       <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                    </svg>
-                    
-                  </span>`
-                  : nothing
-              }
-              ${
-                webhookBuckets.has(b.name)
-                  ? html`<span data-tooltip="Webhook configured">
-                    <svg class="align-middle"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="hsl(var(--muted-foreground))"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-                      />
-                      <path
-                        d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-                      />
-                    </svg>
-                    
-                  </span>`
-                  : nothing
-              }
-              ${
-                brandId
-                  ? html`<span data-tooltip=${brandId.name}>
-                    <svg class="align-middle"
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke=${brandStroke}
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="13.5" cy="6.5" r=".5" fill=${brandStroke} />
-                      <circle cx="17.5" cy="10.5" r=".5" fill=${brandStroke} />
-                      <circle cx="8.5" cy="7.5" r=".5" fill=${brandStroke} />
-                      <circle cx="6.5" cy="12.5" r=".5" fill=${brandStroke} />
-                      <path
-                        d="M12 2C6.5 2 2 6.5 2 12a10 10 0 0 0 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"
-                      />
                     </svg>
                     
                   </span>`
@@ -514,31 +448,6 @@ const PERMISSION_GRID_MAX = 8;
 const permissionGrid = () =>
   currentBucketPermissions.length <= PERMISSION_GRID_MAX;
 
-async function copyBucketName() {
-  if (!currentBucket) return;
-  try {
-    await clipboardWrite(currentBucket);
-    notify("success", "Copied", currentBucket);
-  } catch (err) {
-    console.error("Failed to copy text: ", err);
-  }
-}
-
-async function loadBucketFeatureBadges(bucket) {
-  const webhookBadge = document.getElementById("bucketWebhookBadge");
-  const surveyBadge = document.getElementById("bucketSurveyBadge");
-  webhookBadge.hidden = surveyBadge.hidden = true;
-  const [wh, opts] = await Promise.all([
-    apiRequest("/api/admin/webhooks/buckets"),
-    apiRequest(`/api/admin/buckets/${encodeURIComponent(bucket)}/options`),
-  ]);
-  if (currentBucket !== bucket) return;
-  if (wh.ok) webhookBuckets = new Set(wh.data || []);
-  webhookBadge.hidden = !webhookBuckets.has(bucket);
-  surveyBadge.hidden =
-    !opts.ok || !opts.data || opts.data.surveyBlocker != null;
-}
-
 // BUCKET RECORDS
 async function loadBucket(bucket = currentBucket) {
   const isCurrent = latestCall("bucket");
@@ -563,29 +472,14 @@ async function loadBucket(bucket = currentBucket) {
   if (removeBtn) {
     removeBtn.disabled = !currentBucketArchived;
     removeBtn.dataset.tooltip = currentBucketArchived
-      ? "Deletes the bucket and its records"
+      ? ""
       : "Archive the bucket to enable removal";
   }
-
-  const brandBadge = document.getElementById("bucketBrandBadge");
-  const accent = details.brandIdentity?.accent;
-  brandBadge.hidden = !details.brandIdentity?.name;
-  brandBadge.textContent = details.brandIdentity?.name ?? "";
-  brandBadge.classList.toggle("status-badge--brand", !!accent);
-  if (accent) {
-    brandBadge.style.setProperty("--badge-bg", accent);
-    brandBadge.style.setProperty("--badge-fg", contrastFg(accent));
-  } else {
-    brandBadge.style.removeProperty("--badge-bg");
-    brandBadge.style.removeProperty("--badge-fg");
-  }
-
-  loadBucketFeatureBadges(bucket);
 
   // Fetch webhook errors for this bucket
   loadWebhookErrors(bucket);
 
-  syncTableSearch("record", searchQuery, searchType);
+  syncTableSearch("record", searchQuery);
   paintHead(
     thead,
     html` <th class="col-select">
@@ -638,7 +532,7 @@ async function loadBucket(bucket = currentBucket) {
 
   let url = `/api/admin/buckets/${encodeURIComponent(bucket)}/records?page=${currentPage}&pageSize=${pageSize}&sortBy=${sortBy}&sortDir=${sortDir}`;
   if (searchQuery) {
-    url += `&search=${encodeURIComponent(searchQuery)}&searchType=${searchType}`;
+    url += `&search=${encodeURIComponent(searchQuery)}&searchType=any`;
   }
   const recordsResult = await apiRequest(url);
   if (!recordsResult.ok || !isCurrent()) return;
@@ -648,7 +542,7 @@ async function loadBucket(bucket = currentBucket) {
 
   if (data.records.length === 0) {
     const noResultsMsg = searchQuery
-      ? `No records match "${searchQuery}". Try another identifier or search type.`
+      ? `No records match "${searchQuery}".`
       : "No consent records. Records appear after the first API call for this bucket.";
     paint(
       body,
@@ -835,12 +729,6 @@ function searchRecords() {
     syncBucketUrl(true);
     loadBucket(currentBucket);
   });
-}
-
-function setSearchType(type) {
-  searchType = type;
-  document.getElementById("recordSearch").focus();
-  if (searchQuery) searchRecords();
 }
 
 // BUCKET FIELD (token sheet)

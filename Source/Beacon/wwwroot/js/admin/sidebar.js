@@ -6,7 +6,7 @@ async function loadBuckets() {
       const cached = sessionStorage.getItem("beacon_buckets");
       if (cached) {
         buckets = JSON.parse(cached);
-        renderBucketsSidebar();
+        renderBucketSwitch();
       }
     } catch {}
   }
@@ -16,7 +16,7 @@ async function loadBuckets() {
     try {
       sessionStorage.setItem("beacon_buckets", JSON.stringify(buckets));
     } catch {}
-    renderBucketsSidebar();
+    renderBucketSwitch();
   }
 }
 
@@ -24,8 +24,6 @@ async function loadBuckets() {
 const sidebarPrefs = JSON.parse(
   localStorage.getItem("beacon_sidebar_prefs") || "{}",
 );
-if (!sidebarPrefs.sort) sidebarPrefs.sort = "default";
-if (!sidebarPrefs.display) sidebarPrefs.display = "description";
 
 function saveSidebarPrefs() {
   localStorage.setItem("beacon_sidebar_prefs", JSON.stringify(sidebarPrefs));
@@ -64,87 +62,24 @@ function openAccountMenuView(view) {
   showView(view);
 }
 
-function cycleSidebarSort() {
-  const cycle = { default: "az", az: "za", za: "default" };
-  sidebarPrefs.sort = cycle[sidebarPrefs.sort] || "az";
-  saveSidebarPrefs();
-  renderBucketsSidebar();
-}
-
-function toggleSidebarDisplay() {
-  sidebarPrefs.display =
-    sidebarPrefs.display === "description" ? "code" : "description";
-  saveSidebarPrefs();
-  renderBucketsSidebar();
-}
-
-function updateSidebarButtons() {
-  const btn = document.getElementById("btnSort");
-  const icon = document.getElementById("btnSortIcon");
-  btn.classList.toggle("active", sidebarPrefs.sort !== "default");
-  btn.dataset.tooltip =
-    sidebarPrefs.sort === "az"
-      ? "Sorted A\u2013Z"
-      : sidebarPrefs.sort === "za"
-        ? "Sorted Z\u2013A"
-        : "Sort buckets";
-  icon.classList.toggle("is-flipped", sidebarPrefs.sort === "za");
-  document
-    .getElementById("btnDisplayMode")
-    .classList.toggle("active", sidebarPrefs.display === "code");
-  document.getElementById("btnDisplayMode").dataset.tooltip =
-    sidebarPrefs.display === "code" ? "Show descriptions" : "Show code names";
-}
-
-function renderBucketsSidebar() {
-  const container = document.getElementById("bucketsList");
-  updateSidebarButtons();
-  document.getElementById("navBuckets").hidden = buckets.length === 0;
-
-  const query = document.getElementById("bucketFilter").value;
-  const sorted = buckets.filter((b) => bucketMatches(b, query));
-  if (sidebarPrefs.sort === "az")
-    sorted.sort((a, b) => a.name.localeCompare(b.name));
-  else if (sidebarPrefs.sort === "za")
-    sorted.sort((a, b) => b.name.localeCompare(a.name));
-  else sorted.sort((a, b) => Number(!!a.isArchived) - Number(!!b.isArchived));
-
-  const showCode = sidebarPrefs.display === "code";
-  paint(
-    container,
-    sorted.length === 0
-      ? html`<div class="nav-empty">No buckets match.</div>`
-      : html`${sorted.map(
-          (b) =>
-            html`<a
-              href="#"
-              class="nav-item ${b.isArchived ? "nav-item--archived" : ""}"
-              data-bucket=${b.name}
-              data-tooltip=${`${formatPermission(b.name)} (${b.name})${b.isArchived ? ", archived" : ""}`}
-              @click=${(e) => {
-                e.preventDefault();
-                showBucket(b.name);
-              }}
-              ><span class="nav-item-text"
-                >${showCode ? b.name : formatPermission(b.name)}</span
-              >${
-                b.isArchived
-                  ? html`<svg class="nav-item-badge" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Archived" role="img"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`
-                  : nothing
-              }</a
-            >`,
-        )}`,
+function renderBucketSwitch() {
+  const select = document.getElementById("bucketSwitch");
+  select.replaceChildren(
+    ...buckets
+      .toSorted(
+        (a, b) =>
+          Number(!!a.isArchived) - Number(!!b.isArchived) ||
+          a.name.localeCompare(b.name),
+      )
+      .map(
+        (b) =>
+          new Option(
+            formatPermission(b.name) + (b.isArchived ? " (archived)" : ""),
+            b.name,
+          ),
+      ),
   );
-  markCurrentBucket();
-}
-
-function markCurrentBucket() {
-  if (currentView !== "bucket") return;
-  const item = document.querySelector(
-    `#bucketsList [data-bucket="${CSS.escape(currentBucket)}"]`,
-  );
-  item?.classList.add("active");
-  item?.scrollIntoView({ block: "nearest" });
+  select.value = currentBucket;
 }
 
 let tokenPermissions = new Set();

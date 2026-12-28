@@ -690,10 +690,7 @@
         </svg>
       </button>
     </div>
-    <p>
-      Lets users sign in through an OpenID Connect provider, such as Authelia,
-      Authentik, Pocket ID or Keycloak.
-    </p>
+    <p>Any OpenID Connect provider, such as Authentik or Keycloak.</p>
     <div class="form-group">
       <label for="oidcName">Name</label>
       <input
@@ -715,9 +712,7 @@
         required
         data-input="updateOidcRedirectUri"
       />
-      <div class="field-hint">
-        Lowercase letters, numbers and hyphens. Part of the redirect URI.
-      </div>
+      <div class="field-hint">Lowercase letters, numbers and hyphens.</div>
     </div>
     <div class="form-group">
       <label for="oidcRedirectUri">Redirect URI</label>
@@ -725,7 +720,7 @@
         <input
           type="text"
           id="oidcRedirectUri"
-          class="input mono"
+          class="input"
           readonly
           data-instant
         />

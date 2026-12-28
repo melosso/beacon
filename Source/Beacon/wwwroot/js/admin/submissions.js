@@ -123,13 +123,13 @@ async function loadSubmissionForms() {
   paint(
     body,
     forms.length === 0
-      ? html`<tr><td class="table-empty" colspan="7">No submission forms. Create a form to embed on a website.</td></tr>`
+      ? html`<tr><td class="table-empty" colspan="7">No forms. Create a form to embed on a website.</td></tr>`
       : html`${forms.map(
           (f, idx) => html`
         <tr>
           <td><strong><button type="button" class="link-btn" @click=${() => editSubmissionForm(f.id)}>${f.name}</button></strong></td>
           <td><button type="button" class="link-btn" @click=${() => showBucket(f.bucket)} data-tooltip=${f.bucket}>${formatPermission(f.bucket)}</button></td>
-          <td class="cursor-pointer" @click=${() => copyTextNow(f.permission)} data-tooltip=${f.permission}>${(f.permission || "").split(",").map((p) => html`<span class="status-badge">${formatPermission(p.trim())}</span>`)}</td>
+          <td class="muted" data-tooltip=${f.permission}>${permissionNames((f.permission || "").split(",").map((p) => p.trim()))}</td>
           <td>${(f.allowedOrigins || []).length}</td>
           <td>${f.submissionCount}</td>
           <td>
@@ -377,8 +377,8 @@ function showSubmissionPanel(panel) {
   document.getElementById("submissionWizardTitle").textContent = share
     ? "View and share"
     : nlEditId
-      ? "Edit submission form"
-      : "New submission form";
+      ? "Edit form"
+      : "New form";
   const toggle = document.getElementById("nlPanelToggle");
   toggle.hidden = !nlEditId;
   toggle.textContent = share ? "Edit form" : "View and share";

@@ -227,7 +227,10 @@ async function loadServerSettings() {
     );
     appSettings.emailQueueCron = res.data.emailQueueCron ?? "*/5 * * * *";
     const cronEl = document.getElementById("setting-emailQueueCron");
-    if (cronEl) cronEl.value = appSettings.emailQueueCron;
+    if (cronEl) {
+      cronEl.value = appSettings.emailQueueCron;
+      validateCronInput(cronEl);
+    }
     appSettings.emailErrorLimit = res.data.emailErrorLimit ?? 10;
     document.getElementById("setting-emailErrorLimit").value =
       appSettings.emailErrorLimit;
@@ -590,6 +593,13 @@ const CRON_REGEX =
 function validateCronInput(input) {
   const valid = CRON_REGEX.test(input.value.trim());
   input.setAttribute("aria-invalid", String(!valid));
+  const label = document.querySelector(`[data-cron-label="${input.id}"]`);
+  if (label)
+    label.textContent = valid
+      ? (CRON_FIELDS[input.id].presets.find(
+          (p) => p.expr === input.value.trim(),
+        )?.label ?? "Custom schedule (UTC)")
+      : "Invalid schedule. Pick one from the list.";
   return valid;
 }
 
@@ -735,8 +745,8 @@ function showCronSuggestions(
     html`${matches.map(
       (p, idx) => html`
     <div class="autocomplete-item" data-index=${idx} @click=${() => selectCronPreset(inputId, p.expr)} @mouseenter=${() => highlightCron(dropdown, idx)}>
-      <div class="bucket-name">${p.expr}</div>
-      <div class="bucket-info">${p.label}</div>
+      <div class="bucket-name">${p.label}</div>
+      <div class="bucket-info">${p.expr}</div>
     </div>`,
     )}`,
   );

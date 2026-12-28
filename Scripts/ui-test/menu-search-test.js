@@ -1,4 +1,4 @@
-// Menu order and bucket filter, table search, keyboard sorting and focus.
+// Menu order, bucket switch, table search, keyboard sorting and focus.
 (async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = [];
@@ -34,24 +34,22 @@
       "overview,subscriptions,submissions,workflow,audit,settings",
     `menu order: ${views}`,
   );
-  const items = () => document.querySelectorAll("#bucketsList [data-bucket]");
-  check(items().length === 60, `menu lists all buckets: ${items().length}`);
-  type("bucketFilter", "Bucket 59");
-  check(items().length === 1, "menu filter matches the readable name");
-  type("bucketFilter", "zzz");
-  check(
-    $("bucketsList").textContent.trim() === "No buckets match.",
-    "menu filter without a match names it",
-  );
-  type("bucketFilter", "");
   showBucket("bucket_59");
-  const area = $("bucketsList").getBoundingClientRect();
-  const active = document
-    .querySelector("#bucketsList .active")
-    ?.getBoundingClientRect();
+  const bucketSwitch = $("bucketSwitch");
   check(
-    active && active.top >= area.top - 1 && active.bottom <= area.bottom + 1,
-    "open bucket is scrolled into view in the menu",
+    bucketSwitch.options.length === 60 && bucketSwitch.value === "bucket_59",
+    `title lists all buckets and marks the open one: ${bucketSwitch.options.length}, ${bucketSwitch.value}`,
+  );
+  check(
+    document.querySelector("#sidebar .active")?.dataset.view === "overview",
+    "Buckets stays marked in the menu while a bucket is open",
+  );
+  bucketSwitch.value = "bucket_7";
+  bucketSwitch.dispatchEvent(new Event("change", { bubbles: true }));
+  check(
+    currentBucket === "bucket_7" &&
+      $("bucketTitle").textContent === formatPermission("bucket_7"),
+    "choosing a bucket in the title opens it",
   );
 
   showView("subscriptions");
@@ -63,7 +61,7 @@
   await wait(500);
   check(
     count("/api/admin/identities") === 1 &&
-      last("/api/admin/identities").includes("search=anna&searchType=email"),
+      last("/api/admin/identities").includes("search=anna&searchType=any"),
     "typing sends one search",
   );
   check(
@@ -85,18 +83,34 @@
   type("auditBucketSearch", "newsletter");
   await wait(500);
   check(
-    /bucket=newsletter&emailSearch=anna/.test(last("/api/admin/audit?")),
-    "audit combines subscriber and bucket filters",
+    /bucket=newsletter&search=anna/.test(last("/api/admin/audit?")) &&
+      $("auditFilterBtn").textContent === "Filters (1)" &&
+      !$("auditFilters").hidden,
+    "audit combines search and bucket filter, and counts the filter",
+  );
+  clearAuditFilters();
+  await wait(200);
+  check(
+    !last("/api/admin/audit?").includes("bucket=") &&
+      last("/api/admin/audit?").includes("search=anna") &&
+      $("auditFilters").hidden,
+    "clearing the filters keeps the search",
   );
   showAuditForIdentity("c".repeat(64));
   await wait(200);
   check(
     last("/api/admin/audit?").includes(`emailHash=${"c".repeat(64)}`) &&
-      !last("/api/admin/audit?").includes("emailSearch") &&
-      $("auditSearch").value === "c".repeat(64) &&
-      $("auditSearchType").value === "id" &&
+      !last("/api/admin/audit?").includes("search=") &&
+      $("auditSearch").value !== "" &&
       $("auditBucketSearch").value === "",
     "opening the audit of one subscriber replaces and shows the filters",
+  );
+  type("auditActorSearch", "admin");
+  await wait(500);
+  check(
+    last("/api/admin/audit?").includes(`emailHash=${"c".repeat(64)}`) &&
+      last("/api/admin/audit?").includes("actor=admin"),
+    "adding a filter keeps the selected subscriber",
   );
 
   showView("overview");
