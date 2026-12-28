@@ -218,10 +218,7 @@ curl -X POST https://beacon.acme-corporation.com/api/tokens/generate \
 
 The [documentation](https://melosso.github.io/beacon/) covers installation, configuration, buckets, webhooks and submission forms.
 
-Every Beacon instance also includes an API reference on the API port. It requires no API key:
-
-- `/openapi`: interactive reference with a request client, built with [Scalar](https://github.com/scalar/scalar).
-- `/openapi/v1.json`: OpenAPI document for client generators and coding agents.
+Every instance also includes an API reference on the API port. It requires no API key.
 
 ![A brief preview of Beacon](.github/images/beacon.gif)
 
