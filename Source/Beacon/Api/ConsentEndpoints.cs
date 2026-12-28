@@ -579,7 +579,7 @@ public static class ConsentEndpoints
           --accent-fg: #ffffff;
           --switch: color-mix(in srgb, var(--fg) 65%, transparent);
           --radius: 0.5rem;
-          --max-width: 480px;
+          --max-width: 520px;
         }
 
         @media (prefers-color-scheme: dark) {
@@ -597,7 +597,6 @@ public static class ConsentEndpoints
           background: var(--bg);
           color: var(--fg);
           font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-          font-size: var(--text-base);
           line-height: 1.5;
         }
 
@@ -650,12 +649,11 @@ public static class ConsentEndpoints
           appearance: none;
           border: none;
           width: 100%;
-          min-height: 2.5rem;
-          padding: var(--space-2) var(--space-4);
+          padding: var(--space-3-5) var(--space-4);
           border-radius: var(--radius);
           background: var(--accent);
           color: var(--accent-fg);
-          font-size: var(--text-base);
+          font-size: var(--text-md);
           font-weight: 500;
           cursor: pointer;
           transition: filter var(--duration-fast);
@@ -680,14 +678,14 @@ public static class ConsentEndpoints
           align-items: center;
           justify-content: space-between;
           gap: var(--space-3);
-          padding: var(--space-3) 0;
+          padding: var(--space-3-5) 0;
           border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
         }
 
         .toggle:first-of-type { border-top: none; }
 
         .toggle label {
-          font-size: var(--text-base);
+          font-size: var(--text-md);
           cursor: pointer;
           overflow-wrap: anywhere;
         }
@@ -696,8 +694,8 @@ public static class ConsentEndpoints
           flex: none;
           margin: 0;
           appearance: none;
-          width: 36px;
-          height: 20px;
+          width: 44px;
+          height: 26px;
           border-radius: 999px;
           background: color-mix(in srgb, var(--fg) 20%, transparent);
           position: relative;
@@ -708,17 +706,17 @@ public static class ConsentEndpoints
         .toggle input::after {
           content: "";
           position: absolute;
-          top: 2px;
-          left: 2px;
-          width: 16px;
-          height: 16px;
+          top: 3px;
+          left: 3px;
+          width: 20px;
+          height: 20px;
           border-radius: 50%;
           background: var(--bg);
           transition: transform 0.2s ease;
         }
 
         .toggle input:checked { background: var(--switch); }
-        .toggle input:checked::after { transform: translateX(16px); }
+        .toggle input:checked::after { transform: translateX(18px); }
         .toggle input:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
         .toggle input:not(:checked):hover { background: color-mix(in srgb, var(--fg) 30%, transparent); }
         .toggle input:checked:hover { filter: brightness(0.88); }
