@@ -167,8 +167,8 @@
   localStorage.removeItem("beacon_page_size");
 
   const fails = out.filter((l) => l.startsWith("FAIL")).length;
-  document.body.insertAdjacentHTML(
-    "beforeend",
-    `<pre id="guardlog">${out.join("\n")}\nfails=${fails}</pre>`,
-  );
+  const guardlog = document.createElement("pre");
+  guardlog.id = "guardlog";
+  guardlog.textContent = `${out.join("\n")}\nfails=${fails}`;
+  document.body.append(guardlog);
 })();
