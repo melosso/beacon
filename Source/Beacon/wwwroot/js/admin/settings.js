@@ -296,7 +296,11 @@ function applyAppearance() {
   }
   // Appearance changes persist immediately, no save button needed
   try {
-    localStorage.setItem("beacon_settings", JSON.stringify(appSettings));
+    const { theme: savedTheme, font } = appSettings;
+    localStorage.setItem(
+      "beacon_settings",
+      JSON.stringify({ theme: savedTheme, font }),
+    );
   } catch {}
   syncThemeToggle();
 }
@@ -429,9 +433,6 @@ async function onObjectStorageToggle(checkbox) {
 }
 
 async function saveCurrentSettings() {
-  try {
-    localStorage.setItem("beacon_settings", JSON.stringify(appSettings));
-  } catch {}
   const res = await apiRequest("/api/admin/settings", {
     method: "PUT",
     body: {
