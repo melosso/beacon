@@ -310,6 +310,7 @@ try
         return new NullBeaconCacheService();
     });
 
+    builder.Services.AddResponseCompression(options => options.EnableForHttps = true);
     builder.Services.AddMemoryCache(options => options.SizeLimit = 10_000);
 
     // Object storage: factory selects provider based on SystemConfiguration
@@ -586,6 +587,10 @@ try
     }
 
     app.UseHostRouting();
+    // Files and the /admin shell only: compressing a response with a secret leaks it over HTTPS (BREACH).
+    app.UseWhen(
+        context => context.Request.Path is var path && (path == "/admin" || path.StartsWithSegments("/js") || path.StartsWithSegments("/css") || path.StartsWithSegments("/lib")),
+        branch => branch.UseResponseCompression());
     app.UseStaticFiles(new StaticFileOptions
     {
         ContentTypeProvider = Beacon.Middleware.StaticAssets.ContentTypes,
@@ -593,11 +598,7 @@ try
         {
             var ext = Path.GetExtension(ctx.File.Name).ToLowerInvariant();
             if (ext is ".js" or ".css" or ".html")
-            {
-                ctx.Context.Response.Headers.Append("Cache-Control", "no-cache, no-store, must-revalidate");
-                ctx.Context.Response.Headers.Append("Pragma", "no-cache");
-                ctx.Context.Response.Headers.Append("Expires", "0");
-            }
+                ctx.Context.Response.Headers.CacheControl = "no-cache";
         }
     });
     app.UseAuthentication();
